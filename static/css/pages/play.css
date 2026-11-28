@@ -81,6 +81,7 @@
 
   .player__video:not([controls]) {
     cursor: pointer;
+    touch-action: manipulation;
   }
 
   .player[data-controls="hidden"] .player__video:not([controls]) {
@@ -129,6 +130,34 @@
   }
 
   .player[data-state="paused"]:not([data-scrubbing]) .player__big-play {
+    opacity: 1;
+  }
+
+  .player__seek-feedback {
+    position: absolute;
+    inset: 50% auto auto 25%;
+    display: grid;
+    place-items: center;
+    min-width: var(--space-16);
+    min-height: var(--space-12);
+    padding: var(--space-2) var(--space-3);
+    transform: translate(-50%, -50%);
+    border-radius: var(--radius-lg);
+    background: var(--player-scrim);
+    color: var(--color-text);
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-base) var(--ease-standard);
+  }
+
+  .player[data-seek-direction="forward"] .player__seek-feedback {
+    left: 75%;
+  }
+
+  .player[data-seek-direction] .player__seek-feedback {
     opacity: 1;
   }
 

@@ -121,6 +121,7 @@ function initializePlayer(video, player, controls) {
   const rate = controls.querySelector(".player__rate");
   const pictureInPicture = controls.querySelector("[data-player-pip]");
   const fullscreen = controls.querySelector("[data-player-fullscreen]");
+  const seekFeedback = player.querySelector("[data-player-seek-feedback]");
   const isIPhone = /\biPhone\b|\biPod\b/.test(navigator.userAgent);
   const useContainerFullscreen = !isIPhone && document.fullscreenEnabled &&
     typeof player.requestFullscreen === "function";
@@ -129,6 +130,23 @@ function initializePlayer(video, player, controls) {
   let dragPointer = null;
   let idleTimer;
   let lastPointerType = "mouse";
+  const tapDelay = 300;
+  let touchStart = null;
+  let pendingTap = null;
+  let tapTimer;
+  let feedbackTimer;
+
+  function cancelTouchGesture() {
+    window.clearTimeout(tapTimer);
+    touchStart = null;
+    pendingTap = null;
+  }
+
+  function clearTouchFeedback() {
+    cancelTouchGesture();
+    window.clearTimeout(feedbackTimer);
+    delete player.dataset.seekDirection;
+  }
 
   // Visibilidad de los controles: se ocultan durante la reproducción tras un tiempo sin actividad.
   function canHideControls() {
@@ -149,8 +167,11 @@ function initializePlayer(video, player, controls) {
     idleTimer = window.setTimeout(hideControls, idleDelay);
   }
 
-  player.addEventListener("pointerdown", (event) => {
+  document.addEventListener("pointerdown", (event) => {
     lastPointerType = event.pointerType;
+    if (event.target !== video || !event.isPrimary || event.pointerType !== "touch") {
+      cancelTouchGesture();
+    }
   }, { capture: true });
   player.addEventListener("pointermove", (event) => {
     lastPointerType = event.pointerType;
@@ -291,6 +312,7 @@ function initializePlayer(video, player, controls) {
   video.addEventListener("progress", updateBuffered);
 
   function restoreNativeControls() {
+    clearTouchFeedback();
     preview.hide();
     window.clearTimeout(idleTimer);
     delete player.dataset.enhanced;
@@ -321,12 +343,74 @@ function initializePlayer(video, player, controls) {
   }
 
   play.addEventListener("click", togglePlayback);
-  // Con el dedo, el primer toque muestra los controles ocultos; el siguiente alterna la reproducción.
-  video.addEventListener("click", (event) => {
-    if (video.controls) {
+  // Esperar al segundo toque evita pausar/reproducir durante un salto táctil.
+  function handleTouchTap(event) {
+    const bounds = video.getBoundingClientRect();
+    const direction = event.clientX < bounds.left + bounds.width / 2 ? "backward" : "forward";
+    if (pendingTap?.direction === direction) {
+      cancelTouchGesture();
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        const offset = direction === "backward" ? -10 : 10;
+        video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + offset));
+        preview.hide();
+        updateTime();
+        seekFeedback.textContent = direction === "backward" ? "−10 s" : "+10 s";
+        player.dataset.seekDirection = direction;
+        window.clearTimeout(feedbackTimer);
+        feedbackTimer = window.setTimeout(() => { delete player.dataset.seekDirection; }, 700);
+      }
+      showControls();
       return;
     }
+
+    const previousTap = pendingTap;
+    cancelTouchGesture();
+    if (previousTap?.toggle) {
+      togglePlayback();
+    }
+    pendingTap = { direction, toggle: player.dataset.controls !== "hidden" };
+    showControls();
+    tapTimer = window.setTimeout(() => {
+      const toggle = pendingTap?.toggle;
+      pendingTap = null;
+      if (toggle && !video.controls) {
+        togglePlayback();
+      }
+    }, tapDelay);
+  }
+
+  video.addEventListener("pointerdown", (event) => {
+    if (video.controls || event.pointerType !== "touch" || !event.isPrimary) {
+      return;
+    }
+    touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
+  });
+  video.addEventListener("pointermove", (event) => {
+    if (touchStart?.id === event.pointerId &&
+        Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > 12) {
+      cancelTouchGesture();
+    }
+  });
+  video.addEventListener("pointerup", (event) => {
+    if (touchStart?.id !== event.pointerId) {
+      return;
+    }
+    const isTap = performance.now() - touchStart.at <= tapDelay &&
+      Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) <= 12;
+    touchStart = null;
+    if (isTap && !video.controls && !video.error) {
+      handleTouchTap(event);
+    } else {
+      cancelTouchGesture();
+    }
+  });
+  video.addEventListener("pointercancel", cancelTouchGesture);
+  video.addEventListener("contextmenu", cancelTouchGesture);
+  video.addEventListener("click", (event) => {
     const pointerType = event.pointerType || lastPointerType;
+    if (video.controls || pointerType === "touch") {
+      return;
+    }
     if (pointerType !== "mouse" && player.dataset.controls === "hidden") {
       showControls();
       return;
@@ -380,6 +464,7 @@ function initializePlayer(video, player, controls) {
 
   fullscreen.hidden = !useContainerFullscreen && !useNativeFullscreen;
   fullscreen.addEventListener("click", async () => {
+    clearTouchFeedback();
     preview.hide();
     try {
       if (document.fullscreenElement === player) {
@@ -395,6 +480,7 @@ function initializePlayer(video, player, controls) {
     }
   });
   document.addEventListener("fullscreenchange", () => {
+    clearTouchFeedback();
     const active = document.fullscreenElement === player;
     preview.hide();
     fullscreen.dataset.active = String(active);
@@ -403,6 +489,7 @@ function initializePlayer(video, player, controls) {
   });
   // iPhone: pantalla completa nativa de iOS; la miniatura queda disponible en la vista normal.
   video.addEventListener("webkitbeginfullscreen", () => {
+    clearTouchFeedback();
     preview.hide();
     controls.hidden = true;
   });
@@ -415,6 +502,8 @@ function initializePlayer(video, player, controls) {
     }
   });
   window.addEventListener("pagehide", preview.hide);
+  window.addEventListener("pagehide", clearTouchFeedback);
+  window.addEventListener("blur", cancelTouchGesture);
 
   player.dataset.enhanced = "";
   updatePlayButton();
