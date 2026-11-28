@@ -128,7 +128,9 @@ function initializePlayer(video, player, controls) {
   const useNativeFullscreen = typeof video.webkitEnterFullscreen === "function";
   const idleDelay = 2500;
   let dragPointer = null;
+  let controlsPointer = null;
   let idleTimer;
+  let controlsFadeTimer;
   let lastPointerType = "mouse";
   const tapDelay = 300;
   let touchStart = null;
@@ -144,13 +146,15 @@ function initializePlayer(video, player, controls) {
 
   function clearTouchFeedback() {
     cancelTouchGesture();
+    controlsPointer = null;
     window.clearTimeout(feedbackTimer);
-    delete player.dataset.seekDirection;
+    delete player.dataset.seekVisible;
   }
 
   // Visibilidad de los controles: se ocultan durante la reproducción tras un tiempo sin actividad.
   function canHideControls() {
-    return !video.paused && !video.ended && dragPointer === null && document.activeElement !== rate &&
+    return !video.paused && !video.ended && dragPointer === null && controlsPointer === null &&
+      document.activeElement !== rate &&
       !(lastPointerType === "mouse" && controls.matches(":hover"));
   }
 
@@ -158,10 +162,18 @@ function initializePlayer(video, player, controls) {
     window.clearTimeout(idleTimer);
     if (canHideControls()) {
       player.dataset.controls = "hidden";
+      // Conservar los botones activos mientras aún se ven durante el desvanecimiento.
+      window.clearTimeout(controlsFadeTimer);
+      const fadeDuration = Number.parseFloat(getComputedStyle(controls).transitionDuration) * 1000;
+      controlsFadeTimer = window.setTimeout(() => {
+        player.dataset.controlsInactive = "";
+      }, fadeDuration);
     }
   }
 
   function showControls() {
+    window.clearTimeout(controlsFadeTimer);
+    delete player.dataset.controlsInactive;
     player.dataset.controls = "shown";
     window.clearTimeout(idleTimer);
     idleTimer = window.setTimeout(hideControls, idleDelay);
@@ -184,8 +196,24 @@ function initializePlayer(video, player, controls) {
       hideControls();
     }
   });
-  controls.addEventListener("pointerup", showControls);
+  controls.addEventListener("pointerdown", (event) => {
+    if (event.isPrimary) {
+      controlsPointer = event.pointerId;
+      showControls();
+    }
+  });
+  function releaseControlsPointer(event) {
+    if (controlsPointer === null || (event.pointerId !== undefined && event.pointerId !== controlsPointer)) {
+      return;
+    }
+    controlsPointer = null;
+    showControls();
+  }
+  document.addEventListener("pointerup", releaseControlsPointer, { capture: true });
+  document.addEventListener("pointercancel", releaseControlsPointer, { capture: true });
+  window.addEventListener("blur", releaseControlsPointer);
   controls.addEventListener("focusin", showControls);
+  controls.addEventListener("focusout", showControls);
   controls.addEventListener("keydown", showControls);
 
   function updateSeek(time) {
@@ -315,6 +343,8 @@ function initializePlayer(video, player, controls) {
     clearTouchFeedback();
     preview.hide();
     window.clearTimeout(idleTimer);
+    window.clearTimeout(controlsFadeTimer);
+    delete player.dataset.controlsInactive;
     delete player.dataset.enhanced;
     player.dataset.controls = "shown";
     controls.hidden = true;
@@ -323,8 +353,9 @@ function initializePlayer(video, player, controls) {
 
   function updatePlayButton() {
     const playing = !video.paused && !video.ended;
-    play.querySelector('[data-icon="play"]').hidden = playing;
-    play.querySelector('[data-icon="pause"]').hidden = !playing;
+    // SVG no refleja la propiedad HTML hidden: actualizar el atributo directamente.
+    play.querySelector('[data-icon="play"]').toggleAttribute("hidden", playing);
+    play.querySelector('[data-icon="pause"]').toggleAttribute("hidden", !playing);
     player.dataset.state = playing ? "playing" : "paused";
     setPlayerLabel(play, playing ? "Pausar" : "Reproducir");
     showControls();
@@ -356,8 +387,9 @@ function initializePlayer(video, player, controls) {
         updateTime();
         seekFeedback.textContent = direction === "backward" ? "−10 s" : "+10 s";
         player.dataset.seekDirection = direction;
+        player.dataset.seekVisible = "";
         window.clearTimeout(feedbackTimer);
-        feedbackTimer = window.setTimeout(() => { delete player.dataset.seekDirection; }, 700);
+        feedbackTimer = window.setTimeout(() => { delete player.dataset.seekVisible; }, 700);
       }
       showControls();
       return;
@@ -503,6 +535,8 @@ function initializePlayer(video, player, controls) {
   });
   window.addEventListener("pagehide", preview.hide);
   window.addEventListener("pagehide", clearTouchFeedback);
+  window.addEventListener("pagehide", () => { window.clearTimeout(controlsFadeTimer); });
+  window.addEventListener("pageshow", showControls);
   window.addEventListener("blur", cancelTouchGesture);
 
   player.dataset.enhanced = "";
