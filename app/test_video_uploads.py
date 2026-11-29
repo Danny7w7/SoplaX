@@ -15,7 +15,7 @@ from PIL import Image
 
 from .models import Actor, Categoria, Idioma, Postura, Usuario, Videos
 from .video_durations import VideoDurationError
-from .video_uploads import VideoManagementForm
+from .video_uploads import VideoManagementForm, validate_thumbnail_upload
 
 
 MP4_HEADER = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp42"
@@ -118,7 +118,7 @@ class VideoUploadTests(TestCase):
         self.assertCountEqual(video.actores.all(), [actor])
         self.assertCountEqual(video.posturas.all(), [position])
         self.assertRegex(video.video.name, r"^upload/videos/[0-9a-f]{32}\.mp4$")
-        self.assertRegex(video.miniatura.name, r"^upload/Miniaturas/Premium/[0-9a-f]{32}\.webp$")
+        self.assertEqual(video.miniatura.name, "upload/Miniaturas/Premium/video-de-prueba.webp")
         self.assertCountEqual(self.saved_files(), [video.video.name, video.miniatura.name])
         with video.video.open("rb") as uploaded:
             self.assertEqual(uploaded.read(), MP4_HEADER)
@@ -138,7 +138,7 @@ class VideoUploadTests(TestCase):
         self.assertRedirects(response, self.upload_url)
         video = Videos.objects.get()
         self.assertFalse(video.es_premium)
-        self.assertRegex(video.miniatura.name, r"^upload/Miniaturas/NoPremium/[0-9a-f]{32}\.webp$")
+        self.assertEqual(video.miniatura.name, "upload/Miniaturas/NoPremium/video-de-prueba.webp")
 
     def test_video_manager_stores_the_duration_on_upload(self):
         self.client.force_login(self.publisher)
@@ -235,7 +235,7 @@ class VideoUploadTests(TestCase):
         video.refresh_from_db()
         self.assertFalse(video.es_premium)
         self.assertEqual(video.duracion_segundos, 487)
-        self.assertRegex(video.miniatura.name, r"^upload/Miniaturas/NoPremium/[0-9a-f]{32}\.webp$")
+        self.assertEqual(video.miniatura.name, "upload/Miniaturas/NoPremium/video-heredado.webp")
         self.assertFalse(self.storage.exists(old_thumbnail))
         with video.miniatura.open("rb") as uploaded, Image.open(uploaded) as image:
             self.assertEqual(image.format, "WEBP")
@@ -265,25 +265,175 @@ class VideoUploadTests(TestCase):
         self.assert_no_publication()
         self.assertEqual(self.saved_files(), [])
 
-    def test_rejects_jpg_and_png_thumbnails(self):
+    def thumbnail_upload(self, image_format="JPEG", dimensions=(1920, 1080), *, color="purple"):
+        extension = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[image_format]
+        with BytesIO() as content, Image.new("RGB", dimensions, color) as image:
+            image.save(content, image_format, quality=100)
+            return SimpleUploadedFile(f"miniatura.{extension}", content.getvalue(), content_type=f"image/{extension}")
+
+    def test_new_thumbnails_are_named_after_the_title_and_compressed_to_webp(self):
         self.client.force_login(self.publisher)
-        for extension, image_format in (("jpg", "JPEG"), ("png", "PNG")):
-            with self.subTest(extension=extension), BytesIO() as thumbnail, Image.new("RGB", (64, 36), "purple") as image:
-                image.save(thumbnail, image_format)
-                response = self.client.post(
-                    self.upload_url,
-                    self.upload_data(
-                        miniatura=SimpleUploadedFile(
-                            f"miniatura.{extension}",
-                            thumbnail.getvalue(),
-                            content_type=f"image/{extension}",
-                        )
-                    ),
+        for index, url in enumerate((self.upload_url, reverse("video_manager_add"))):
+            for image_format in ("JPEG", "PNG", "WEBP"):
+                with self.subTest(url=url, image_format=image_format):
+                    upload = self.thumbnail_upload(image_format)
+                    original_size = upload.size
+                    response = self.client.post(url, self.upload_data(
+                        nombre=f"Vídeo de prueba {image_format} {index}", miniatura=upload,
+                    ))
+                    self.assertEqual(response.status_code, 302)
+                    video = Videos.objects.latest("pk")
+                    self.assertEqual(video.miniatura.name, f"upload/Miniaturas/Premium/video-de-prueba-{image_format.lower()}-{index}.webp")
+                    with video.miniatura.open("rb") as saved, Image.open(saved) as image:
+                        self.assertEqual(image.format, "WEBP")
+                        self.assertEqual(image.size, (960, 540))
+                    if image_format == "JPEG":
+                        self.assertLess(video.miniatura.size, original_size)
+
+    def test_thumbnail_names_are_safe_and_fit_the_storage_field(self):
+        self.client.force_login(self.publisher)
+        for title, expected in (("../Café / Viaje_2026!", "cafe-viaje-2026"), ("🔥✨", "video"), ("á" * 100, None)):
+            with self.subTest(title=title):
+                response = self.client.post(self.upload_url, self.upload_data(nombre=title))
+                self.assertEqual(response.status_code, 302)
+                key = Videos.objects.latest("pk").miniatura.name
+                self.assertLessEqual(len(key), Videos._meta.get_field("miniatura").max_length)
+                self.assertRegex(key, r"^upload/Miniaturas/Premium/[a-z0-9-]+\.webp$")
+                if expected:
+                    self.assertEqual(key, f"upload/Miniaturas/Premium/{expected}.webp")
+
+    def test_duplicate_titles_preserve_the_existing_thumbnail(self):
+        self.client.force_login(self.publisher)
+        self.assertEqual(self.client.post(self.upload_url, self.upload_data()).status_code, 302)
+        first = Videos.objects.get()
+        with self.storage.open(first.miniatura.name, "rb") as saved:
+            original = saved.read()
+        response = self.client.post(reverse("video_manager_add"), self.upload_data(
+            miniatura=self.thumbnail_upload(color="green"),
+        ))
+        self.assertEqual(response.status_code, 302)
+        second = Videos.objects.latest("pk")
+        self.assertNotEqual(first.miniatura.name, second.miniatura.name)
+        self.assertTrue(second.miniatura.name.startswith("upload/Miniaturas/Premium/video-de-prueba"))
+        with self.storage.open(first.miniatura.name, "rb") as unchanged:
+            self.assertEqual(unchanged.read(), original)
+        self.assertCountEqual(self.saved_files(), [first.video.name, first.miniatura.name, second.video.name, second.miniatura.name])
+
+    def test_replacing_thumbnails_in_both_editors_converts_and_uses_the_new_title(self):
+        self.client.force_login(self.publisher)
+        for route in ("video_manager_edit", "admin:app_videos_change"):
+            with self.subTest(route=route):
+                video = Videos.objects.create(
+                    nombre="Video original", descripcion="Original", visitas=126,
+                    video="upload/videos/old.mp4", miniatura="upload/photos/old.jpg", duracion_segundos=25,
                 )
-            self.assertEqual(response.status_code, 200)
-            self.assertIn("miniatura", response.context["form"].errors)
-            self.assert_no_publication()
-            self.assertEqual(self.saved_files(), [])
+                response = self.client.post(reverse(route, args=[video.pk]), {
+                    "nombre": f"Nuevo título {video.pk}", "descripcion": "Editado", "es_premium": "on",
+                    "miniatura": self.thumbnail_upload("PNG"), "visitas": "126", "_save": "1",
+                })
+                self.assertEqual(response.status_code, 302)
+                video.refresh_from_db()
+                self.assertEqual(video.miniatura.name, f"upload/Miniaturas/Premium/nuevo-titulo-{video.pk}.webp")
+                self.assertEqual((video.video.name, video.visitas, video.duracion_segundos), ("upload/videos/old.mp4", 126, 25))
+                with video.miniatura.open("rb") as saved, Image.open(saved) as image:
+                    self.assertEqual(image.format, "WEBP")
+                    self.assertEqual(image.size, (960, 540))
+
+    def test_failed_replacement_preserves_original_named_thumbnail(self):
+        self.client.force_login(self.publisher)
+        self.client.post(self.upload_url, self.upload_data())
+        video = Videos.objects.get()
+        original_key = video.miniatura.name
+        before = {name: (self.media_root / name).read_bytes() for name in self.saved_files()}
+        with patch("app.video_uploads.VideoManagementForm._save_m2m", side_effect=DatabaseError("failure")), self.assertLogs():
+            response = self.client.post(reverse("video_manager_edit", args=[video.pk]), {
+                "nombre": video.nombre, "descripcion": video.descripcion, "es_premium": "on",
+                "miniatura": self.thumbnail_upload(),
+            })
+        self.assertEqual(response.status_code, 200)
+        video.refresh_from_db()
+        self.assertEqual(video.miniatura.name, original_key)
+        self.assertEqual({name: (self.media_root / name).read_bytes() for name in self.saved_files()}, before)
+
+    def test_s3_receives_the_named_webp_key_content_and_mime_type(self):
+        from storages.backends.s3 import S3Storage
+
+        self.client.force_login(self.publisher)
+        storage = S3Storage(bucket_name="thumbnail-validation", file_overwrite=False)
+        writes = []
+
+        def save(name, content):
+            writes.append((name, content.read(), content.content_type))
+            return name
+
+        with (
+            patch.object(Videos._meta.get_field("miniatura"), "storage", storage),
+            patch.object(storage, "exists", return_value=False),
+            patch.object(storage, "_save", side_effect=save),
+        ):
+            response = self.client.post(self.upload_url, self.upload_data(miniatura=self.thumbnail_upload()))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(writes), 1)
+        name, content, content_type = writes[0]
+        self.assertEqual(name, "upload/Miniaturas/Premium/video-de-prueba.webp")
+        self.assertEqual(content_type, "image/webp")
+        with Image.open(BytesIO(content)) as image:
+            self.assertEqual((image.format, image.size), ("WEBP", (960, 540)))
+
+    def test_png_transparency_and_jpeg_orientation_survive_conversion(self):
+        with BytesIO() as source, Image.new("RGBA", (64, 36), (20, 40, 60, 0)) as image:
+            image.save(source, "PNG")
+            result = validate_thumbnail_upload(SimpleUploadedFile("alpha.png", source.getvalue()))
+        with Image.open(result) as image:
+            self.assertEqual(image.format, "WEBP")
+            self.assertEqual(image.getchannel("A").getextrema(), (0, 0))
+        with BytesIO() as source, Image.new("RGB", (1200, 600), "purple") as image:
+            exif = Image.Exif()
+            exif[274] = 6
+            image.save(source, "JPEG", exif=exif)
+            result = validate_thumbnail_upload(SimpleUploadedFile("rotated.jpg", source.getvalue()))
+        with Image.open(result) as image:
+            self.assertEqual((image.format, image.size), ("WEBP", (270, 540)))
+
+    def test_all_thumbnail_forms_explain_the_supported_formats_and_conversion(self):
+        self.client.force_login(self.publisher)
+        video = Videos.objects.create(nombre="Prueba", descripcion="", visitas=0)
+        for url in (
+            self.upload_url, reverse("video_manager_add"),
+            reverse("video_manager_edit", args=[video.pk]),
+            reverse("admin:app_videos_change", args=[video.pk]),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"')
+                self.assertContains(response, "se optimiza a WebP")
+
+    def test_unsupported_oversized_and_animated_thumbnails_are_rejected_in_both_editors(self):
+        self.client.force_login(self.publisher)
+        with BytesIO() as source, Image.new("RGB", (32, 18), "purple") as image:
+            image.save(source, "GIF")
+            gif = source.getvalue()
+        with BytesIO() as source, Image.new("RGB", (32, 18), "purple") as image, Image.new("RGB", (32, 18), "green") as second:
+            image.save(source, "WEBP", save_all=True, append_images=[second], duration=100, loop=0)
+            animated = source.getvalue()
+        for route in ("video_manager_edit", "admin:app_videos_change"):
+            video = Videos.objects.create(
+                nombre="Conservar", descripcion="Original", video="original.mp4",
+                miniatura="original.webp", visitas=42,
+            )
+            for content in (b"not an image", gif, animated, self.thumbnail_upload("PNG", (4097, 16)).read()):
+                with self.subTest(route=route, size=len(content)):
+                    response = self.client.post(reverse(route, args=[video.pk]), {
+                        "nombre": video.nombre, "descripcion": "Intento", "visitas": "42", "es_premium": "on",
+                        "miniatura": SimpleUploadedFile("fake.jpg", content, content_type="image/jpeg"),
+                    })
+                    self.assertEqual(response.status_code, 200)
+                    form = response.context.get("form") or response.context["adminform"].form
+                    self.assertIn("miniatura", form.errors)
+                    video.refresh_from_db()
+                    self.assertEqual((video.descripcion, video.miniatura.name), ("Original", "original.webp"))
+                    self.assertEqual(self.saved_files(), [])
 
     def test_storage_error_cleans_only_files_from_the_failed_upload(self):
         self.client.force_login(self.publisher)

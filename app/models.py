@@ -1,3 +1,5 @@
+from pathlib import PurePosixPath
+
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.urls import reverse
@@ -62,7 +64,11 @@ def miniatura_directory(es_premium):
 
 
 def miniatura_upload_to(instance, filename):
-    return f"{miniatura_directory(instance.es_premium)}/{filename}"
+    directory = miniatura_directory(instance.es_premium)
+    extension = PurePosixPath(filename).suffix.lower()
+    stem = slugify(instance.nombre.replace("_", "-")) or "video"
+    available = instance._meta.get_field("miniatura").max_length - len(directory) - len(extension) - 1
+    return f"{directory}/{stem[:available].rstrip('-')}{extension}"
 
 
 class Videos(models.Model):

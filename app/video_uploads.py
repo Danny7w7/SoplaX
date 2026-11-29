@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from uuid import uuid4
 
 from django import forms
-from django.core.files.uploadedfile import UploadedFile
+from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 from PIL import Image, ImageOps
 
 from .models import Videos
@@ -17,6 +17,9 @@ VIDEO_LIMIT_MIB = 1000
 THUMBNAIL_LIMIT_MIB = 10
 THUMBNAIL_MAX_SIDE = 4096
 THUMBNAIL_FORMAT = "WEBP"
+THUMBNAIL_INPUT_FORMATS = ("JPEG", "PNG", "WEBP")
+THUMBNAIL_ACCEPT = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+THUMBNAIL_HELP = f"JPG, PNG o WebP · hasta {THUMBNAIL_LIMIT_MIB} MiB · se optimiza a WebP, hasta 960 × 540 px."
 THUMBNAIL_SIZE = (960, 540)
 WEBP_QUALITY = 82
 
@@ -35,6 +38,8 @@ class VideoFileForm(forms.ModelForm):
     class Meta:
         model = Videos
         fields = "__all__"
+        widgets = {"miniatura": upload_widget(THUMBNAIL_ACCEPT, THUMBNAIL_LIMIT_MIB)}
+        help_texts = {"miniatura": THUMBNAIL_HELP}
 
     def clean_video(self):
         video = self.cleaned_data["video"]
@@ -48,6 +53,10 @@ class VideoFileForm(forms.ModelForm):
             self.replaced_preview_name = self.instance.preview.name or ""
             self.instance.preview = ""
         return video
+
+    def clean_miniatura(self):
+        thumbnail = self.cleaned_data.get("miniatura")
+        return validate_thumbnail_upload(thumbnail) if isinstance(thumbnail, UploadedFile) else thumbnail
 
     def video_update_fields(self):
         fields = {field.name for field in Videos._meta.concrete_fields if field.name in self.changed_data}
@@ -64,8 +73,8 @@ class VideoUploadForm(VideoFileForm):
     )
     miniatura = forms.FileField(
         label="Miniatura",
-        help_text=f"WebP · hasta {THUMBNAIL_LIMIT_MIB} MiB · vista en 16:9",
-        widget=upload_widget("image/webp,.webp", THUMBNAIL_LIMIT_MIB),
+        help_text=THUMBNAIL_HELP,
+        widget=upload_widget(THUMBNAIL_ACCEPT, THUMBNAIL_LIMIT_MIB),
     )
 
     class Meta:
@@ -94,9 +103,6 @@ class VideoUploadForm(VideoFileForm):
             "posturas": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
         }
 
-    def clean_miniatura(self):
-        return validate_thumbnail_upload(self.cleaned_data["miniatura"])
-
 
 class VideoManagementForm(VideoUploadForm):
     """Edit video metadata and optionally replace either stored asset."""
@@ -110,8 +116,8 @@ class VideoManagementForm(VideoUploadForm):
     miniatura = forms.FileField(
         label="Miniatura",
         required=False,
-        help_text=f"WebP · hasta {THUMBNAIL_LIMIT_MIB} MiB · Déjala vacía para conservar la actual.",
-        widget=upload_widget("image/webp,.webp", THUMBNAIL_LIMIT_MIB),
+        help_text=f"{THUMBNAIL_HELP} Déjala vacía para conservar la actual.",
+        widget=upload_widget(THUMBNAIL_ACCEPT, THUMBNAIL_LIMIT_MIB),
     )
 
     def clean_miniatura(self):
@@ -142,18 +148,25 @@ def validate_thumbnail_upload(upload):
     if upload.size > THUMBNAIL_LIMIT_MIB * MIB:
         raise forms.ValidationError(f"La miniatura debe pesar como máximo {THUMBNAIL_LIMIT_MIB} MiB.")
     try:
-        with Image.open(upload, formats=(THUMBNAIL_FORMAT,)) as image:
+        with Image.open(upload, formats=THUMBNAIL_INPUT_FORMATS) as image:
             if max(image.size) > THUMBNAIL_MAX_SIDE:
                 raise forms.ValidationError(f"Usa una imagen de hasta {THUMBNAIL_MAX_SIDE} píxeles por lado.")
             if getattr(image, "is_animated", False):
                 raise forms.ValidationError("Selecciona una imagen estática para la miniatura.")
             image.load()
+            content = _encode_thumbnail_webp(image)
     except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as error:
-        raise forms.ValidationError("Selecciona una miniatura WebP válida.") from error
-    upload.seek(0)
-    upload.name = f"{uuid4().hex}.webp"
-    upload.content_type = "image/webp"
-    return upload
+        raise forms.ValidationError("Selecciona una miniatura JPG, PNG o WebP válida.") from error
+    return SimpleUploadedFile("miniatura.webp", content, content_type="image/webp")
+
+
+def _encode_thumbnail_webp(image):
+    mode = "RGBA" if image.has_transparency_data else "RGB"
+    with ImageOps.exif_transpose(image) as oriented, oriented.convert(mode) as thumbnail:
+        thumbnail.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
+        with BytesIO() as output:
+            thumbnail.save(output, THUMBNAIL_FORMAT, quality=WEBP_QUALITY, method=6)
+            return output.getvalue()
 
 
 def thumbnail_webp_content(content):
@@ -166,12 +179,7 @@ def thumbnail_webp_content(content):
                 image.load()
                 return content
 
-            mode = "RGBA" if image.has_transparency_data else "RGB"
-            with ImageOps.exif_transpose(image) as oriented, oriented.convert(mode) as thumbnail:
-                thumbnail.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
-                with BytesIO() as output:
-                    thumbnail.save(output, THUMBNAIL_FORMAT, quality=WEBP_QUALITY, method=6)
-                    return output.getvalue()
+            return _encode_thumbnail_webp(image)
     except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as error:
         raise ValueError("No se pudo leer la miniatura como una imagen válida.") from error
 
@@ -184,6 +192,8 @@ def store_video_uploads(video, fields=("video", "miniatura")):
             asset = getattr(video, field_name)
             upload = asset.file
             name = asset.field.generate_filename(video, upload.name)
+            if field_name == "miniatura":
+                name = asset.storage.get_available_name(name, max_length=asset.field.max_length)
             if asset.storage.exists(name):
                 raise OSError("La clave generada para la carga ya existe.")
             # Track the key before writing in case storage fails after receiving the file.

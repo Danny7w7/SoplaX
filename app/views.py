@@ -1,7 +1,6 @@
 import logging
 from pathlib import PurePosixPath
 from urllib.parse import urlencode
-from uuid import uuid4
 
 from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
@@ -254,7 +253,7 @@ def video_manager_edit(request, video_id):
                 storage, old_name = current_assets["miniatura"]
                 with storage.open(old_name, "rb") as thumbnail:
                     webp = thumbnail_webp_content(thumbnail.read())
-                replacement = ContentFile(webp, name=f"{uuid4().hex}.webp")
+                replacement = ContentFile(webp, name="miniatura.webp")
                 replacement.content_type = "image/webp"
                 video.miniatura = replacement
                 uploaded_fields.append("miniatura")
