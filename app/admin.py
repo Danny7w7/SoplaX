@@ -14,7 +14,10 @@ from django.views.decorators.http import require_http_methods
 
 from .models import Actor, Categoria, Idioma, Postura, Usuario, Videos
 from .video_previews import discard_preview_file, queue_video_preview
-from .video_uploads import VideoFileForm, VideoUploadForm, store_video_uploads
+from .video_uploads import (
+    VideoFileForm, VideoUploadForm, store_video_uploads,
+    upload_error_response, upload_success_response, wants_upload_json,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -84,6 +87,17 @@ class VideosAdmin(admin.ModelAdmin):
             replaced_preview = getattr(form, "replaced_preview_name", "")
             if change and replaced_preview:
                 transaction.on_commit(lambda: discard_preview_file(replaced_preview, using=using), using=using)
+        request._soplax_video_saved = True
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        response = super().change_view(request, object_id, form_url, extra_context)
+        if request.method == "POST" and wants_upload_json(request):
+            if response.status_code in {302, 303} and getattr(request, "_soplax_video_saved", False):
+                return upload_success_response(response["Location"])
+            admin_form = getattr(response, "context_data", {}).get("adminform")
+            if admin_form and admin_form.form.errors:
+                return upload_error_response(admin_form.form)
+        return response
 
     @method_decorator(require_http_methods(["GET", "HEAD", "POST"]))
     def add_view(self, request, form_url="", extra_context=None):
@@ -106,7 +120,8 @@ class VideosAdmin(admin.ModelAdmin):
                     form.add_error(None, "No se pudo publicar el video. Vuelve a intentarlo.")
                 else:
                     if "_publish" not in request.POST:
-                        return self.response_add(request, video)
+                        response = self.response_add(request, video)
+                        return upload_success_response(response.url) if wants_upload_json(request) else response
                     self.message_user(
                         request,
                         format_html(
@@ -116,7 +131,12 @@ class VideosAdmin(admin.ModelAdmin):
                         ),
                         level="success",
                     )
-                    return redirect("admin:app_videos_add")
+                    response = redirect("admin:app_videos_add")
+                    if wants_upload_json(request):
+                        return upload_success_response(response.url)
+                    return response
+            if wants_upload_json(request):
+                return upload_error_response(form)
         else:
             form = VideoUploadForm(initial=self.get_changeform_initial_data(request))
 

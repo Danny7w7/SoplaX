@@ -2,8 +2,14 @@
 {% load static studio %}
 
 {% block studio_title %}{% if is_editing %}Editar video{% else %}Subir video{% endif %}{% endblock %}
-{% block studio_styles %}<link rel="stylesheet" href="{% static 'css/pages/video-manager.css' %}">{% endblock %}
-{% block scripts %}<script src="{% static 'js/choices.js' %}" defer></script>{% endblock %}
+{% block studio_styles %}
+<link rel="stylesheet" href="{% static 'css/pages/video-manager.css' %}">
+<link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/choices.js' %}" defer></script>
+<script src="{% static 'js/video-upload.js' %}" defer></script>
+{% endblock %}
 
 {% block studio_content %}
 <header class="studio-head">
@@ -23,7 +29,7 @@
   {% endif %}
 </header>
 
-<form class="video-manager__form form" method="post" enctype="multipart/form-data">
+<form class="video-manager__form form" method="post" enctype="multipart/form-data" data-upload-form>
   {% csrf_token %}
   {% if form.non_field_errors %}
   <div class="form-alert" role="alert">
@@ -83,6 +89,8 @@
       {% include "admin/video_upload_field.html" with field=form.miniatura only %}
     </section>
   </div>
+
+  {% include "partials/upload_progress.html" %}
 
   <div class="studio-form__actions">
     {% if can_view_videos %}

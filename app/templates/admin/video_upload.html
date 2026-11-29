@@ -2,7 +2,10 @@
 {% load static %}
 
 {% block title %}Subir video · SoplaX{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'css/pages/video-upload.css' %}">{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{% static 'css/pages/video-upload.css' %}">
+<link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+{% endblock %}
 {% block scripts %}<script src="{% static 'js/video-upload.js' %}" defer></script>{% endblock %}
 {% block header %}{% include "partials/header_minimal.html" %}{% endblock %}
 {% block age_gate %}{% endblock %}
@@ -18,7 +21,7 @@
     <h1 class="video-upload__title">Subir video</h1>
   </header>
 
-  <form class="form" method="post" action="{{ form_url }}" enctype="multipart/form-data" data-loading>
+  <form class="form" method="post" action="{{ form_url }}" enctype="multipart/form-data" data-upload-form>
     {% csrf_token %}
     {% if form.errors %}
     <div class="form-alert" role="alert">
@@ -59,6 +62,8 @@
         </figure>
       </section>
     </div>
+
+    {% include "partials/upload_progress.html" %}
 
     <div class="video-upload__actions">
       <p>El video aparecerá en el catálogo al publicarlo.</p>

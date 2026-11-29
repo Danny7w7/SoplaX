@@ -12,6 +12,7 @@ The platform delivers videos hosted on **AWS S3**, with configurable advertising
 - **Video Hosting with AWS S3** for scalable and secure storage.  
 - **Email verification and password recovery** with expiring links.
 - **Lightweight Architecture** designed for easy deployment and maintenance.  
+- **Upload monitoring** in Studio and Django Admin, with measured transfer progress, speed, file sizes and estimated time.
 - **Public access checks** for ad blockers and a configurable DevTools deterrent. These checks do not replace private storage and expiring media URLs.
 
 ---
@@ -62,6 +63,17 @@ python manage.py runserver 127.0.0.1:8000
 The development profile uses SQLite, local media files by default and console email. Check the terminal running Django for registration and recovery links. `DJANGO_SQLITE_PATH` can point to a separate SQLite database when validating changes.
 
 Install FFmpeg and make `ffprobe` available on `PATH` to upload or replace videos in local development. The Docker image includes it.
+
+For local development with Docker and FFmpeg, create the ignored `.env.docker.local` with a generated `DJANGO_SECRET_KEY` (at least 50 characters), then run:
+
+```sh
+docker compose -f compose.local.yaml build web
+docker compose -f compose.local.yaml run --rm web python manage.py migrate --noinput
+docker compose -f compose.local.yaml run --rm web python manage.py createsuperuser
+docker compose -f compose.local.yaml up -d --wait
+```
+
+Open `http://localhost:8081/admin/videos/nuevo/`. This separate development environment stores SQLite and media in the ignored `.local/docker/` directory, uses local storage and console email, and disables public access checks and external advertising. It does not load `.env.production`. Its session cookies are separate from the native development server. The source directories are mounted for live updates. To stop it, run `docker compose -f compose.local.yaml stop`; to restart it, run `docker compose -f compose.local.yaml up -d --wait`. Create the administrator only for a new database; an existing local snapshot retains its accounts.
 
 Set `DJANGO_USE_S3=1`, `AWS_STORAGE_BUCKET_NAME`, and `AWS_S3_REGION_NAME` in `.env` to serve videos and thumbnails from S3 during development. If you authenticate with AWS keys, also set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Temporary credentials also need `AWS_SESSION_TOKEN`.
 

@@ -250,6 +250,7 @@ class CatalogSecurityTests(TestCase):
                 response = self.client.get(reverse("home"), {"search": query})
                 self.assertQuerySetEqual(response.context["videos"].values_list("nombre", flat=True), expected)
 
+    @override_settings(PLAY_ADS={})
     def test_catalog_search_and_native_playback(self):
         video = Videos.objects.create(
             nombre="Prueba de catálogo",

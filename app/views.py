@@ -30,7 +30,10 @@ from .middleware import auth_service_unavailable
 from .models import RegistroPendiente, Usuario, Videos
 from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
 from .video_previews import queue_video_preview
-from .video_uploads import VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content
+from .video_uploads import (
+    VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content,
+    upload_error_response, upload_success_response, wants_upload_json,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -207,7 +210,11 @@ def video_manager_add(request):
             form.add_error(None, "No se pudo guardar el video. Vuelve a seleccionar los archivos.")
         else:
             messages.success(request, f"Se agregó «{video.nombre}» a la biblioteca.")
-            return redirect("video_manager" if can_view_video_manager(request.user) else "video_manager_add")
+            response = redirect("video_manager" if can_view_video_manager(request.user) else "video_manager_add")
+            return upload_success_response(response.url) if wants_upload_json(request) else response
+
+    if request.method == "POST" and wants_upload_json(request):
+        return upload_error_response(form)
 
     return render(
         request,
@@ -279,7 +286,11 @@ def video_manager_edit(request, video_id):
                 )
             else:
                 messages.success(request, f"Se guardaron los cambios de «{video.nombre}».")
-            return redirect("video_manager")
+            response = redirect("video_manager")
+            return upload_success_response(response.url) if wants_upload_json(request) else response
+
+    if request.method == "POST" and wants_upload_json(request):
+        return upload_error_response(form)
 
     return render(
         request,

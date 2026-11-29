@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from django import forms
 from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
+from django.http import JsonResponse
 from PIL import Image, ImageOps
 
 from .models import Videos
@@ -22,6 +23,26 @@ THUMBNAIL_ACCEPT = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
 THUMBNAIL_HELP = f"JPG, PNG o WebP · hasta {THUMBNAIL_LIMIT_MIB} MiB · se optimiza a WebP, hasta 960 × 540 px."
 THUMBNAIL_SIZE = (960, 540)
 WEBP_QUALITY = 82
+
+
+def wants_upload_json(request):
+    """Negotiate progress-enhanced uploads without changing ordinary form posts."""
+    return (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        and "application/json" in request.headers.get("Accept", "")
+    )
+
+
+def upload_error_response(form):
+    response = JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=422)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def upload_success_response(redirect_url):
+    response = JsonResponse({"ok": True, "redirect_url": redirect_url})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def upload_widget(accept, limit_mib):

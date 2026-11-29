@@ -1,0 +1,17 @@
+{% extends "admin/change_form.html" %}
+{% load static %}
+
+{% block extrastyle %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<script src="{% static 'js/video-upload.js' %}" defer></script>
+{% endblock %}
+
+{% block after_field_sets %}
+{{ block.super }}
+{% include "partials/upload_progress.html" with can_view_videos=has_view_permission %}
+{% endblock %}

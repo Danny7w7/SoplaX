@@ -193,6 +193,26 @@ Estas medidas son disuasorias y el cliente puede eludirlas. Algunos filtros sele
 
 La pantalla conserva título, descripción y canonical; no marca las páginas públicas como `noindex` salvo la búsqueda interna. Aun así, exigir JavaScript y cookies puede limitar la indexación. Tras desplegar, revisa una URL con la inspección de Google Search Console y comprueba que su renderizado alcanza el contenido. No hay excepciones basadas en User-Agent.
 
+## Información durante la carga de videos
+
+Studio y Django Admin muestran una notificación en la esquina superior derecha al seleccionar archivos o enviar el formulario. Su resumen conserva el progreso visible; al pulsarla se despliegan nombres y tamaños, bytes enviados y pendientes, velocidad en KB/s o MB/s, tiempo transcurrido y estimación del tiempo restante de transferencia. Puede minimizarse durante el envío sin interrumpirlo. Los errores abren los detalles automáticamente y conservan los archivos seleccionados. Los valores incluyen los archivos y los datos del formulario multipart.
+
+El porcentaje mide la transferencia del navegador al servidor web. Al terminar muestra «Envío 100 %» y cambia al estado de validación y guardado; el video solo se confirma como guardado cuando Django responde con éxito. La escritura posterior a S3 y el procesamiento no tienen un porcentaje medido. Con un proxy que almacene temporalmente el cuerpo de la petición, el 100 % puede indicar que el proxy ya lo recibió mientras Django todavía lo está procesando.
+
+Durante la carga se evita el doble envío y se avisa al intentar abandonar la página. Los errores de validación permiten corregir el formulario conservando los archivos elegidos. Una pérdida de conexión muestra que el resultado no está confirmado y pide comprobar la biblioteca antes de reintentar; no hay reintentos automáticos que puedan publicar duplicados. Cerrar la pestaña no garantiza cancelar una operación que el servidor ya recibió.
+
+Para validar cambios localmente, usa SQLite aislada y S3 deshabilitado. Las pruebas frontend utilizan el módulo de pruebas incluido en Node, sin dependencias nuevas:
+
+```powershell
+$env:DJANGO_ENV = 'development'
+$env:DJANGO_USE_S3 = '0'
+$env:DJANGO_SQLITE_PATH = ':memory:'
+.\venv\Scripts\python.exe manage.py test --noinput
+node --test app/test_video_upload_frontend.cjs app/test_access_gate_frontend.cjs
+```
+
+La prueba manual de una carga completa requiere FFmpeg/ffprobe; la imagen Docker ya los incluye. Mantén las pruebas de archivos y los datos sintéticos en un entorno separado de la base local y del bucket de producción.
+
 ## Indexación de páginas de video
 
 Las páginas públicas usan rutas como `/videos/titulo-del-video-5/`. Los enlaces anteriores y los títulos antiguos redirigen con `301` a la URL canónica. Los enlaces canónicos, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.

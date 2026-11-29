@@ -470,3 +470,154 @@ class VideoUploadTests(TestCase):
         self.assertTrue(response.context["form"].non_field_errors())
         self.assert_no_publication()
         self.assertEqual(self.saved_files(), [])
+
+    def post_with_progress(self, url, data, *, client=None):
+        return (client or self.client).post(
+            url,
+            data,
+            HTTP_ACCEPT="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+    def test_admin_progress_upload_confirms_only_after_publication_and_audit(self):
+        self.client.force_login(self.publisher)
+        response = self.post_with_progress(self.upload_url, self.upload_data())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "redirect_url": self.upload_url})
+        self.assertIn("no-store", response["Cache-Control"])
+        video = Videos.objects.get()
+        self.assertTrue(self.storage.exists(video.video.name))
+        self.assertTrue(self.storage.exists(video.miniatura.name))
+        self.assertEqual(LogEntry.objects.get().object_id, str(video.pk))
+        self.assertContains(self.client.get(response.json()["redirect_url"]), "Se publicó")
+
+    def test_studio_progress_upload_confirms_saved_video(self):
+        self.client.force_login(self.publisher)
+        response = self.post_with_progress(reverse("video_manager_add"), self.upload_data())
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "redirect_url": reverse("video_manager")})
+        self.assertIn("no-store", response["Cache-Control"])
+        video = Videos.objects.get()
+        self.assertEqual(video.duracion_segundos, 487)
+        self.assertTrue(self.storage.exists(video.video.name))
+        self.assertTrue(self.storage.exists(video.miniatura.name))
+
+    def test_progress_validation_errors_preserve_the_publication_boundary(self):
+        self.client.force_login(self.publisher)
+        for url in (self.upload_url, reverse("video_manager_add")):
+            with self.subTest(url=url):
+                data = self.upload_data(video=SimpleUploadedFile("video.mp4", b"invalid"))
+                response = self.post_with_progress(url, data)
+
+                self.assertEqual(response.status_code, 422)
+                self.assertFalse(response.json()["ok"])
+                self.assertIn("video", response.json()["errors"])
+                self.assertIn("no-store", response["Cache-Control"])
+                self.assert_no_publication()
+                self.assertEqual(self.saved_files(), [])
+
+    def test_progress_storage_failure_is_reported_without_saved_video(self):
+        self.client.force_login(self.publisher)
+        for url in (self.upload_url, reverse("video_manager_add")):
+            with self.subTest(url=url), patch.object(self.storage, "save", side_effect=OSError("storage unavailable")), self.assertLogs():
+                response = self.post_with_progress(url, self.upload_data())
+
+                self.assertEqual(response.status_code, 422)
+                self.assertFalse(response.json()["ok"])
+                self.assertIn("__all__", response.json()["errors"])
+                self.assert_no_publication()
+                self.assertEqual(self.saved_files(), [])
+
+    def test_progress_header_does_not_bypass_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.publisher)
+        for url in (self.upload_url, reverse("video_manager_add")):
+            with self.subTest(url=url):
+                response = self.post_with_progress(url, self.upload_data(), client=client)
+                self.assertEqual(response.status_code, 403)
+                self.assert_no_publication()
+                self.assertEqual(self.saved_files(), [])
+
+    def test_progress_header_does_not_bypass_permissions(self):
+        self.client.force_login(self.viewer)
+        for url in (self.upload_url, reverse("video_manager_add")):
+            with self.subTest(url=url):
+                self.assertEqual(self.post_with_progress(url, self.upload_data()).status_code, 403)
+                self.assert_no_publication()
+                self.assertEqual(self.saved_files(), [])
+
+    def test_progress_replacements_work_in_both_editors(self):
+        self.client.force_login(self.publisher)
+        for route, destination in (
+            ("video_manager_edit", "video_manager"),
+            ("admin:app_videos_change", "admin:app_videos_changelist"),
+        ):
+            with self.subTest(route=route):
+                video = Videos.objects.create(
+                    nombre="Video existente", descripcion="Original", visitas=126,
+                    video="upload/videos/old.mp4", miniatura="upload/Miniaturas/Premium/old.webp",
+                    duracion_segundos=25,
+                )
+                response = self.post_with_progress(reverse(route, args=[video.pk]), {
+                    "nombre": video.nombre, "descripcion": "Editado", "es_premium": "on",
+                    "video": SimpleUploadedFile("new.mp4", MP4_HEADER, content_type="video/mp4"),
+                    "visitas": "126", "_save": "1",
+                })
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"ok": True, "redirect_url": reverse(destination)})
+                video.refresh_from_db()
+                self.assertEqual(video.visitas, 126)
+                self.assertEqual(video.descripcion, "Editado")
+                self.assertEqual(video.duracion_segundos, 487)
+                self.assertNotEqual(video.video.name, "upload/videos/old.mp4")
+                self.assertTrue(self.storage.exists(video.video.name))
+
+    def test_progress_replacement_validation_does_not_modify_original(self):
+        self.client.force_login(self.publisher)
+        video = Videos.objects.create(
+            nombre="Video existente", descripcion="Original", visitas=126,
+            video="upload/videos/old.mp4", miniatura="upload/Miniaturas/Premium/old.webp", duracion_segundos=25,
+        )
+        for route in ("video_manager_edit", "admin:app_videos_change"):
+            with self.subTest(route=route):
+                response = self.post_with_progress(reverse(route, args=[video.pk]), {
+                    "nombre": video.nombre, "descripcion": "Intento", "es_premium": "on", "visitas": "126",
+                    "video": SimpleUploadedFile("new.mp4", b"invalid", content_type="video/mp4"),
+                })
+
+                self.assertEqual(response.status_code, 422)
+                self.assertIn("video", response.json()["errors"])
+                video.refresh_from_db()
+                self.assertEqual(video.descripcion, "Original")
+                self.assertEqual(video.video.name, "upload/videos/old.mp4")
+                self.assertEqual(video.duracion_segundos, 25)
+                self.assertEqual(self.saved_files(), [])
+
+    def test_progress_panel_is_available_in_every_video_upload_form(self):
+        self.client.force_login(self.publisher)
+        video = Videos.objects.create(nombre="Prueba", descripcion="", visitas=0)
+        for url in (
+            self.upload_url,
+            reverse("video_manager_add"),
+            reverse("video_manager_edit", args=[video.pk]),
+            reverse("admin:app_videos_change", args=[video.pk]),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, "data-upload-panel", count=1)
+                self.assertContains(response, "js/video-upload.js", count=1)
+                self.assertContains(response, "css/components/upload-progress.css", count=1)
+
+    def test_admin_progress_does_not_confirm_a_video_deleted_during_edit(self):
+        self.client.force_login(self.publisher)
+        response = self.post_with_progress(
+            reverse("admin:app_videos_change", args=[99999]),
+            {"nombre": "Ya no existe", "descripcion": "", "visitas": "0", "_save": "1"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("application/json", response["Content-Type"])
+        self.assert_no_publication()
