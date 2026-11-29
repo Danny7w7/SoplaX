@@ -108,12 +108,15 @@ class BrowserAccessMiddleware:
         if not _public_route(request, view_func) or _staff_exempt(request):
             return None
         ad_check = settings.ACCESS_GATE_ENABLED
-        if not ad_check:
+        devtools = settings.DEVTOOLS_GUARD_ENABLED and view_func.__name__ == "play_"
+        if not ad_check and not devtools:
             return None
         request.browser_access_guard = {
             "ad_check": ad_check,
+            "devtools": devtools,
             "challenge": _challenge() if ad_check else "",
             "verify_url": reverse("browser_access_verify"),
+            "home_url": reverse("home"),
             "network_probe_url": AD_NETWORK_PROBE_URL,
         }
         if ad_check and not _has_grant(request):

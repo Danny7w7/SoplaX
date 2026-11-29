@@ -18,6 +18,7 @@ function browser(options = {}) {
   let time = 10000;
   let nextTimer = 1;
   let finishRevocation;
+  let consoleCalls = 0;
 
   class Element extends EventTarget {
     constructor() {
@@ -46,8 +47,10 @@ function browser(options = {}) {
   guard.dataset = {
     accessMode: options.gate ? "gate" : "monitor",
     accessCheck: options.ads === false ? "false" : "true",
+    accessDevtools: options.devtools ? "true" : "false",
     accessChallenge: "signed-test-challenge",
     accessVerifyUrl: "/access/verify/",
+    accessHomeUrl: "/",
     accessProbeUrl: "/static/ads/advertisement.js",
     accessControlUrl: "/static/js/access-control.js",
     accessNetworkUrl: "https://a.magsrv.com/",
@@ -77,6 +80,7 @@ function browser(options = {}) {
   const doc = new EventTarget();
   doc.documentElement = { dataset: {} };
   doc.hidden = Boolean(options.hidden);
+  doc.fullscreenElement = options.fullscreen ? video : null;
   doc.querySelector = (selector) => selector === "[data-access-guard]" ? guard : null;
   doc.querySelectorAll = (selector) => {
     if (selector === "video, audio") return [video];
@@ -100,6 +104,23 @@ function browser(options = {}) {
       }
     },
   };
+  win.outerWidth = options.mobile ? 400 : 1400;
+  win.innerWidth = options.panel ? 1000 : win.outerWidth - 16;
+  win.outerHeight = options.mobile ? 900 : 1000;
+  win.innerHeight = options.mobile ? 500 : 880;
+  if (options.geometry) Object.assign(win, options.geometry);
+  win.visualViewport = { scale: options.zoom ? 1.5 : 1 };
+  if (options.consoleProbe) {
+    win.console = {
+      table() {
+        consoleCalls++;
+        if (options.consoleThrows) throw new Error("Console unavailable");
+        if (!options.consoleNoClock) time += options.consoleOpen ? 80 : 1;
+      },
+      log() { consoleCalls++; if (!options.consoleNoClock) time += 1; },
+    };
+  }
+  win.matchMedia = () => ({ matches: !options.mobile });
   win.getComputedStyle = (element) => ({
     display: options.cosmeticBlocked && element.className.includes("adsbox") ? "none" : "block",
     opacity: "1",
@@ -166,8 +187,83 @@ function browser(options = {}) {
     for (const handler of [...intervals.values()]) handler();
     await flush();
   }
-  return { win, doc, navigator, guard, source, video, title, message, retry, instructions, serviceNote, requestedScripts, networkRequests, requests, redirects, intervals, flush, advance, finishRevocation: () => finishRevocation?.() };
+  return { win, doc, navigator, guard, source, video, title, message, retry, instructions, serviceNote, requestedScripts, networkRequests, requests, redirects, intervals, flush, advance, get consoleCalls() { return consoleCalls; }, finishRevocation: () => finishRevocation?.() };
 }
+
+test("detached tools can redirect without any viewport change when console rendering is consistently slower", async () => {
+  const page = browser({ ads: false, devtools: true, consoleProbe: true, consoleOpen: true });
+  await page.flush();
+  assert.equal(page.source.attributes.src, undefined);
+  assert.equal(page.redirects.length, 0);
+  await page.advance(1600);
+  assert.deepEqual(page.redirects, ["/"]);
+  assert.equal(page.source.attributes.src, undefined);
+  assert.equal(page.video.pauses, 1);
+});
+
+test("ordinary console costs do not redirect a visitor or leave media withheld", async () => {
+  const page = browser({ ads: false, devtools: true, consoleProbe: true });
+  await page.advance(1600);
+  await page.advance(1600);
+  assert.equal(page.redirects.length, 0);
+  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  assert.ok(page.consoleCalls > 0);
+});
+
+test("opening detached tools after playback stops the media before redirecting", async () => {
+  const scenario = { ads: false, devtools: true, consoleProbe: true, consoleOpen: false };
+  const page = browser(scenario);
+  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  scenario.consoleOpen = true;
+  await page.advance(1600);
+  assert.equal(page.redirects.length, 0);
+  await page.advance(1600);
+  assert.deepEqual(page.redirects, ["/"]);
+  assert.equal(page.source.attributes.src, undefined);
+});
+
+test("console probes never run with the DevTools guard disabled", async () => {
+  const page = browser({ consoleProbe: true, consoleOpen: true });
+  await page.flush();
+  await page.advance(1600);
+  assert.equal(page.consoleCalls, 0);
+  assert.equal(page.redirects.length, 0);
+});
+
+test("a single slow console sample recovers playback instead of redirecting", async () => {
+  const scenario = { ads: false, devtools: true, consoleProbe: true, consoleOpen: true };
+  const page = browser(scenario);
+  assert.equal(page.source.attributes.src, undefined);
+  for (let index = 0; index < 10; index++) page.win.dispatchEvent(new Event("resize"));
+  assert.equal(page.consoleCalls, 3, "Resize events must not amplify console probes");
+  assert.equal(page.redirects.length, 0);
+  scenario.consoleOpen = false;
+  await page.advance(1600);
+  assert.equal(page.redirects.length, 0);
+  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+});
+
+test("restricted consoles and imprecise clocks do not prevent playback", async () => {
+  for (const limitation of [{ consoleThrows: true }, { consoleNoClock: true }]) {
+    const page = browser({ ads: false, devtools: true, consoleProbe: true, consoleOpen: true, ...limitation });
+    await page.advance(1600);
+    await page.advance(1600);
+    assert.equal(page.redirects.length, 0);
+    assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  }
+});
+
+test("hidden tabs defer console probes and inspect again when made visible", async () => {
+  const page = browser({ ads: false, devtools: true, consoleProbe: true, consoleOpen: true, hidden: true });
+  await page.advance(1600);
+  assert.equal(page.consoleCalls, 0);
+  page.doc.hidden = false;
+  page.doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(page.consoleCalls, 3);
+  assert.equal(page.redirects.length, 0);
+  await page.advance(1600);
+  assert.deepEqual(page.redirects, ["/"]);
+});
 
 test("Opera blocking the advertiser is detected even when local bait remains allowed", async () => {
   const page = browser({ networkFails: true, gate: true });
@@ -295,11 +391,75 @@ test("network failure blocks with a neutral message and does not accuse an ad bl
   }
 });
 
+test("docked tools detected before playback redirect home only after a sustained panel", async () => {
+  const page = browser({ ads: false, devtools: true, panel: true });
+  await page.flush();
+  assert.equal(page.source.attributes.src, undefined);
+  await page.advance(400);
+  assert.equal(page.redirects.length, 0);
+  await page.advance(400);
+  assert.deepEqual(page.redirects, ["/"]);
+  assert.equal(page.source.attributes.src, undefined);
+  assert.equal(page.video.pauses, 1);
+});
 
+test("repeated resize events alone cannot turn a momentary panel into sustained detection", async () => {
+  const page = browser({ ads: false, devtools: true, panel: true });
+  for (let index = 0; index < 10; index++) page.win.dispatchEvent(new Event("resize"));
+  assert.equal(page.redirects.length, 0);
+  page.win.innerWidth = page.win.outerWidth - 16;
+  page.win.dispatchEvent(new Event("resize"));
+  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+});
 
+test("mobile keyboards, pinch zoom and fullscreen do not trigger the panel heuristic", async () => {
+  for (const options of [{ mobile: true }, { panel: true, zoom: true }, { panel: true, fullscreen: true }]) {
+    const page = browser({ ads: false, devtools: true, ...options });
+    await page.advance(1000);
+    assert.equal(page.redirects.length, 0);
+    assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  }
+});
 
+test("desktop page zoom with visualViewport scale 1 never redirects for two-axis or proportional shrinkage", async () => {
+  for (const geometry of [
+    { outerWidth: 1200, outerHeight: 900, innerWidth: 800, innerHeight: 520 },
+    { outerWidth: 1200, outerHeight: 900, innerWidth: 960, innerHeight: 620 },
+    { outerWidth: 3000, outerHeight: 900, innerWidth: 2727, innerHeight: 709 },
+  ]) {
+    const page = browser({ ads: false, devtools: true, geometry });
+    assert.equal(page.win.visualViewport.scale, 1);
+    await page.advance(400);
+    await page.advance(400);
+    await page.advance(400);
+    assert.equal(page.redirects.length, 0);
+    assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  }
+});
 
+test("a sustained panel docked at the bottom is still detected", async () => {
+  const page = browser({
+    ads: false,
+    devtools: true,
+    geometry: { outerWidth: 1400, outerHeight: 1000, innerWidth: 1384, innerHeight: 580 },
+  });
+  await page.advance(400);
+  assert.equal(page.redirects.length, 0);
+  await page.advance(400);
+  assert.deepEqual(page.redirects, ["/"]);
+  assert.equal(page.source.attributes.src, undefined);
+});
 
+test("opening a docked panel later stops an already loaded video before redirect", async () => {
+  const page = browser({ ads: false, devtools: true });
+  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  page.win.innerWidth = 1000;
+  await page.advance(400);
+  await page.advance(400);
+  await page.advance(400);
+  assert.deepEqual(page.redirects, ["/"]);
+  assert.equal(page.source.attributes.src, undefined);
+});
 
 test("disabled cookies cannot cause an automatic reload loop", async () => {
   const page = browser({ gate: true, url: "http://localhost/?__access_checked=1" });
@@ -318,16 +478,16 @@ test("expired challenge offers reload rather than retrying the stale token forev
 });
 
 test("pagehide stops periodic checks and BFCache restoration restarts them", async () => {
-  const page = browser({ ads: true });
+  const page = browser({ ads: true, devtools: true });
   await page.flush();
-  assert.equal(page.intervals.size, 1);
+  assert.equal(page.intervals.size, 2);
   page.win.dispatchEvent(new Event("pagehide"));
   assert.equal(page.intervals.size, 0);
   const restore = new Event("pageshow");
   restore.persisted = true;
   page.win.dispatchEvent(restore);
   await page.flush();
-  assert.equal(page.intervals.size, 1);
+  assert.equal(page.intervals.size, 2);
   assert.equal(page.requestedScripts.length, 2);
 });
 

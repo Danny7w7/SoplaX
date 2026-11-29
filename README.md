@@ -12,7 +12,7 @@ The platform delivers videos hosted on **AWS S3**, with configurable advertising
 - **Video Hosting with AWS S3** for scalable and secure storage.  
 - **Email verification and password recovery** with expiring links.
 - **Lightweight Architecture** designed for easy deployment and maintenance.  
-- **Public access checks** for ad blockers, with a lightweight modal before loading the catalog. These checks do not replace private storage and expiring media URLs.
+- **Public access checks** for ad blockers and a configurable DevTools deterrent. These checks do not replace private storage and expiring media URLs.
 
 ---
 
@@ -67,6 +67,6 @@ Set `DJANGO_USE_S3=1`, `AWS_STORAGE_BUCKET_NAME`, and `AWS_S3_REGION_NAME` in `.
 
 See [Deploying SoplaX with Docker](DEPLOYMENT.md) for production configuration and how to prepare an existing database for PostgreSQL.
 
-To test ad-block restrictions on the local development server, set `SOPLAX_ACCESS_GATE_ENABLED=1` in the untracked `.env` and restart Django. The development default is disabled. Use a signed-out browser window; active staff accounts are exempt.
+To test ad-block restrictions on the local development server, set `SOPLAX_ACCESS_GATE_ENABLED=1` in the untracked `.env` and restart Django. The development default is disabled. Use a signed-out browser window; active staff accounts are exempt. Set `SOPLAX_DEVTOOLS_GUARD_ENABLED=1` separately to test the playback deterrent.
 
 See [Vistas previas de las miniaturas](docs/README-vistas-previas.md) for how the hover previews are generated and how to create them for videos already in the catalog.

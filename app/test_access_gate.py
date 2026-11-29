@@ -13,6 +13,7 @@ from .models import Videos
 
 @override_settings(
     ACCESS_GATE_ENABLED=True,
+    DEVTOOLS_GUARD_ENABLED=True,
     HOME_ADS={},
     PLAY_ADS={},
     SESSION_COOKIE_SECURE=False,
@@ -205,16 +206,24 @@ class BrowserAccessTests(TestCase):
                     self.assertNotIn("connect-src 'self' https://a.magsrv.com", response["Content-Security-Policy"])
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
 
-    @override_settings(ACCESS_GATE_ENABLED=False)
+    @override_settings(ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False)
     def test_disabled_checks_preserve_progressive_public_site(self):
         response = self.check_page(self.video.get_absolute_url())
         self.assertNotContains(response, "data-access-guard")
         self.assertContains(response, f'<source src="/media/{self.video.video.name}"')
         self.assertEqual(self.client.post(reverse("browser_access_verify")).status_code, 404)
 
+    @override_settings(ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=True)
+    def test_devtools_can_be_enabled_independently_on_video_only(self):
+        self.assertNotContains(self.check_page(), "data-access-guard")
+        playback = self.check_page(self.video.get_absolute_url())
+        self.assertContains(playback, 'data-access-check="false"')
+        self.assertContains(playback, 'data-access-devtools="true"')
+        self.assertContains(playback, 'data-guarded-src=')
 
-    @override_settings(ACCESS_GATE_ENABLED=True)
-    def test_adblock_check_defers_video_until_browser_verification(self):
+    @override_settings(ACCESS_GATE_ENABLED=True, DEVTOOLS_GUARD_ENABLED=False)
+    def test_adblock_check_can_be_enabled_without_devtools_detection(self):
         self.grant()
         playback = self.check_page(self.video.get_absolute_url())
+        self.assertContains(playback, 'data-access-devtools="false"')
         self.assertContains(playback, 'data-access-check="true"')

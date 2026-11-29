@@ -35,8 +35,9 @@ if ENVIRONMENT not in {"development", "production"}:
 DEVELOPMENT = ENVIRONMENT == "development"
 DEBUG = DEVELOPMENT
 
-# Public ad-block checks. Keep management and account recovery independent.
+# Browser-side deterrents. Keep management and account recovery independent.
 ACCESS_GATE_ENABLED = os.getenv("SOPLAX_ACCESS_GATE_ENABLED", "0" if DEVELOPMENT else "1") == "1"
+DEVTOOLS_GUARD_ENABLED = os.getenv("SOPLAX_DEVTOOLS_GUARD_ENABLED", "0" if DEVELOPMENT else "1") == "1"
 
 PLAY_AD_PREVIEW = DEVELOPMENT and os.getenv("SOPLAX_PLAY_AD_PREVIEW") == "1"
 try:
