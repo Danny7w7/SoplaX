@@ -165,6 +165,31 @@ Cada iframe se crea al acercarse a la vista, una vez aceptado el aviso de edad y
 
 Con `DJANGO_ENV=development` y `SOPLAX_PLAY_AD_PREVIEW=1`, Play muestra variantes de prueba. En el catálogo, las zonas con URL válida cargan su iframe y las zonas pendientes muestran vistas de prueba. Para validar la carga sin producir impresiones en ExoClick, configura URLs de prueba en un entorno local aislado.
 
+## Comprobación de bloqueadores de anuncios
+
+La comprobación se activa por defecto en producción y se desactiva por defecto en desarrollo. Se configura en el archivo de entorno:
+
+```dotenv
+SOPLAX_ACCESS_GATE_ENABLED=1
+```
+
+Usa `SOPLAX_ACCESS_GATE_ENABLED=0` para desactivarla. No hay nuevas migraciones ni comandos que modifiquen el catálogo para esta funcionalidad. Para publicar el código y los estáticos nuevos desde la VPS:
+
+```sh
+docker compose --env-file .env.production build web
+docker compose --env-file .env.production up -d --no-build --wait web worker preview_worker
+```
+
+Antes de entregar el catálogo o la reproducción, una primera visita recibe un modal sobre un catálogo simulado con HTML y CSS, sin imágenes reales, y una comprobación de publicidad. Esa respuesta no contiene miniaturas, reproductores, anuncios externos ni URLs de medios. La portada no consulta el catálogo; una página de video solo consulta su título y descripción para conservar los metadatos y la URL canónica. Un endpoint POST protegido por CSRF emite una cookie firmada, HttpOnly y SameSite=Lax que dura diez minutos. En HTTPS es Secure. El desafío para obtenerla caduca en cinco minutos; si caduca durante un reintento se ofrece recargar.
+
+El navegador comprueba filtros cosméticos, el script local `static/ads/advertisement.js` y la accesibilidad del dominio publicitario `https://a.magsrv.com/`. Esta última comprobación usa HEAD sin credenciales, cookies, referencia, scripts externos ni identificador de zona; no carga un creativo ni produce una impresión de anuncio. Es necesaria porque Opera puede permitir la prueba local mientras bloquea el dominio de ExoClick. La CSP permite conectar a ese dominio únicamente en las páginas sujetas a esta comprobación. Si falla una prueba, se comprueba además un recurso local neutro para distinguir un fallo general de conexión. Si solo falla el servicio publicitario, se restringe el acceso con instrucciones que contemplan tanto un bloqueador como una indisponibilidad temporal del servicio: JavaScript no puede distinguir con certeza ambos casos. Las comprobaciones de páginas ya abiertas se repiten cada minuto y al volver a la pestaña; no hacen sondeos periódicos a Django ni consultas a la base de datos. Un bloqueo detiene los videos, los anuncios y las vistas previas. El acceso vuelve tras superar una comprobación y recargar la página.
+
+La administración, el inicio de sesión, la recuperación de cuentas, `healthz`, robots y los sitemaps siguen disponibles. Los usuarios activos con acceso staff pueden depurar las páginas públicas sin estas restricciones. Para probar el comportamiento de visitantes, usa una ventana privada sin iniciar sesión como staff.
+
+Estas medidas son disuasorias y el cliente puede eludirlas. Algunos filtros selectivos pueden permitir las pruebas y seguir bloqueando creativos concretos. La pantalla de comprobación y sus recursos mínimos siempre se sirven; una cookie vigente permite entregar el HTML antes de repetir la comprobación del navegador. Los medios ya descargados y las URLs firmadas que sigan vigentes no se revocan con JavaScript. Conserva el bloqueo de acceso público del bucket y las URLs de lectura firmadas de S3. CloudFront privado y sus URLs o cookies firmadas pueden añadirse cuando el servicio esté disponible, pero tampoco impiden copiar un video que ya se puede reproducir.
+
+La pantalla conserva título, descripción y canonical; no marca las páginas públicas como `noindex` salvo la búsqueda interna. Aun así, exigir JavaScript y cookies puede limitar la indexación. Tras desplegar, revisa una URL con la inspección de Google Search Console y comprueba que su renderizado alcanza el contenido. No hay excepciones basadas en User-Agent.
+
 ## Indexación de páginas de video
 
 Las páginas públicas usan rutas como `/videos/titulo-del-video-5/`. Los enlaces anteriores y los títulos antiguos redirigen con `301` a la URL canónica. Los enlaces canónicos, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.

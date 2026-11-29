@@ -22,6 +22,10 @@
   <link rel="stylesheet" href="{% static 'css/components/footer.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/age-gate.css' %}">
   {% block styles %}{% endblock %}
+  {% if browser_access_guard %}
+  <link rel="stylesheet" href="{% static 'css/components/access-check.css' %}">
+  <script src="{% static 'js/access-check.js' %}" defer></script>
+  {% endif %}
   <script src="{% static 'js/app.js' %}" defer></script>
   <script src="{% static 'js/search.js' %}" defer></script>
   {% block scripts %}{% endblock %}
@@ -35,5 +39,12 @@
   </main>
   {% block footer %}{% include "partials/footer.html" %}{% endblock %}
   {% block age_gate %}{% include "partials/age_gate.html" %}{% endblock %}
+  {% if browser_access_guard %}
+  <dialog class="access-check" aria-labelledby="access-check-title" aria-describedby="access-check-description"
+          {% include 'partials/access_check_config.html' with access_mode='monitor' %}>
+    <form hidden>{% csrf_token %}</form>
+    {% include 'partials/access_check_panel.html' %}
+  </dialog>
+  {% endif %}
 </body>
 </html>

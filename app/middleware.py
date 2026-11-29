@@ -78,11 +78,16 @@ class ContentSecurityPolicyMiddleware:
         response = self.get_response(request)
         if response.headers.get("Content-Type", "").split(";", 1)[0] == "text/html":
             frame_sources = "'none'"
+            # Browser access checks may test the current advertising network
+            # using an anonymous HEAD. No external script/creative is loaded.
+            connect_sources = "'self'"
+            if getattr(request, "browser_access_guard", {}).get("ad_check"):
+                connect_sources += " https://a.magsrv.com"
             route = request.resolver_match
             if response.status_code == 200 and route and route.view_name in {"home", "video_detail"}:
                 origins = getattr(request, "ad_frame_origins", ())
                 if origins:
                     frame_sources = " ".join(origins)
-            response.headers["Content-Security-Policy"] = f"{self.policy}; frame-src {frame_sources}"
+            response.headers["Content-Security-Policy"] = f"{self.policy}; frame-src {frame_sources}; connect-src {connect_sources}"
             patch_cache_control(response, private=True, no_store=True)
         return response

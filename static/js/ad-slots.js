@@ -5,11 +5,20 @@
   if (!creatives.length || !("IntersectionObserver" in window)) {
     return;
   }
+  let accessBlocked = document.documentElement.dataset.accessBlocked === "true";
+  let creativeObserver;
+  let gateObserver;
+  document.addEventListener("soplax:access-blocked", () => {
+    accessBlocked = true;
+    creativeObserver?.disconnect();
+    gateObserver?.disconnect();
+  });
 
   const start = () => {
+    if (accessBlocked) return;
     const observer = new IntersectionObserver((entries) => {
       for (const { target, isIntersecting } of entries) {
-        if (!isIntersecting || target.querySelector(".ad-slot__frame")) {
+        if (accessBlocked || !target.dataset.adUrl || !isIntersecting || target.querySelector(".ad-slot__frame")) {
           continue;
         }
 
@@ -31,6 +40,7 @@
         target.append(frame);
       }
     }, { rootMargin: "200px 0px" });
+    creativeObserver = observer;
     creatives.forEach((creative) => observer.observe(creative));
   };
 
@@ -41,7 +51,7 @@
   }
 
   // El script común retira el diálogo solo después de aceptar la verificación.
-  const gateObserver = new MutationObserver(() => {
+  gateObserver = new MutationObserver(() => {
     if (!ageGate.isConnected) {
       gateObserver.disconnect();
       start();

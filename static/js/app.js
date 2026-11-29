@@ -86,8 +86,10 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let active = null;
+  let accessBlocked = false;
 
   const previewAllowed = (event) =>
+    !accessBlocked && document.documentElement.dataset.accessBlocked !== "true" &&
     event.pointerType === "mouse" && finePointer.matches && !reducedMotion.matches &&
     !navigator.connection?.saveData;
 
@@ -109,6 +111,10 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
   };
 
   const startPreview = (preview) => {
+    if (accessBlocked || document.documentElement.dataset.accessBlocked === "true") {
+      stopPreview();
+      return;
+    }
     const { host } = preview;
     const video = document.createElement("video");
     const progress = document.createElement("span");
@@ -168,6 +174,10 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
 
   document.addEventListener("visibilitychange", () => document.hidden && stopPreview());
   window.addEventListener("pagehide", stopPreview);
+  document.addEventListener("soplax:access-blocked", () => {
+    accessBlocked = true;
+    stopPreview();
+  });
 }
 
 // Formularios: indicador de carga en el botón de envío.
