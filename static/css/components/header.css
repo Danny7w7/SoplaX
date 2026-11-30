@@ -1,4 +1,4 @@
-/* SoplaX — Cabecera, marca, buscador y menú de cuenta. */
+/* SoplaX — Cabecera, buscador y menú de cuenta. */
 @layer components {
   .site-header {
     position: sticky;
@@ -39,36 +39,6 @@
       grid-row: 2;
       grid-column: 1 / -1;
     }
-  }
-
-  /* Marca provisional: wordmark tipográfico hasta que exista el logo definitivo */
-  .brand {
-    display: inline-flex;
-    align-items: baseline;
-    border-radius: var(--radius-sm);
-    color: var(--color-text);
-    font-size: var(--text-2xl);
-    font-weight: var(--font-weight-black);
-    letter-spacing: var(--tracking-display);
-    line-height: 1;
-    text-decoration: none;
-  }
-
-  .brand:hover {
-    color: var(--color-text);
-  }
-
-  .brand__x {
-    color: var(--color-primary);
-    transition: color var(--duration-fast) var(--ease-standard);
-  }
-
-  .brand:hover .brand__x {
-    color: var(--color-primary-hover);
-  }
-
-  .brand--sm {
-    font-size: var(--text-xl);
   }
 
   /* Buscador: campo de 44 px; la lupa es el botón de enviar y se muestra a la izquierda. */

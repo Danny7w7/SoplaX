@@ -168,17 +168,6 @@
     background: var(--color-surface-sunken);
   }
 
-  .access-scene__brand {
-    color: var(--color-text);
-    font-size: var(--text-2xl);
-    font-weight: var(--font-weight-black);
-    letter-spacing: var(--tracking-display);
-  }
-
-  .access-scene__brand span {
-    color: var(--color-primary);
-  }
-
   .access-scene__search,
   .access-scene__account,
   .access-scene__action,

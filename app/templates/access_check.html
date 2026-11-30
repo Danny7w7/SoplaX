@@ -8,10 +8,11 @@
   <meta name="description" content="{{ access_metadata.description|truncatechars:155 }}">
   {% if access_metadata.canonical_url %}<link rel="canonical" href="{{ access_metadata.canonical_url }}">{% endif %}
   {% if access_metadata.noindex %}<meta name="robots" content="noindex, follow">{% endif %}
-  <link rel="icon" href="data:,">
+  {% include "partials/favicon.html" only %}
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/buttons.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components/brand.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/access-check.css' %}">
   <script src="{% static 'js/access-check.js' %}" defer></script>
 </head>

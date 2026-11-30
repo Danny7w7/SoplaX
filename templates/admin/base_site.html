@@ -4,7 +4,11 @@
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | SoplaX{% endblock %}
 
 {% block branding %}
-<div id="site-name"><a href="{% url 'admin:index' %}">Sopla<span>X</span></a></div>
+<div id="site-name">
+  <a class="brand brand--sm" href="{% url 'admin:index' %}">
+    {% include "partials/brand_image.html" only %}
+  </a>
+</div>
 {% if user.is_anonymous %}
   {% include "admin/color_theme_toggle.html" %}
 {% endif %}
@@ -12,8 +16,14 @@
 
 {% block userlinks %}<a href="{% url 'studio_dashboard' %}">SoplaX Studio</a> / {{ block.super }}{% endblock %}
 
+{% block extrahead %}
+{{ block.super }}
+{% include "partials/favicon.html" only %}
+{% endblock %}
+
 {% block responsive %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'css/components/brand.css' %}">
 <link rel="stylesheet" href="{% static 'css/admin.css' %}">
 {% endblock %}

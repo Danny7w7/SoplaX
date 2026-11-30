@@ -9,12 +9,13 @@
   {% block canonical %}{% endblock %}
   <meta name="theme-color" content="#0D0B13">
   <meta name="color-scheme" content="dark">
-  <link rel="icon" href="data:,">
+  {% include "partials/favicon.html" only %}
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/layout.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/buttons.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/forms.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components/brand.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/header.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/cards.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/navigation.css' %}">

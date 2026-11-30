@@ -66,16 +66,9 @@ div.breadcrumbs {
     --admin-highlight: var(--color-accent);
 }
 
-#site-name {
-    font-weight: 700;
-}
-
-#header #site-name a {
-    color: var(--color-text);
-}
-
-#site-name span {
-    color: var(--color-accent);
+#site-name .brand:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
 }
 
 .login #container {

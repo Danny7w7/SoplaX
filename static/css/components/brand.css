@@ -1,0 +1,27 @@
+/* SoplaX — Logo compartido. */
+@layer components {
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+  }
+
+  .brand__image {
+    display: block;
+    inline-size: 8rem;
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  .brand--sm .brand__image {
+    inline-size: 6.5rem;
+  }
+
+  @media (min-width: 48rem) {
+    .brand__image {
+      inline-size: 9rem;
+    }
+  }
+}

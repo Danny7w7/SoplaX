@@ -1,7 +1,7 @@
 {% comment %}Decorative catalog shell. No catalog lookup, media URL or external asset.{% endcomment %}
 <div class="access-scene" aria-hidden="true" inert>
   <div class="access-scene__header">
-    <span class="access-scene__brand">Sopla<span>X</span></span>
+    {% include "partials/brand_image.html" with decorative=True only %}
     <span class="access-scene__search"></span>
     <span class="access-scene__account"></span>
   </div>

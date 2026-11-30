@@ -23,15 +23,7 @@
   }
 
   .studio-topbar__brand {
-    display: inline-flex;
-    align-items: center;
     gap: var(--space-3);
-    border-radius: var(--radius-sm);
-    text-decoration: none;
-  }
-
-  .studio-topbar__brand .brand {
-    font-size: var(--text-xl);
   }
 
   .studio-topbar__product {
