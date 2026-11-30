@@ -34,8 +34,9 @@
         frame.title = "Publicidad";
         frame.width = adWidth;
         frame.height = adHeight;
-        frame.referrerPolicy = "no-referrer";
-        frame.sandbox.add("allow-scripts", "allow-popups");
+        frame.referrerPolicy = "strict-origin-when-cross-origin";
+        // ExoClick needs its own origin to render creatives and access its storage.
+        frame.sandbox.add("allow-scripts", "allow-popups", "allow-same-origin");
         frame.src = adUrl;
         target.append(frame);
       }
