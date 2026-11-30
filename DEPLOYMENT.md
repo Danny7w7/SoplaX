@@ -174,6 +174,8 @@ Se solicita al pulsar Play, después del aviso de edad y del acceso al sitio. El
 
 El botón de omitir respeta el `skipoffset` entregado por el anuncio (configurar 5 s en ExoClick). El límite local es un anuncio cada 15 minutos por navegador, registrado al empezar realmente la reproducción y compartido entre pestañas mediante almacenamiento local cuando está disponible. Una página intenta servirlo solo una vez. Una respuesta vacía, un error o más de 8 s hasta comenzar liberan el video; durante la reproducción, una espera de medios de 6 s también lo libera. Si el navegador móvil exige un gesto adicional, muestra «Reproducir anuncio»; al terminar puede requerir otro toque para iniciar el contenido.
 
+El pre-roll comparte los estilos de los controles con el reproductor normal y conserva la identificación «Publicidad». La imagen y el enlace «Ver anunciante» abren el destino del anunciante en otra pestaña y registran el clic VAST. Pausa, reproducción, sonido, volumen, pantalla completa y omitir mantienen su función. La barra del anuncio muestra el progreso y no permite adelantarlo.
+
 Con `DJANGO_ENV=development` y `SOPLAX_PLAY_AD_PREVIEW=1`, Play muestra variantes de prueba. En el catálogo, las zonas con URL válida cargan su iframe y las zonas pendientes muestran vistas de prueba. Para validar la carga sin producir impresiones en ExoClick, configura URLs de prueba en un entorno local aislado.
 
 ## Comprobación de bloqueadores y DevTools

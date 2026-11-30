@@ -6,6 +6,7 @@
 {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
 
 {% block styles %}
+<link rel="stylesheet" href="{% static 'css/components/player-controls.css' %}">
 {% if ads.top_slots or ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/play.css' %}">
 {% endblock %}

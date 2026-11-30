@@ -1,0 +1,115 @@
+/* Shared appearance for content and advertising playback controls. */
+@layer components {
+  :where(.player, .preroll) {
+    --player-scrim: color-mix(in oklab, var(--color-background) 88%, transparent);
+    --player-track: color-mix(in oklab, var(--color-text) 26%, transparent);
+    --player-buffered: color-mix(in oklab, var(--color-text) 48%, transparent);
+    --player-hover: color-mix(in oklab, var(--color-text) 14%, transparent);
+  }
+
+  .player__icon {
+    width: var(--space-6);
+    height: var(--space-6);
+    fill: currentColor;
+  }
+
+  .player__icon-stroke {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .player__button,
+  .player__rate {
+    min-height: var(--control-height-sm);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text);
+    transition: background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .player__button:hover,
+  .player__rate:hover {
+    background: var(--player-hover);
+  }
+
+  .player__button {
+    display: grid;
+    flex: 0 0 var(--control-height-sm);
+    place-items: center;
+    padding: 0;
+    line-height: 1;
+  }
+
+  .player__button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  [data-player-mute] [data-icon="muted"],
+  [data-player-mute][data-muted="true"] [data-icon="sound"],
+  [data-player-fullscreen] [data-icon="exit"],
+  [data-player-fullscreen][data-active="true"] [data-icon="enter"] {
+    display: none;
+  }
+
+  [data-player-mute][data-muted="true"] [data-icon="muted"],
+  [data-player-fullscreen][data-active="true"] [data-icon="exit"] {
+    display: inline;
+  }
+
+  .player__time {
+    margin-inline: var(--space-2) auto;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .player__duration {
+    color: var(--color-text-muted);
+  }
+
+  .player__volume {
+    --volume-track: linear-gradient(to right, var(--color-text) var(--volume-level, 100%), var(--player-track) 0);
+    appearance: none;
+    width: clamp(var(--space-12), 8vw, var(--space-20));
+    height: var(--control-height-sm);
+    margin: 0 var(--space-2) 0 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .player__volume::-webkit-slider-runnable-track {
+    height: var(--space-1);
+    border-radius: var(--space-1);
+    background: var(--volume-track);
+  }
+
+  .player__volume::-moz-range-track {
+    height: var(--space-1);
+    border-radius: var(--space-1);
+    background: var(--volume-track);
+  }
+
+  .player__volume::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--space-3);
+    height: var(--space-3);
+    margin-block-start: calc((var(--space-1) - var(--space-3)) / 2);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-text);
+  }
+
+  .player__volume::-moz-range-thumb {
+    width: var(--space-3);
+    height: var(--space-3);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-text);
+  }
+}

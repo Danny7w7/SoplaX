@@ -6,16 +6,48 @@ const controls = document.querySelector(".preroll__controls");
 const pause = document.querySelector("[data-ad-pause]");
 const mute = document.querySelector("[data-ad-mute]");
 const skip = document.querySelector("[data-ad-skip]");
-const link = document.querySelector("[data-ad-link]");
+const skipLabel = document.querySelector("[data-ad-skip-label]");
+const links = [...document.querySelectorAll("[data-ad-link], [data-ad-creative-link]")];
 const resume = document.querySelector("[data-ad-resume]");
 const fullscreen = document.querySelector("[data-ad-fullscreen]");
-const time = document.querySelector("[data-ad-time]");
+const volume = document.querySelector("[data-ad-volume]");
+const currentLabel = document.querySelector("[data-ad-current]");
+const durationLabel = document.querySelector("[data-ad-duration]");
+const progress = document.querySelector("[data-ad-progress]");
 let tracker;
 let skipDelay = null;
 let initialized = false;
 let started = false;
 let finished = false;
 let stallTimer;
+
+function setLabel(button, label) {
+  button.setAttribute("aria-label", label);
+  button.title = label;
+}
+
+function formatTime(seconds) {
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const minutes = Math.floor(total / 60);
+  const tail = String(total % 60).padStart(2, "0");
+  return minutes < 60 ? `${minutes}:${tail}` : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${tail}`;
+}
+
+function updatePlaybackControls() {
+  const playing = !video.paused && !video.ended;
+  pause.querySelector('[data-icon="play"]').toggleAttribute("hidden", playing);
+  pause.querySelector('[data-icon="pause"]').toggleAttribute("hidden", !playing);
+  setLabel(pause, playing ? "Pausar anuncio" : "Reanudar anuncio");
+}
+
+function updateVolume() {
+  const muted = video.muted || video.volume === 0;
+  volume.value = video.muted ? 0 : video.volume;
+  volume.style.setProperty("--volume-level", `${Number(volume.value) * 100}%`);
+  mute.dataset.muted = String(muted);
+  setLabel(mute, muted ? "Activar sonido" : "Silenciar");
+  tracker?.setMuted(muted);
+}
 
 function notify(state) {
   if (window.parent !== window) window.parent.postMessage({ type: `soplax:preroll:${state}` }, location.origin);
@@ -66,11 +98,13 @@ function updateProgress() {
   if (finished) return;
   const current = video.currentTime;
   tracker?.setProgress(current);
-  const remaining = Math.max(0, Math.ceil(video.duration - current));
-  time.textContent = Number.isFinite(remaining) ? `· ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}` : "";
+  currentLabel.textContent = formatTime(current);
+  durationLabel.textContent = formatTime(video.duration);
+  progress.value = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, current / video.duration) : 0;
+  progress.setAttribute("aria-valuetext", `${formatTime(current)} de ${formatTime(video.duration)}`);
   if (skipDelay !== null) {
     skip.disabled = current < skipDelay;
-    skip.textContent = skip.disabled ? `Omitir en ${Math.ceil(skipDelay - current)} s` : "Omitir anuncio";
+    skipLabel.textContent = skip.disabled ? `Omitir en ${Math.ceil(skipDelay - current)} s` : "Omitir anuncio";
   }
 }
 
@@ -87,15 +121,15 @@ video.addEventListener("playing", () => {
   }
   controls.hidden = false;
   resume.hidden = true;
-  pause.textContent = "Pausar";
-  pause.setAttribute("aria-label", "Pausar anuncio");
+  links.forEach((link) => { link.hidden = !link.hasAttribute("href"); });
+  updatePlaybackControls();
 });
 video.addEventListener("pause", () => {
   if (!started || finished || video.ended) return;
   window.clearTimeout(stallTimer);
   tracker.setPaused(true);
-  pause.textContent = "Seguir";
-  pause.setAttribute("aria-label", "Reanudar anuncio");
+  resume.hidden = false;
+  updatePlaybackControls();
 });
 video.addEventListener("loadeddata", () => { if (!finished) tracker?.load(); }, { once: true });
 video.addEventListener("loadedmetadata", () => {
@@ -112,19 +146,26 @@ video.addEventListener("ended", () => {
   tracker?.complete();
   done();
 });
-video.addEventListener("volumechange", () => {
-  tracker?.setMuted(video.muted || video.volume === 0);
-  mute.textContent = video.muted || video.volume === 0 ? "Sonido" : "Silenciar";
-});
+video.addEventListener("volumechange", updateVolume);
 pause.addEventListener("click", () => video.paused ? playAd() : video.pause());
-resume.addEventListener("click", () => { watchStall(); playAd(); });
+resume.addEventListener("click", playAd);
 mute.addEventListener("click", () => { video.muted = !(video.muted || video.volume === 0); if (!video.volume) video.volume = 1; });
+volume.hidden = /\biPhone\b|\biPod\b/.test(navigator.userAgent);
+volume.addEventListener("input", () => {
+  video.volume = Number(volume.value);
+  video.muted = false;
+});
 skip.addEventListener("click", () => {
   if (finished || !started || skipDelay === null || video.currentTime < skipDelay) return;
   tracker.skip();
   done();
 });
-link.addEventListener("click", () => { video.pause(); tracker?.click(); });
+// Only actual advertising links navigate or emit click tracking.
+links.forEach((link) => link.addEventListener("click", (event) => {
+  if (!started || finished || !link.hasAttribute("href")) { event.preventDefault(); return; }
+  video.pause();
+  tracker?.click();
+}));
 fullscreen.hidden = !document.fullscreenEnabled;
 fullscreen.addEventListener("click", async () => {
   try {
@@ -132,7 +173,12 @@ fullscreen.addEventListener("click", async () => {
     else await document.documentElement.requestFullscreen();
   } catch { /* The browser may require a new user gesture. */ }
 });
-document.addEventListener("fullscreenchange", () => tracker?.setFullscreen(Boolean(document.fullscreenElement)));
+document.addEventListener("fullscreenchange", () => {
+  const active = Boolean(document.fullscreenElement);
+  fullscreen.dataset.active = String(active);
+  setLabel(fullscreen, active ? "Salir de pantalla completa" : "Pantalla completa");
+  tracker?.setFullscreen(active);
+});
 window.addEventListener("pagehide", () => { if (started && !finished) tracker?.close(); });
 
 window.addEventListener("message", async (event) => {
@@ -170,13 +216,14 @@ window.addEventListener("message", async (event) => {
     tracker = new VASTTracker(client, ad, creative, null, video.muted);
     tracker.on("clickthrough", (url) => {
       const destination = httpsURL(url);
-      if (destination) link.href = destination;
+      if (destination) links.forEach((link) => { link.href = destination; });
     }); // The link navigates once, after VAST macros have been resolved.
     tracker.on("TRACKER-error", () => {});
     skipDelay = Number.isFinite(creative.skipDelay) && creative.skipDelay >= 0 ? creative.skipDelay : null;
     skip.hidden = skipDelay === null;
     const destination = httpsURL(creative.videoClickThroughURLTemplate?.url || creative.videoClickThroughURLTemplate);
-    if (destination) { link.href = destination; link.hidden = false; }
+    if (destination) links.forEach((link) => { link.href = destination; });
+    updateVolume();
     video.src = file.fileURL;
     watchStall();
     await playAd();

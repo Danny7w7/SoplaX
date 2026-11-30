@@ -9,21 +9,50 @@
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/buttons.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components/player-controls.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/preroll.css' %}">
   <script type="module" src="{% static 'js/preroll-ad.js' %}"></script>
 </head>
 <body class="preroll" data-vast-url="{{ vast_url }}">
   <video class="preroll__video" playsinline preload="none" disablepictureinpicture disableremoteplayback aria-label="Anuncio de video"></video>
+  <a class="preroll__creative-link" data-ad-creative-link target="_blank" rel="noopener sponsored"
+     aria-label="Abrir sitio del anunciante en una pestaña nueva" title="Abrir sitio del anunciante" hidden></a>
   <div class="preroll__heading">
-    <span class="preroll__badge">Publicidad <span data-ad-time></span></span>
+    <span class="preroll__badge">Publicidad</span>
     <a class="button button--sm" data-ad-link target="_blank" rel="noopener sponsored" hidden>Ver anunciante ↗</a>
   </div>
-  <button class="button preroll__resume" data-ad-resume type="button" hidden>Reproducir anuncio</button>
+  <button class="preroll__resume" data-ad-resume type="button" aria-label="Reproducir anuncio" title="Reproducir anuncio" hidden>
+    <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>
+  </button>
+  <button class="button button--sm preroll__skip" data-ad-skip type="button" disabled hidden>
+    <span data-ad-skip-label>Omitir anuncio</span>
+    <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5v14l10-7zm12 0h2v14h-2z"/></svg>
+  </button>
   <div class="preroll__controls" role="group" aria-label="Controles del anuncio" hidden>
-    <button class="button button--sm" data-ad-pause type="button" aria-label="Pausar anuncio">Pausar</button>
-    <button class="button button--sm" data-ad-mute type="button">Silenciar</button>
-    <button class="button button--sm" data-ad-fullscreen type="button" aria-label="Pantalla completa" hidden>⛶</button>
-    <button class="button button--sm preroll__skip" data-ad-skip type="button" disabled hidden>Omitir anuncio</button>
+    <progress class="preroll__progress" data-ad-progress value="0" max="1" aria-label="Progreso del anuncio"></progress>
+    <div class="preroll__actions">
+      <button class="player__button" data-ad-pause type="button" aria-label="Pausar anuncio" title="Pausar anuncio">
+        <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="play" hidden><path d="M8 5.5v13l10.5-6.5z"/></svg>
+        <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="pause"><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
+      </button>
+      <span class="player__time"><span data-ad-current>0:00</span> <span class="player__duration">/ <span data-ad-duration>0:00</span></span></span>
+      <div class="preroll__sound">
+        <button class="player__button" data-ad-mute data-player-mute type="button" aria-label="Silenciar" title="Silenciar">
+          <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
+            <path class="player__icon-stroke" data-icon="sound" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
+            <path class="player__icon-stroke" data-icon="muted" d="m16 9.5 5 5m0-5-5 5"/>
+          </svg>
+        </button>
+        <input class="player__volume" data-ad-volume type="range" min="0" max="1" step="0.05" value="1" aria-label="Volumen del anuncio">
+      </div>
+      <button class="player__button" data-ad-fullscreen data-player-fullscreen type="button" aria-label="Pantalla completa" title="Pantalla completa" hidden>
+        <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path class="player__icon-stroke" data-icon="enter" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+          <path class="player__icon-stroke" data-icon="exit" d="M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4"/>
+        </svg>
+      </button>
+    </div>
   </div>
 </body>
 </html>
