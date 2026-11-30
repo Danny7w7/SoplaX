@@ -39,7 +39,7 @@ function browser({ age = false, mobile = false, coarsePointer = false, blocked =
   const heroImage = new Element(heroPoster); heroImage.nodeName = "IMG";
   const heroButton = new Element(hero); heroButton.nodeName = "A"; heroButton.attrs.set("href", "https://site.example/videos/featured/");
   const heroButtonIcon = new Element(heroButton);
-  const notice = new Element(); const heroNotice = new Element();
+  const heroNotice = new Element();
   const ageGate = new Element(); ageGate.isConnected = age;
   const window = new Element(); window.navigator = { userAgent: mobile ? "iPhone Safari" : "Mozilla/5.0 Chrome/142.0 Safari/537.36", vendor: "Google Inc." };
   const media = new Element(); media.matches = !coarsePointer;
@@ -53,7 +53,7 @@ function browser({ age = false, mobile = false, coarsePointer = false, blocked =
   const document = new Element(); document.documentElement = new Element();
   document.documentElement.dataset = { accessBlocked: String(blocked) };
   document.documentElement.clientWidth = 1440; document.documentElement.clientHeight = 900;
-  document.querySelectorAll = (selector) => selector === "[data-popunder-trigger]" ? [thumbnail, heroPoster, heroButton] : selector === "[data-popunder-notice]" ? [notice, heroNotice] : [];
+  document.querySelectorAll = (selector) => selector === "[data-popunder-trigger]" ? [thumbnail, heroPoster, heroButton] : selector === "[data-popunder-notice]" ? [heroNotice] : [];
   document.querySelector = () => catalog;
   document.getElementById = () => ageGate.isConnected ? ageGate : null;
   document.location = window.location; document.URL = window.location.href; document.compatMode = "CSS1Compat";
@@ -76,7 +76,7 @@ function browser({ age = false, mobile = false, coarsePointer = false, blocked =
   }
   runInNewContext(adapter + "\n" + loader, { window, self: window, top: window, document, navigator: window.navigator, localStorage: storage, Date: Clock, XMLHttpRequest: XHR, Promise, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } }, MutationObserver: class { constructor(callback) { observers.push(callback); } observe() {} disconnect() {} }, setTimeout: window.setTimeout, atob, btoa, console });
   return {
-    opens, redirects, requests, stored, notice, heroNotice, window, document, thumbnail,
+    opens, redirects, requests, stored, heroNotice, window, document, thumbnail,
     click(properties = {}) { return window.emit("click", { target: image, ...properties }); },
     clickHeroPoster(properties = {}) { return window.emit("click", { target: heroImage, ...properties }); },
     clickHeroButton(properties = {}) { return window.emit("click", { target: heroButtonIcon, ...properties }); },
@@ -88,8 +88,9 @@ function browser({ age = false, mobile = false, coarsePointer = false, blocked =
 
 test("desktop initializes after age acceptance and only a real thumbnail click opens one video and one ad", () => {
   const ui = browser({ age: true });
-  assert.equal(ui.requests.length, 0); assert.equal(ui.notice.hidden, true);
+  assert.equal(ui.requests.length, 0); assert.equal(ui.heroNotice.hidden, true);
   ui.acceptAge(); assert.equal(ui.requests.length, 1);
+  assert.equal(ui.heroNotice.hidden, false);
   ui.mouseDown(); assert.equal(ui.opens.length, 0); ui.advance(0);
   const click = ui.click(); ui.advance(0);
   assert.equal(click.defaultPrevented, true);
@@ -99,7 +100,7 @@ test("desktop initializes after age acceptance and only a real thumbnail click o
   assert.equal(adURL.origin, "https://s.pemsrv.com"); assert.equal(adURL.searchParams.get("idzone"), "6116456");
   assert.equal(ui.stored.has("soplax:popunder:last-open"), true);
   assert.equal(ui.stored.has("soplax:preroll:last-start"), false);
-  assert.equal(ui.notice.hidden, true);
+  assert.equal(ui.heroNotice.hidden, true);
 });
 
 test("blocked new tabs preserve normal link navigation without recording a display or redirecting", () => {
@@ -111,13 +112,13 @@ test("blocked new tabs preserve normal link navigation without recording a displ
 test("the featured image and Play button open the featured video and share the catalog cap", () => {
   for (const action of ["clickHeroPoster", "clickHeroButton"]) {
     const ui = browser();
-    assert.equal(ui.notice.hidden, false); assert.equal(ui.heroNotice.hidden, false);
+    assert.equal(ui.heroNotice.hidden, false);
     const click = ui[action](); ui.advance(0);
     assert.equal(click.defaultPrevented, true);
     assert.deepEqual(ui.opens, [{ url: "https://site.example/videos/featured/", target: "_blank" }]);
     assert.equal(ui.redirects.length, 1);
     assert.equal(new URL(ui.redirects[0]).searchParams.get("idzone"), "6116456");
-    assert.equal(ui.notice.hidden, true); assert.equal(ui.heroNotice.hidden, true);
+    assert.equal(ui.heroNotice.hidden, true);
     ui.advance(1001); ui.click(); ui[action](); ui.advance(0);
     assert.equal(ui.opens.length, 1); assert.equal(ui.redirects.length, 1);
   }

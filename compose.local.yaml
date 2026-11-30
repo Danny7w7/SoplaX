@@ -18,6 +18,7 @@ services:
       SOPLAX_HOME_ADS: "{}"
       SOPLAX_PLAY_ADS: "{}"
       SOPLAX_PREROLL_VAST_URL: ""
+      SOPLAX_PAUSE_AD_VAST_URL: ""
       SOPLAX_POPUNDER_ENABLED: "0"
     command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     ports:

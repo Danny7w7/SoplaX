@@ -29,6 +29,7 @@ from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
 from .middleware import auth_service_unavailable
 from .models import RegistroPendiente, Usuario, Videos
 from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
+from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
 from .popunder import popunder_configuration
 from .video_previews import queue_video_preview
@@ -511,6 +512,7 @@ def play_(request, id, slug=None):
     ads = get_play_ad_layout(len(recommended_videos))
     request.ad_frame_origins = ads.origins
     request.preroll_enabled = preroll_enabled()
+    request.pause_ad_enabled = pause_ad_enabled()
     return render(
         request,
         "play.html",
@@ -520,6 +522,7 @@ def play_(request, id, slug=None):
             "recommended_videos": recommended_videos,
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,
+            "pause_ad_enabled": request.pause_ad_enabled,
         },
     )
 

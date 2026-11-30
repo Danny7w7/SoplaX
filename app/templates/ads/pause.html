@@ -1,0 +1,19 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Publicidad</title>
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components/pause-ad.css' %}">
+  <script type="module" src="{% static 'js/pause-creative.js' %}"></script>
+</head>
+<body data-vast-url="{{ vast_url }}">
+  <a data-ad-link target="_blank" rel="noopener sponsored">
+    <img alt="Anuncio de un patrocinador">
+  </a>
+  <span class="pause-ad__label">Publicidad</span>
+  <button class="pause-ad__close" type="button" aria-label="Cerrar anuncio" title="Cerrar anuncio">×</button>
+</body>
+</html>

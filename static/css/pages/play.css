@@ -70,6 +70,24 @@
   .player__frame {
     position: relative;
     aspect-ratio: 16 / 9;
+    container-type: size;
+  }
+
+  .player__pause-ad {
+    --pause-ad-controls-space: calc(2 * var(--control-height-sm) + var(--space-2));
+    position: absolute;
+    z-index: 2;
+    inset: var(--space-1) 0 var(--pause-ad-controls-space);
+    margin: auto;
+    width: min(300px, calc(100% - var(--space-4)), calc((100cqh - var(--pause-ad-controls-space) - var(--space-1)) * 1.2));
+    height: auto;
+    aspect-ratio: 6 / 5;
+    border: 0;
+    border-radius: var(--radius-md);
+  }
+
+  .player:fullscreen .player__pause-ad {
+    --pause-ad-controls-space: calc(2 * var(--control-height-sm) + var(--space-4));
   }
 
   .player:fullscreen {

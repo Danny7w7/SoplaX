@@ -81,10 +81,6 @@
     <p class="catalog__count">{{ page.paginator.count }} video{{ page.paginator.count|pluralize }}</p>
   </header>
 
-  {% if popunder %}
-    <p class="catalog__ad-note" data-popunder-notice hidden>Publicidad: al abrir una miniatura puede abrirse una pestaña del anunciante.</p>
-  {% endif %}
-
   {% if videos %}
   <ul class="video-grid" role="list">
     {% for video in videos %}
