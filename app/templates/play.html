@@ -11,6 +11,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% if preroll_enabled %}<script src="{% static 'js/preroll.js' %}" defer></script>{% endif %}
 <script src="{% static 'js/play.js' %}" defer></script>
 {% if ads.top_slots or ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% endblock %}
@@ -32,7 +33,7 @@
 
 <div class="container play-page{% if ads.watch_sidebar %} play-page--sidebar{% endif %}">
   <article class="watch" aria-labelledby="video-title">
-    <div class="player">
+    <div class="player"{% if preroll_enabled %} data-preroll-frame="{% url 'preroll_ad' %}"{% endif %}>
       <div class="player__frame">
         <video id="my-video" class="player__video" controls controlslist="nodownload" playsinline preload="{% if browser_access_guard %}none{% else %}metadata{% endif %}"
                aria-labelledby="video-title"{% if poster_url %} {% if browser_access_guard %}data-guarded-poster{% else %}poster{% endif %}="{{ poster_url }}"{% endif %}>
@@ -43,6 +44,11 @@
           <svg class="player__icon" viewBox="0 0 24 24" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>
         </span>
         <span class="player__seek-feedback" data-player-seek-feedback aria-hidden="true"></span>
+        {% if preroll_enabled %}
+          <div class="player__preroll" data-preroll hidden>
+            <p class="player__preroll-status" role="status" data-preroll-status>Cargando publicidad…</p>
+          </div>
+        {% endif %}
       </div>
       <div class="player__controls" role="group" aria-label="Controles de video" hidden>
         <div class="player__timeline">

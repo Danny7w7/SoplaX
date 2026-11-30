@@ -8,7 +8,7 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import URLValidator
 from dotenv import load_dotenv
 
-from .ad_zones import DEFAULT_HOME_ADS, DEFAULT_PLAY_ADS
+from .ad_zones import DEFAULT_HOME_ADS, DEFAULT_PLAY_ADS, DEFAULT_PREROLL_VAST_URL
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -40,6 +40,7 @@ ACCESS_GATE_ENABLED = os.getenv("SOPLAX_ACCESS_GATE_ENABLED", "0" if DEVELOPMENT
 DEVTOOLS_GUARD_ENABLED = os.getenv("SOPLAX_DEVTOOLS_GUARD_ENABLED", "0" if DEVELOPMENT else "1") == "1"
 
 PLAY_AD_PREVIEW = DEVELOPMENT and os.getenv("SOPLAX_PLAY_AD_PREVIEW") == "1"
+PREROLL_VAST_URL = os.getenv("SOPLAX_PREROLL_VAST_URL", DEFAULT_PREROLL_VAST_URL)
 try:
     PLAY_ADS = json.loads(os.getenv("SOPLAX_PLAY_ADS", json.dumps(DEFAULT_PLAY_ADS)))
 except (ValueError, RecursionError):

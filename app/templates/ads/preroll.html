@@ -1,0 +1,29 @@
+{% load static %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark">
+  <title>Publicidad · SoplaX</title>
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components/buttons.css' %}">
+  <link rel="stylesheet" href="{% static 'css/components/preroll.css' %}">
+  <script type="module" src="{% static 'js/preroll-ad.js' %}"></script>
+</head>
+<body class="preroll" data-vast-url="{{ vast_url }}">
+  <video class="preroll__video" playsinline preload="none" disablepictureinpicture disableremoteplayback aria-label="Anuncio de video"></video>
+  <div class="preroll__heading">
+    <span class="preroll__badge">Publicidad <span data-ad-time></span></span>
+    <a class="button button--sm" data-ad-link target="_blank" rel="noopener sponsored" hidden>Ver anunciante ↗</a>
+  </div>
+  <button class="button preroll__resume" data-ad-resume type="button" hidden>Reproducir anuncio</button>
+  <div class="preroll__controls" role="group" aria-label="Controles del anuncio" hidden>
+    <button class="button button--sm" data-ad-pause type="button" aria-label="Pausar anuncio">Pausar</button>
+    <button class="button button--sm" data-ad-mute type="button">Silenciar</button>
+    <button class="button button--sm" data-ad-fullscreen type="button" aria-label="Pantalla completa" hidden>⛶</button>
+    <button class="button button--sm preroll__skip" data-ad-skip type="button" disabled hidden>Omitir anuncio</button>
+  </div>
+</body>
+</html>

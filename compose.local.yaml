@@ -17,6 +17,7 @@ services:
       SOPLAX_DEVTOOLS_GUARD_ENABLED: "0"
       SOPLAX_HOME_ADS: "{}"
       SOPLAX_PLAY_ADS: "{}"
+      SOPLAX_PREROLL_VAST_URL: ""
     command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     ports:
       - "127.0.0.1:${SOPLAX_LOCAL_PORT:-8081}:8000"

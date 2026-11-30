@@ -230,7 +230,7 @@ class AdLayoutsTests(SimpleTestCase):
         self.assertEqual(get_home_ad_layout(24).feed_slots, ())
 
 
-@override_settings(PLAY_ADS=PLAY_ZONE_FIXTURES, PLAY_AD_PREVIEW=False)
+@override_settings(PLAY_ADS=PLAY_ZONE_FIXTURES, PLAY_AD_PREVIEW=False, PREROLL_VAST_URL="")
 class PlayAdPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):

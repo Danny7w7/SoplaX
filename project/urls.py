@@ -4,11 +4,12 @@ from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView, PasswordResetCompleteView
 from django.urls import path
 
-from app import access_gate, studio, video_sitemaps, views
+from app import access_gate, preroll, studio, video_sitemaps, views
 from app.forms import EmailLoginForm
 
 
 urlpatterns = [
+    path("ads/preroll/", preroll.preroll_ad, name="preroll_ad"),
     path("access/verify/", access_gate.verify_browser_access, name="browser_access_verify"),
     path("admin/videos/", views.video_manager, name="video_manager"),
     path("admin/videos/nuevo/", views.video_manager_add, name="video_manager_add"),

@@ -1,5 +1,7 @@
 """Public ExoClick zones used when no environment override is supplied."""
 
+DEFAULT_PREROLL_VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116126"
+
 
 def _banner(zone_id, ad_format):
     return {

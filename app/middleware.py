@@ -84,10 +84,23 @@ class ContentSecurityPolicyMiddleware:
             if getattr(request, "browser_access_guard", {}).get("ad_check"):
                 connect_sources += " https://a.magsrv.com"
             route = request.resolver_match
+            if response.status_code == 200 and route and route.view_name == "preroll_ad":
+                # Wrappers, MP4s and tracking pixels come from varying advertisers.
+                # Only this local document permits them; remote scripts never run.
+                response.headers["Content-Security-Policy"] = "; ".join([
+                    "default-src 'none'", "script-src 'self'", "style-src 'self'",
+                    "font-src 'self'", "connect-src https:", "media-src https:",
+                    "img-src https:", "frame-src 'none'", "frame-ancestors 'self'",
+                    "base-uri 'none'", "object-src 'none'", "form-action 'none'",
+                ])
+                patch_cache_control(response, private=True, no_store=True)
+                return response
             if response.status_code == 200 and route and route.view_name in {"home", "video_detail"}:
                 origins = getattr(request, "ad_frame_origins", ())
                 if origins:
                     frame_sources = " ".join(origins)
+                if getattr(request, "preroll_enabled", False):
+                    frame_sources = "'self'" + (f" {frame_sources}" if origins else "")
             response.headers["Content-Security-Policy"] = f"{self.policy}; frame-src {frame_sources}; connect-src {connect_sources}"
             patch_cache_control(response, private=True, no_store=True)
         return response

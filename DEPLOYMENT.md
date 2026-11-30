@@ -143,7 +143,7 @@ Si PostgreSQL es externo, omite `--profile postgres`. El paso a paso completo, c
 
 ## Espacios publicitarios
 
-Las zonas públicas de ExoClick están definidas en `project/ad_zones.py` y se usan por defecto. Para sustituir la configuración del catálogo o de Play, define `SOPLAX_HOME_ADS` o `SOPLAX_PLAY_ADS` con un objeto JSON por posición y dispositivo, con los campos `enabled`, `format` y `url`. Una variable con `{}` desactiva todos los anuncios de esa página.
+Las zonas públicas de ExoClick están definidas en `project/ad_zones.py` y se usan por defecto. Para sustituir la configuración de banners y native del catálogo o de Play, define `SOPLAX_HOME_ADS` o `SOPLAX_PLAY_ADS` con un objeto JSON por posición y dispositivo, con los campos `enabled`, `format` y `url`. Una variable con `{}` desactiva esos anuncios de la página; el video pre-roll tiene una opción independiente.
 
 | Clave | Dispositivo | Formato | Zone ID existente | Ubicación |
 | --- | --- | --- | --- | --- |
@@ -165,6 +165,14 @@ Usa `enabled: false` para desactivar una variante. La zona native de Home sustit
 Home muestra el banner superior y un banner entre tarjetas después del sexto video de cada página. En Play los recomendados siguen al reproductor y sus datos. Después aparecen tres rectángulos inferiores en fila en escritorio (desde 70 rem), o un inferior en móvil, y la descripción. Play conserva el superior y el lateral de escritorio, añade un superior 300×100 en móvil y un banner después del tercer recomendado en móvil. El superior móvil se oculta por debajo de 332 px de pantalla para respetar los márgenes y el tamaño del creativo. Se omite el banner entre tarjetas cuando la lista tiene menos elementos que el punto de inserción. La búsqueda interna omite la publicidad.
 
 Cada iframe se crea al acercarse a la vista, una vez aceptado el aviso de edad y si hay espacio para sus dimensiones. El creativo debe admitir un iframe con sandbox. La política de seguridad autoriza los orígenes de las variantes seleccionadas para la página.
+
+### Video pre-roll
+
+La zona VAST 3.0 `6116126` está definida en `project/ad_zones.py`. `SOPLAX_PREROLL_VAST_URL` permite sustituir su URL; un valor vacío desactiva el pre-roll. No requiere subir el `.env` local. El modo `SOPLAX_PLAY_AD_PREVIEW=1` también lo desactiva.
+
+Se solicita al pulsar Play, después del aviso de edad y del acceso al sitio. El reproductor conserva su video y controles; un documento local separado reproduce únicamente medios compatibles, resuelve hasta tres wrappers y registra impresión, progreso, omisión y finalización con VAST Client JS 6.5.0 (MIT, alojado localmente). No ejecuta VPAID ni scripts de anunciantes. Solo ese documento permite conexiones, medios y píxeles HTTPS de los anunciantes; la política de la página de contenido sigue restringida.
+
+El botón de omitir respeta el `skipoffset` entregado por el anuncio (configurar 5 s en ExoClick). El límite local es un anuncio cada 15 minutos por navegador, registrado al empezar realmente la reproducción y compartido entre pestañas mediante almacenamiento local cuando está disponible. Una página intenta servirlo solo una vez. Una respuesta vacía, un error o más de 8 s hasta comenzar liberan el video; durante la reproducción, una espera de medios de 6 s también lo libera. Si el navegador móvil exige un gesto adicional, muestra «Reproducir anuncio»; al terminar puede requerir otro toque para iniciar el contenido.
 
 Con `DJANGO_ENV=development` y `SOPLAX_PLAY_AD_PREVIEW=1`, Play muestra variantes de prueba. En el catálogo, las zonas con URL válida cargan su iframe y las zonas pendientes muestran vistas de prueba. Para validar la carga sin producir impresiones en ExoClick, configura URLs de prueba en un entorno local aislado.
 

@@ -363,6 +363,7 @@ function initializePlayer(video, player, controls) {
 
   function togglePlayback() {
     if (video.paused || video.ended) {
+      if (!video.dispatchEvent(new Event("soplax:before-play", { cancelable: true }))) return;
       video.play().catch((error) => {
         if (error.name !== "AbortError" && error.name !== "NotAllowedError") {
           restoreNativeControls();

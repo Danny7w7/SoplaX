@@ -29,6 +29,7 @@ from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
 from .middleware import auth_service_unavailable
 from .models import RegistroPendiente, Usuario, Videos
 from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
+from .preroll import preroll_enabled
 from .video_previews import queue_video_preview
 from .video_uploads import (
     VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content,
@@ -505,6 +506,7 @@ def play_(request, id, slug=None):
     recommended_videos = video_recommendations(video)
     ads = get_play_ad_layout(len(recommended_videos))
     request.ad_frame_origins = ads.origins
+    request.preroll_enabled = preroll_enabled()
     return render(
         request,
         "play.html",
@@ -513,6 +515,7 @@ def play_(request, id, slug=None):
             "canonical_url": f"{settings.PUBLIC_BASE_URL}{canonical_path}",
             "recommended_videos": recommended_videos,
             "ads": ads,
+            "preroll_enabled": request.preroll_enabled,
         },
     )
 
