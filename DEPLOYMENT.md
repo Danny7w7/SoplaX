@@ -178,6 +178,16 @@ El pre-roll comparte los estilos de los controles con el reproductor normal y co
 
 Con `DJANGO_ENV=development` y `SOPLAX_PLAY_AD_PREVIEW=1`, Play muestra variantes de prueba. En el catálogo, las zonas con URL válida cargan su iframe y las zonas pendientes muestran vistas de prueba. Para validar la carga sin producir impresiones en ExoClick, configura URLs de prueba en un entorno local aislado.
 
+### Popunder de escritorio
+
+La zona `6116456` se activa en las miniaturas del catálogo, la imagen del video destacado y su botón «Reproducir», después de aceptar el aviso de edad, con un máximo compartido de un anuncio cada 30 minutos. Los títulos del catálogo, la búsqueda, los recomendados de Play, los formularios y los controles del reproductor quedan excluidos. Solo se inicializa en escritorio con puntero preciso; móvil y usuarios staff quedan excluidos. Se identifica su comportamiento junto al destacado y al catálogo antes de activar los enlaces.
+
+`SOPLAX_POPUNDER_ENABLED=0` lo desactiva. En desarrollo, `SOPLAX_POPUNDER_PREVIEW` sigue por defecto el modo de vista previa de Play, pero puede configurarse por separado. Para probar el popunder en el servidor local del puerto 8000, usa `SOPLAX_POPUNDER_ENABLED=1` y `SOPLAX_POPUNDER_PREVIEW=0`, sin cambiar `SOPLAX_PLAY_AD_PREVIEW`. Reinicia Django si no recoge las variables y prueba el catálogo en una ventana privada sin sesión de administrador. La zona está en el código; no requiere subir el `.env` local. Docker local mantiene la publicidad desactivada.
+
+El adaptador local de PopMagic v21 conserva la configuración de ExoClick, el límite mediante cookie, la comprobación de tráfico y las integraciones TCF/AGEGO si están presentes. El módulo usa `soplax-popunder-trigger` y un único `window.open` nativo: abre el video solicitado en una pestaña nueva y navega la pestaña anterior al anuncio. Si el navegador rechaza la apertura, el enlace sigue su navegación normal y no registra una apertura. No usa Force Pop-Up, Fallback, clics sintéticos ni cambios de foco. El navegador decide qué pestaña recibe el foco.
+
+No se ejecutan scripts remotos ni inline: únicamente el Home con popunder habilita la conexión HTTPS a `s.pemsrv.com`. La cookie del proveedor y el almacenamiento local comparten el límite del popunder entre páginas.
+
 ## Comprobación de bloqueadores y DevTools
 
 Las protecciones públicas se activan por defecto en producción y se desactivan por defecto en desarrollo. Se pueden configurar por separado en el archivo de entorno:

@@ -1,5 +1,15 @@
 /* SoplaX — Página principal: destacado y catálogo. */
 @layer pages {
+  .catalog__ad-note,
+  .hero__ad-note {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .catalog__ad-note {
+    margin-block: var(--space-2) var(--space-4);
+  }
+
   .hero {
     position: relative;
     isolation: isolate;

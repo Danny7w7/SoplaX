@@ -30,6 +30,7 @@ from .middleware import auth_service_unavailable
 from .models import RegistroPendiente, Usuario, Videos
 from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
 from .preroll import preroll_enabled
+from .popunder import popunder_configuration
 from .video_previews import queue_video_preview
 from .video_uploads import (
     VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content,
@@ -83,6 +84,8 @@ def index(request):
     videos = page.object_list
     ads = AdLayout() if query else get_home_ad_layout(len(videos))
     request.ad_frame_origins = ads.origins
+    popunder = popunder_configuration(request, has_videos=bool(videos), search=query)
+    request.popunder_enabled = bool(popunder)
     return render(
         request,
         "index.html",
@@ -94,6 +97,7 @@ def index(request):
             "previous_page_url": _catalog_url(page.previous_page_number(), query) if page.has_previous() else "",
             "next_page_url": _catalog_url(page.next_page_number(), query) if page.has_next() else "",
             "ads": ads,
+            "popunder": popunder,
         },
     )
 

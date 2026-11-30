@@ -13,6 +13,7 @@
 
 {% block scripts %}
 {% if ads.top_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% if popunder %}<script type="module" src="{% static 'js/popunder.js' %}"></script>{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -31,8 +32,11 @@
       {% if featured.descripcion %}
       <p class="hero__description">{{ featured.descripcion }}</p>
       {% endif %}
+      {% if popunder %}
+      <p class="hero__ad-note" data-popunder-notice hidden>Publicidad: al reproducir puede abrirse una pestaña del anunciante.</p>
+      {% endif %}
       <div class="hero__actions">
-        <a class="button button--primary button--lg" href="{{ featured.get_absolute_url }}">
+        <a class="button button--primary button--lg" href="{{ featured.get_absolute_url }}"{% if popunder %} data-popunder-trigger{% endif %}>
           <span class="icon-play" aria-hidden="true"></span>Reproducir
         </a>
         <span class="hero__meta">{{ featured.visitas|vistas }}</span>
@@ -40,6 +44,7 @@
     </div>
     <a class="hero__poster{% if not featured_thumbnail %} hero__poster--placeholder{% endif %}"
        href="{{ featured.get_absolute_url }}" aria-label="Reproducir {{ featured.nombre }}"
+       {% if popunder %}data-popunder-trigger{% endif %}
        {% if featured.duracion_segundos %}aria-describedby="featured-video-duration-{{ featured.pk }}"{% endif %}
        {% if featured.preview %}data-preview-src="{{ featured.preview.url }}"{% endif %}>
       {% if featured_thumbnail %}
@@ -65,7 +70,8 @@
 </section>
 {% endif %}
 
-<section class="catalog container{% if query %} catalog--results{% endif %}" aria-labelledby="catalog-title">
+<section class="catalog container{% if query %} catalog--results{% endif %}" aria-labelledby="catalog-title"
+         {% if popunder %}data-popunder-zone="{{ popunder.zone_id }}" data-popunder-period="{{ popunder.period_minutes }}" data-popunder-class="{{ popunder.trigger_class }}"{% endif %}>
   <header class="catalog__head">
     {% if query %}
     <h1 class="catalog__title" id="catalog-title">Resultados para <span class="catalog__query">«{{ query }}»</span></h1>
@@ -75,10 +81,14 @@
     <p class="catalog__count">{{ page.paginator.count }} video{{ page.paginator.count|pluralize }}</p>
   </header>
 
+  {% if popunder %}
+    <p class="catalog__ad-note" data-popunder-notice hidden>Publicidad: al abrir una miniatura puede abrirse una pestaña del anunciante.</p>
+  {% endif %}
+
   {% if videos %}
   <ul class="video-grid" role="list">
     {% for video in videos %}
-      <li>{% include "partials/video_card.html" %}</li>
+      <li>{% include "partials/video_card.html" with popunder_trigger=popunder %}</li>
       {% if forloop.counter == ads.feed_after %}
         {% include "partials/feed_ad.html" with slots=ads.feed_slots card=True only %}
       {% endif %}

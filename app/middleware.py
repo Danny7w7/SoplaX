@@ -81,6 +81,9 @@ class ContentSecurityPolicyMiddleware:
             # Browser access checks may test the current advertising network
             # using an anonymous HEAD. No external script/creative is loaded.
             connect_sources = "'self'"
+            if getattr(request, "popunder_enabled", False):
+                connect_sources += " https://s.pemsrv.com"
+                response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
             if getattr(request, "browser_access_guard", {}).get("ad_check"):
                 connect_sources += " https://a.magsrv.com"
             route = request.resolver_match
