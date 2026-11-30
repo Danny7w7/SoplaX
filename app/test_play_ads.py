@@ -34,6 +34,21 @@ PLAY_ZONE_FIXTURES = {
 
 @override_settings(HOME_ADS={}, PLAY_ADS={}, PLAY_AD_PREVIEW=False)
 class AdLayoutsTests(SimpleTestCase):
+    @override_settings(
+        HOME_ADS={"HOME_FEED_AD": {"desktop": creative("native", "https://a.magsrv.com/iframe.php?idzone=6116096")}},
+    )
+    def test_native_catalog_card_uses_provider_frame_without_fixed_banner_dimensions(self):
+        layout = get_home_ad_layout(6)
+        slot = layout.feed_slots[0]
+        self.assertEqual((slot.width, slot.height), (0, 0))
+        self.assertEqual(layout.origins, ("https://a.magsrv.com",))
+        markup = render_to_string("partials/ad_slot.html", {"slot": slot, "card": True})
+        self.assertIn("ad-slot--native", markup)
+        self.assertIn("data-ad-native", markup)
+        self.assertIn("Publicidad", markup)
+        self.assertNotIn("<script", markup)
+        self.assertNotIn("ad-provider.js", markup)
+
     def test_empty_configuration_has_no_ads(self):
         for layout in (get_play_ad_layout(12), get_home_ad_layout(24)):
             self.assertIsNone(layout.watch_banner)
@@ -43,6 +58,15 @@ class AdLayoutsTests(SimpleTestCase):
             self.assertEqual(layout.top_slots, ())
             self.assertEqual(layout.bottom_slots, ())
             self.assertEqual(layout.origins, ())
+
+    @override_settings(PLAY_ADS={"PLAY_TOP_BANNER": {"mobile": creative("300x100")}})
+    def test_mobile_header_banner_has_its_own_size_and_origin(self):
+        layout = get_play_ad_layout(0)
+        self.assertIsNone(layout.watch_banner)
+        self.assertEqual(len(layout.top_slots), 1)
+        slot = layout.top_slots[0]
+        self.assertEqual((slot.device, slot.width, slot.height), ("mobile", 300, 100))
+        self.assertEqual(layout.origins, ("https://ads.example",))
 
     @override_settings(PLAY_ADS=PLAY_ZONE_FIXTURES)
     def test_play_uses_three_desktop_zones_and_two_mobile_zones(self):
@@ -98,14 +122,14 @@ class AdLayoutsTests(SimpleTestCase):
         self.assertEqual(layout.origins, ("https://ads.example",))
 
     @override_settings(HOME_ADS=DEFAULT_HOME_ADS, PLAY_ADS=DEFAULT_PLAY_ADS)
-    def test_default_layout_selects_all_nine_supplied_exoclick_zones(self):
+    def test_default_layout_selects_each_supplied_exoclick_zone_once(self):
         play = get_play_ad_layout(9)
         home = get_home_ad_layout(24)
         slots = (
-            play.watch_banner, play.watch_sidebar, *play.bottom_slots, *play.feed_slots,
+            play.watch_banner, play.watch_sidebar, *play.top_slots, *play.bottom_slots, *play.feed_slots,
             *home.top_slots, *home.feed_slots,
         )
-        self.assertEqual(len(slots), 9)
+        self.assertEqual(len(slots), 12)
         self.assertEqual(
             {
                 (slot.position, slot.device): (slot.format, parse_qs(urlsplit(slot.url).query)["idzone"][0])
@@ -113,13 +137,16 @@ class AdLayoutsTests(SimpleTestCase):
             },
             {
                 ("PLAY_TOP_BANNER", "desktop"): ("728x90", "6112582"),
+                ("PLAY_TOP_BANNER", "mobile"): ("300x100", "6116114"),
                 ("PLAY_SIDEBAR_AD_1", "desktop"): ("300x500", "6112600"),
                 ("PLAY_BOTTOM_AD_1", "desktop"): ("300x250", "6112602"),
                 ("PLAY_BOTTOM_AD_1", "mobile"): ("300x250", "6112604"),
+                ("PLAY_BOTTOM_AD_2", "desktop"): ("300x250", "6116104"),
+                ("PLAY_BOTTOM_AD_3", "desktop"): ("300x250", "6116106"),
                 ("PLAY_SIDEBAR_AD_1", "mobile"): ("300x250", "6112606"),
                 ("HOME_TOP_BANNER", "desktop"): ("728x90", "6112656"),
                 ("HOME_TOP_BANNER", "mobile"): ("300x250", "6112658"),
-                ("HOME_FEED_AD", "desktop"): ("300x250", "6112660"),
+                ("HOME_FEED_AD", "desktop"): ("native", "6116096"),
                 ("HOME_FEED_AD", "mobile"): ("300x250", "6112662"),
             },
         )
@@ -163,7 +190,7 @@ class AdLayoutsTests(SimpleTestCase):
         self.assertEqual(layout.watch_banner.format, "728x90")
         self.assertEqual(layout.watch_sidebar.format, "300x500")
         self.assertEqual(layout.feed_after, 3)
-        self.assertEqual(len(layout.bottom_slots), 2)
+        self.assertEqual(len(layout.bottom_slots), 4)
         self.assertEqual([slot.device for slot in layout.feed_slots], ["mobile"])
         self.assertEqual(layout.origins, ())
         markup = render_to_string("partials/ad_slot.html", {"slot": layout.watch_banner})
@@ -260,11 +287,10 @@ class PlayAdPageTests(TestCase):
         self.assertLess(html.index("data-site-header"), top)
         self.assertLess(top, player)
         self.assertLess(player, description)
-        self.assertLess(description, sidebar)
         self.assertLess(sidebar, recommendations)
-        self.assertLess(description, bottom)
-        self.assertLess(bottom, recommendations)
         self.assertLess(recommendations, mobile)
+        self.assertLess(mobile, bottom)
+        self.assertLess(bottom, description)
         self.assertEqual(html[recommendations:mobile].count('class="video-card__link"'), 3)
         self.assertEqual(html[mobile:].count('class="video-card__link"'), 6)
         self.assertIn(

@@ -1,0 +1,85 @@
+/* Paste into ExoClick's Custom CSS field for the 1x1 native zone 6116096. */
+.msg-native-widget {
+  --native-text: #F5F3FF;
+  --native-muted: #A1A1AA;
+  --native-accent: #C4B5FD;
+  --native-font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: flex !important;
+}
+
+.msg-native-widget .msg-native-widget-header:empty {
+  display: none !important;
+  padding: 0 !important;
+}
+
+.msg-native-widget,
+.msg-native-widget-outer-container,
+.msg-native-widget-item-container,
+.msg-native-widget-item,
+.msg-native-widget-item-content {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.msg-native-widget,
+.msg-native-widget-outer-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.msg-native-widget .msg-native-widget-item-container {
+  flex-basis: 100% !important;
+  padding: 0 !important;
+}
+
+.msg-native-widget .msg-native-widget-item {
+  font-family: var(--native-font) !important;
+  text-decoration: none !important;
+}
+
+.msg-native-widget .msg-native-widget-item-image-wrapper {
+  border-radius: 12px !important;
+  overflow: hidden !important;
+}
+
+.msg-native-widget .msg-native-widget-item-image-ratio {
+  padding-top: 56.25% !important;
+}
+
+.msg-native-widget .msg-native-widget-item-content {
+  height: 76px !important;
+  max-height: 76px !important;
+  padding: 12px 0 0 !important;
+  text-align: left !important;
+}
+
+.msg-native-widget .msg-native-widget-item-title {
+  display: -webkit-box !important;
+  overflow: hidden !important;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-family: var(--native-font) !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  line-height: 20px !important;
+  color: var(--native-text) !important;
+}
+
+.msg-native-widget .msg-native-widget-item-title:hover {
+  color: var(--native-accent) !important;
+}
+
+.msg-native-widget .msg-native-widget-item-brand {
+  display: block !important;
+  overflow: hidden !important;
+  font-family: var(--native-font) !important;
+  font-size: 14px !important;
+  line-height: 20px !important;
+  color: var(--native-muted) !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis;
+}

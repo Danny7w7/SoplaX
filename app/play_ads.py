@@ -24,11 +24,11 @@ class AdSlot:
 
     @property
     def width(self):
-        return int(self.format.partition("x")[0])
+        return 0 if self.format == "native" else int(self.format.partition("x")[0])
 
     @property
     def height(self):
-        return int(self.format.partition("x")[2])
+        return 0 if self.format == "native" else int(self.format.partition("x")[2])
 
 
 @dataclass(frozen=True)
@@ -52,16 +52,19 @@ HOME_TOP = (
     Placement("HOME_TOP_BANNER", "mobile", RECTANGLE),
 )
 HOME_FEED = (
-    Placement("HOME_FEED_AD", "desktop", RECTANGLE),
+    Placement("HOME_FEED_AD", "desktop", ("native", *RECTANGLE)),
     Placement("HOME_FEED_AD", "mobile", RECTANGLE),
 )
 # These configuration keys keep the existing ExoClick zones when moving them.
 WATCH_BANNER = Placement("PLAY_TOP_BANNER", "desktop", ("728x90", "970x90"))
+WATCH_MOBILE_BANNER = (Placement("PLAY_TOP_BANNER", "mobile", ("300x100",)),)
 WATCH_SIDEBAR = Placement("PLAY_SIDEBAR_AD_1", "desktop", ("300x500", "300x250", "300x600"))
 PLAY_FEED = (Placement("PLAY_SIDEBAR_AD_1", "mobile", RECTANGLE),)
 PLAY_BOTTOM = (
     Placement("PLAY_BOTTOM_AD_1", "desktop", RECTANGLE),
     Placement("PLAY_BOTTOM_AD_1", "mobile", RECTANGLE),
+    Placement("PLAY_BOTTOM_AD_2", "desktop", RECTANGLE),
+    Placement("PLAY_BOTTOM_AD_3", "desktop", RECTANGLE),
 )
 
 HTTPS_URL = URLValidator(schemes=["https"])
@@ -156,6 +159,7 @@ def get_play_ad_layout(recommendation_count):
         recommendation_count,
         PLAY_FEED,
         feed_after=3,
+        top=WATCH_MOBILE_BANNER,
         watch_banner=WATCH_BANNER,
         watch_sidebar=WATCH_SIDEBAR,
         bottom=PLAY_BOTTOM,

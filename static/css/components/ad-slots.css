@@ -7,6 +7,11 @@
     display: none;
   }
 
+  .ad-grid-item--card {
+    display: block;
+    min-inline-size: 0;
+  }
+
   @container video-ad-grid (inline-size >= 300px) {
     .ad-grid-item {
       display: block;
@@ -37,7 +42,57 @@
     inline-size: 100%;
     block-size: var(--ad-height, auto);
     border-radius: var(--radius-lg);
+    overflow: hidden;
     background: var(--color-surface);
+  }
+
+  .ad-slot--card {
+    inline-size: 100%;
+    gap: var(--space-3);
+  }
+
+  .ad-slot__media {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .ad-slot--card .ad-slot__creative {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: var(--ad-width);
+    block-size: var(--ad-height);
+    border-radius: 0;
+    transform: translate(-50%, -50%) scale(var(--ad-scale, 1));
+    transform-origin: center;
+  }
+
+  .ad-slot--card .ad-slot__label {
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--leading-tight);
+  }
+
+  .ad-slot--native {
+    inline-size: 100%;
+  }
+
+  .ad-slot--native .ad-slot__media {
+    aspect-ratio: auto;
+    background: transparent;
+  }
+
+  .ad-slot--native .ad-slot__creative {
+    position: relative;
+    inset: auto;
+    inline-size: 100%;
+    block-size: var(--native-height, 240px);
+    border-radius: 0;
+    background: transparent;
+    transform: none;
   }
 
   .ad-slot__creative--preview {
@@ -54,6 +109,8 @@
     block-size: 100%;
     border: 0;
     border-radius: inherit;
+    color-scheme: normal;
+    background: transparent;
   }
 
   .ad-slot--970x90 {
@@ -69,6 +126,11 @@
   .ad-slot--300x250 {
     --ad-width: 300px;
     --ad-height: 250px;
+  }
+
+  .ad-slot--300x100 {
+    --ad-width: 300px;
+    --ad-height: 100px;
   }
 
   .ad-slot--300x500 {
@@ -89,7 +151,7 @@
       display: none;
     }
 
-    .video-grid:has(> .ad-grid-item > .ad-device--mobile) {
+    .video-grid:has(> .ad-grid-item:not(.ad-grid-item--card) > .ad-device--mobile) {
       --video-card-min-width: 300px;
     }
   }
@@ -100,7 +162,7 @@
       display: none;
     }
 
-    .video-grid:has(> .ad-grid-item > .ad-device--desktop) {
+    .video-grid:has(> .ad-grid-item:not(.ad-grid-item--card) > .ad-device--desktop) {
       --video-card-min-width: 300px;
     }
   }

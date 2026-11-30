@@ -6,13 +6,13 @@
 {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
 
 {% block styles %}
-{% if ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
+{% if ads.top_slots or ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/play.css' %}">
 {% endblock %}
 
 {% block scripts %}
 <script src="{% static 'js/play.js' %}" defer></script>
-{% if ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% if ads.top_slots or ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -23,6 +23,12 @@
     {% include "partials/ad_slot.html" with slot=ads.watch_banner only %}
   </section>
 {% endif %}
+
+{% for slot in ads.top_slots %}
+  <section class="container play-top-ad ad-device--{{ slot.device }}" aria-label="Publicidad superior">
+    {% include "partials/ad_slot.html" with slot=slot only %}
+  </section>
+{% endfor %}
 
 <div class="container play-page{% if ads.watch_sidebar %} play-page--sidebar{% endif %}">
   <article class="watch" aria-labelledby="video-title">
@@ -128,28 +134,12 @@
       {% endif %}
     {% endwith %}
 
-    {% if video.descripcion %}
-      <section class="watch__description" aria-labelledby="description-title">
-        <h2 class="watch__subtitle" id="description-title">Descripción</h2>
-        <p class="watch__text" id="video-description" data-clamp>{{ video.descripcion|linebreaksbr }}</p>
-        <button class="watch__more" type="button" aria-expanded="false" aria-controls="video-description"
-                data-clamp-toggle hidden>Mostrar más</button>
-      </section>
-    {% endif %}
   </article>
 
   {% if ads.watch_sidebar %}
     <aside class="play-sidebar ad-device--desktop" aria-label="Publicidad lateral">
       {% include "partials/ad_slot.html" with slot=ads.watch_sidebar only %}
     </aside>
-  {% endif %}
-
-  {% if ads.bottom_slots %}
-    <section class="play-bottom-ads" aria-label="Publicidad debajo del video">
-      {% for slot in ads.bottom_slots %}
-        {% include "partials/ad_slot.html" with slot=slot only %}
-      {% endfor %}
-    </section>
   {% endif %}
 
   {% if recommended_videos %}
@@ -165,6 +155,23 @@
           {% endif %}
         {% endfor %}
       </ul>
+    </section>
+  {% endif %}
+
+  {% if ads.bottom_slots %}
+    <section class="play-bottom-ads" aria-label="Publicidad debajo de los recomendados">
+      {% for slot in ads.bottom_slots %}
+        {% include "partials/ad_slot.html" with slot=slot only %}
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if video.descripcion %}
+    <section class="watch__description" aria-labelledby="description-title">
+      <h2 class="watch__subtitle" id="description-title">Descripción</h2>
+      <p class="watch__text" id="video-description" data-clamp>{{ video.descripcion|linebreaksbr }}</p>
+      <button class="watch__more" type="button" aria-expanded="false" aria-controls="video-description"
+              data-clamp-toggle hidden>Mostrar más</button>
     </section>
   {% endif %}
 </div>

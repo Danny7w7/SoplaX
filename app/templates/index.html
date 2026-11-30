@@ -80,7 +80,7 @@
     {% for video in videos %}
       <li>{% include "partials/video_card.html" %}</li>
       {% if forloop.counter == ads.feed_after %}
-        {% include "partials/feed_ad.html" with slots=ads.feed_slots only %}
+        {% include "partials/feed_ad.html" with slots=ads.feed_slots card=True only %}
       {% endif %}
     {% endfor %}
   </ul>

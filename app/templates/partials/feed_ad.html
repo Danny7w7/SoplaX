@@ -1,5 +1,5 @@
-<li class="ad-grid-item">
+<li class="ad-grid-item{% if card %} ad-grid-item--card{% endif %}">
   {% for slot in slots %}
-    {% include "partials/ad_slot.html" with slot=slot only %}
+    {% include "partials/ad_slot.html" with slot=slot card=card only %}
   {% endfor %}
 </li>

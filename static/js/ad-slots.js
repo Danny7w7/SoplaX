@@ -1,6 +1,28 @@
 "use strict";
 
 (() => {
+  const cardMedia = document.querySelectorAll(".ad-slot__media");
+  if (cardMedia.length) {
+    const fitCards = new ResizeObserver((entries) => {
+      for (const { target, contentRect } of entries) {
+        const creative = target.querySelector(".ad-slot__creative");
+        if (creative.hasAttribute("data-ad-native")) {
+          // Match the title/brand area in providers/exoclick-native.css.
+          creative.style.setProperty("--native-height", `${contentRect.width * 9 / 16 + 76}px`);
+          continue;
+        }
+        const scale = Math.min(
+          contentRect.width / creative.offsetWidth,
+          contentRect.height / creative.offsetHeight
+        );
+        if (Number.isFinite(scale) && scale > 0) {
+          creative.style.setProperty("--ad-scale", scale);
+        }
+      }
+    });
+    cardMedia.forEach((media) => fitCards.observe(media));
+  }
+
   const creatives = document.querySelectorAll("[data-ad-url]");
   if (!creatives.length || !("IntersectionObserver" in window)) {
     return;
@@ -24,7 +46,7 @@
 
         const { width, height } = target.getBoundingClientRect();
         const { adWidth, adHeight, adUrl } = target.dataset;
-        if (width < Number(adWidth) || height < Number(adHeight)) {
+        if (!width || !height || target.clientWidth < Number(adWidth) || target.clientHeight < Number(adHeight)) {
           continue;
         }
 
@@ -32,8 +54,16 @@
         const frame = document.createElement("iframe");
         frame.className = "ad-slot__frame";
         frame.title = "Publicidad";
-        frame.width = adWidth;
-        frame.height = adHeight;
+        if (target.hasAttribute("data-ad-native")) {
+          frame.width = String(Math.round(target.clientWidth));
+          frame.height = String(Math.round(target.clientHeight));
+        } else {
+          frame.width = adWidth;
+          frame.height = adHeight;
+        }
+        frame.scrolling = "no";
+        frame.marginWidth = "0";
+        frame.marginHeight = "0";
         frame.referrerPolicy = "strict-origin-when-cross-origin";
         // ExoClick needs its own origin to render creatives and access its storage.
         frame.sandbox.add("allow-scripts", "allow-popups", "allow-same-origin");

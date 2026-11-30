@@ -1,8 +1,10 @@
 {% if slot %}
-<div class="ad-slot ad-slot--{{ slot.format }} ad-device--{{ slot.device }}"
+<div class="ad-slot ad-slot--{{ slot.format }} ad-device--{{ slot.device }}{% if card %} ad-slot--card{% endif %}"
      data-ad-position="{{ slot.position }}" data-ad-device="{{ slot.device }}">
+  {% if card %}<div class="ad-slot__media">{% endif %}
   <div class="ad-slot__creative{% if not slot.url %} ad-slot__creative--preview{% endif %}"
-       {% if slot.url %}data-ad-url="{{ slot.url }}" data-ad-width="{{ slot.width }}" data-ad-height="{{ slot.height }}"{% endif %}></div>
+       {% if slot.url %}data-ad-url="{{ slot.url }}" data-ad-width="{{ slot.width }}" data-ad-height="{{ slot.height }}"{% if slot.format == 'native' %} data-ad-native{% endif %}{% endif %}></div>
+  {% if card %}</div>{% endif %}
   <p class="ad-slot__label">Publicidad</p>
 </div>
 {% endif %}

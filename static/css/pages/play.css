@@ -4,6 +4,12 @@
     margin-block-start: var(--space-6);
   }
 
+  @media (width < 20.75rem) {
+    .play-top-ad.ad-device--mobile {
+      display: none;
+    }
+  }
+
   .play-page {
     display: grid;
     gap: var(--space-10);
@@ -12,7 +18,16 @@
   }
 
   .play-bottom-ads {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: start;
+    gap: var(--space-6);
     grid-column: 1 / -1;
+  }
+
+  .play-bottom-ads > .ad-slot {
+    margin-inline: 0;
   }
 
   @container watch-ad-area (inline-size < 300px) {
@@ -525,6 +540,7 @@
   }
 
   .watch__description {
+    grid-column: 1 / -1;
     padding: var(--space-5);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
