@@ -62,9 +62,9 @@
 {% endwith %}
 {% endif %}
 
-{% if ads.top_slots %}
-<section class="container home-top-ads" aria-label="Publicidad superior">
-  {% for slot in ads.top_slots %}
+{% if ads.top_desktop_slots %}
+<section class="container home-top-ads ad-device--desktop" aria-label="Publicidad superior">
+  {% for slot in ads.top_desktop_slots %}
     {% include "partials/ad_slot.html" with slot=slot only %}
   {% endfor %}
 </section>
@@ -85,6 +85,9 @@
   <ul class="video-grid" role="list">
     {% for video in videos %}
       <li>{% include "partials/video_card.html" with popunder_trigger=popunder %}</li>
+      {% if forloop.first and ads.top_mobile_slots %}
+        {% include "partials/feed_ad.html" with slots=ads.top_mobile_slots card=True only %}
+      {% endif %}
       {% if forloop.counter == ads.feed_after %}
         {% include "partials/feed_ad.html" with slots=ads.feed_slots card=True only %}
       {% endif %}
