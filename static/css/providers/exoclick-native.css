@@ -1,85 +1,147 @@
-/* Paste into ExoClick's Custom CSS field for the 1x1 native zone 6116096. */
-.msg-native-widget {
-  --native-text: #F5F3FF;
-  --native-muted: #A1A1AA;
-  --native-accent: #C4B5FD;
-  --native-font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  display: flex !important;
-}
+/* Paste into ExoClick's Custom CSS field for the 1x1 native zone 6116096.
+   ExoClick prefixes every rule with "#<widget-id>.msg-native-widget ", so a selector that starts
+   with .msg-native-widget never matches. Only the first selector of each rule receives the prefix:
+   that is how the rules below reach the widget root and the iframe body. Do not use @media or other
+   at-rules; the prefix breaks them. !important is required to override ExoClick's inline widget
+   styles. The text area is 12 + 40 + 4 + 20 = 76px, the height reserved by static/js/ad-slots.js. */
 
-.msg-native-widget .msg-native-widget-header:empty {
-  display: none !important;
-  padding: 0 !important;
-}
-
-.msg-native-widget,
 .msg-native-widget-outer-container,
-.msg-native-widget-item-container,
-.msg-native-widget-item,
-.msg-native-widget-item-content {
-  background: transparent !important;
-  border: 0 !important;
-}
-
 .msg-native-widget,
-.msg-native-widget-outer-container {
+html,
+body {
+  display: block !important;
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  color-scheme: normal;
 }
 
-.msg-native-widget .msg-native-widget-item-container {
+.msg-native-widget-header {
+  display: none !important;
+}
+
+.msg-native-widget-item-container {
+  width: 100% !important;
   flex-basis: 100% !important;
+  margin: 0 !important;
   padding: 0 !important;
+  background: transparent !important;
 }
 
-.msg-native-widget .msg-native-widget-item {
-  font-family: var(--native-font) !important;
+.msg-native-widget-item-container ~ .msg-native-widget-item-container {
+  display: none !important;
+}
+
+.msg-native-widget-item {
+  display: flex !important;
+  flex-direction: column !important;
+  border-radius: 12px;
+  background: transparent !important;
+  color: #F5F3FF !important;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif !important;
   text-decoration: none !important;
 }
 
-.msg-native-widget .msg-native-widget-item-image-wrapper {
-  border-radius: 12px !important;
-  overflow: hidden !important;
+.msg-native-widget-item:focus-visible {
+  outline: 2px solid #C4B5FD;
+  outline-offset: -2px;
 }
 
-.msg-native-widget .msg-native-widget-item-image-ratio {
+.msg-native-widget-item-image-wrapper {
+  float: none !important;
+  width: 100% !important;
+  height: auto !important;
+  flex: none !important;
+  overflow: hidden !important;
+  border-radius: 12px !important;
+  background: #1B1625 !important;
+}
+
+.msg-native-widget-item-image-ratio {
   padding-top: 56.25% !important;
 }
 
-.msg-native-widget .msg-native-widget-item-content {
+.msg-native-widget-item-image,
+.msg-native-widget-item-image:hover {
+  border-radius: 0 !important;
+  background-size: cover !important;
+  transform: none !important;
+}
+
+.msg-native-widget-item-content {
+  position: relative !important;
+  width: 100% !important;
+  max-width: 100% !important;
   height: 76px !important;
   max-height: 76px !important;
+  flex: none !important;
+  box-sizing: border-box !important;
   padding: 12px 0 0 !important;
+  background: transparent !important;
   text-align: left !important;
 }
 
-.msg-native-widget .msg-native-widget-item-title {
+.msg-native-widget-item-content-box {
+  position: static !important;
+  display: grid !important;
+  gap: 4px;
+}
+
+.msg-native-widget-item-title {
   display: -webkit-box !important;
   overflow: hidden !important;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  font-family: var(--native-font) !important;
+  font-family: inherit !important;
   font-size: 16px !important;
   font-weight: 600 !important;
   line-height: 20px !important;
-  color: var(--native-text) !important;
+  letter-spacing: -0.01em;
+  color: #F5F3FF !important;
+  text-decoration: none !important;
+  transition: color 150ms ease;
 }
 
-.msg-native-widget .msg-native-widget-item-title:hover {
-  color: var(--native-accent) !important;
+.msg-native-widget-item:hover .msg-native-widget-item-title,
+.msg-native-widget-item-title:hover {
+  color: #C4B5FD !important;
 }
 
-.msg-native-widget .msg-native-widget-item-brand {
+.msg-native-widget-item-text {
+  display: none !important;
+}
+
+.msg-native-widget-item-brand {
   display: block !important;
   overflow: hidden !important;
-  font-family: var(--native-font) !important;
+  font-family: inherit !important;
   font-size: 14px !important;
+  font-weight: 400 !important;
   line-height: 20px !important;
-  color: var(--native-muted) !important;
+  color: #A1A1AA !important;
   white-space: nowrap !important;
   text-overflow: ellipsis;
+  text-decoration: none !important;
+}
+
+/* Visible disclosure: blue "AD" badge before the advertiser name. */
+.msg-native-widget-item-brand::before {
+  content: "AD";
+  display: inline-block;
+  margin: 2px 8px 0 0;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #2563EB;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  vertical-align: top;
 }

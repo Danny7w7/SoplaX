@@ -5,6 +5,7 @@
   <div class="ad-slot__creative{% if not slot.url %} ad-slot__creative--preview{% endif %}"
        {% if slot.url %}data-ad-url="{{ slot.url }}" data-ad-width="{{ slot.width }}" data-ad-height="{{ slot.height }}"{% if slot.format == 'native' %} data-ad-native{% endif %}{% endif %}></div>
   {% if card %}</div>{% endif %}
-  <p class="ad-slot__label">Publicidad</p>
+  {# Native cards show their own "AD" badge (providers/exoclick-native.css). #}
+  <p class="ad-slot__label{% if slot.format == 'native' %} visually-hidden{% endif %}">Publicidad</p>
 </div>
 {% endif %}
