@@ -2,7 +2,11 @@
 
 Al dejar el cursor un segundo sobre la miniatura de un video, en el inicio o en las recomendaciones de Play, se reproduce un preview corto: unos 10 s, en bucle y sin sonido. Abajo aparece una barra violeta de progreso y la duración sigue visible. Al quitar el cursor vuelve la miniatura.
 
-En pantallas táctiles, con «Reducir movimiento» o con Ahorro de datos activado no se reproduce nada; la tarjeta funciona como antes.
+En pantallas táctiles, arrastrar el dedo al menos 10 píxeles sobre la miniatura inicia el mismo preview, sin esperar un segundo. Funciona tanto horizontal como verticalmente: el arrastre vertical también desplaza la página con normalidad. Al levantar el dedo sigue reproduciéndose hasta que la miniatura sale completamente de pantalla, se inicia otro preview o se oculta la página. Solo se reproduce uno a la vez.
+
+Un toque normal abre el video. El arrastre no abre el enlace por accidente; un nuevo toque deliberado sí lo abre. El gesto también funciona en el destacado del inicio y en las recomendaciones de Play. No se adelanta ni retrocede el preview al arrastrar.
+
+Con «Reducir movimiento», Ahorro de datos o el acceso bloqueado no se activa el preview. Si el navegador rechaza la reproducción o falla el archivo, se conserva la miniatura y el enlace sigue funcionando.
 
 ## De dónde sale el preview
 

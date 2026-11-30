@@ -79,27 +79,44 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
   }
 });
 
-// Miniaturas: al dejar el cursor un segundo encima, reproduce en bucle la vista previa sin sonido.
-// Solo con ratón; no se activa en pantallas táctiles, con «Reducir movimiento» ni con ahorro de datos.
+// Miniaturas: hover con ratón o arrastre táctil; preview en bucle, sin sonido ni bloqueo del scroll.
 {
   const PREVIEW_DELAY_MS = 1000;
+  const TOUCH_DRAG_PX = 10;
+  const TOUCH_CLICK_GUARD_MS = 750;
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let active = null;
   let accessBlocked = false;
+  let touchGesture = null;
+  let suppressedClick = null;
 
-  const previewAllowed = (event) =>
+  const previewAllowed = () =>
     !accessBlocked && document.documentElement.dataset.accessBlocked !== "true" &&
-    event.pointerType === "mouse" && finePointer.matches && !reducedMotion.matches &&
-    !navigator.connection?.saveData;
+    !document.hidden && !reducedMotion.matches && !navigator.connection?.saveData;
+
+  const hostVisible = (host) => {
+    const rect = host.getBoundingClientRect();
+    return rect.bottom > 0 && rect.right > 0 && rect.top < window.innerHeight && rect.left < window.innerWidth;
+  };
+
+  const visibilityObserver = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.target === active?.host && !entry.isIntersecting)) {
+        stopPreview();
+      }
+    })
+    : null;
 
   const stopPreview = () => {
     if (!active) {
       return;
     }
-    const { host, timer, video, progress } = active;
+    const { host, timer, video, progress, frame } = active;
     active = null;
     window.clearTimeout(timer);
+    window.cancelAnimationFrame(frame);
+    visibilityObserver?.unobserve(host);
     host.classList.remove("is-previewing");
     if (video) {
       video.pause();
@@ -111,7 +128,7 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
   };
 
   const startPreview = (preview) => {
-    if (accessBlocked || document.documentElement.dataset.accessBlocked === "true") {
+    if (!previewAllowed() || !hostVisible(preview.host)) {
       stopPreview();
       return;
     }
@@ -138,12 +155,12 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
       if (video.duration > 0) {
         progress.style.setProperty("--preview-progress", String(video.currentTime / video.duration));
       }
-      window.requestAnimationFrame(trackProgress);
+      preview.frame = window.requestAnimationFrame(trackProgress);
     };
     video.addEventListener("playing", () => {
       if (isCurrent()) {
         host.classList.add("is-previewing");
-        window.requestAnimationFrame(trackProgress);
+        preview.frame = window.requestAnimationFrame(trackProgress);
       }
     }, { once: true });
     video.addEventListener("error", () => isCurrent() && stopPreview(), { once: true });
@@ -152,31 +169,106 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
     preview.progress = progress;
     video.src = host.dataset.previewSrc;
     host.append(video, progress);
+    visibilityObserver?.observe(host);
     video.play().catch(() => isCurrent() && stopPreview());
   };
 
   document.addEventListener("pointerover", (event) => {
     const host = event.target.closest?.("[data-preview-src]");
-    if (!host || host === active?.host || !previewAllowed(event)) {
+    if (!host || host === active?.host || event.pointerType !== "mouse" || !finePointer.matches || !previewAllowed()) {
       return;
     }
     stopPreview();
-    const preview = { host };
+    const preview = { host, mode: "mouse" };
     preview.timer = window.setTimeout(() => active === preview && startPreview(preview), PREVIEW_DELAY_MS);
     active = preview;
   });
 
   document.addEventListener("pointerout", (event) => {
-    if (active && !active.host.contains(event.relatedTarget)) {
+    if (event.pointerType === "mouse" && active?.mode === "mouse" && !active.host.contains(event.relatedTarget)) {
       stopPreview();
     }
   });
 
-  document.addEventListener("visibilitychange", () => document.hidden && stopPreview());
-  window.addEventListener("pagehide", stopPreview);
+  // Los Pointer Events se cancelan cuando el navegador toma el scroll. Touch Events
+  // pasivos permiten reconocer también el arrastre vertical sin impedirlo.
+  document.addEventListener("touchstart", (event) => {
+    touchGesture = null;
+    suppressedClick = null;
+    if (event.touches.length !== 1 || !previewAllowed()) {
+      return;
+    }
+    const host = event.target.closest?.("[data-preview-src]");
+    if (host) {
+      const touch = event.touches[0];
+      touchGesture = { host, id: touch.identifier, x: touch.clientX, y: touch.clientY, started: false };
+    }
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (event) => {
+    if (!touchGesture || touchGesture.started || event.touches.length !== 1 || !previewAllowed()) {
+      return;
+    }
+    const touch = [...event.touches].find((point) => point.identifier === touchGesture.id);
+    if (!touch || Math.hypot(touch.clientX - touchGesture.x, touch.clientY - touchGesture.y) < TOUCH_DRAG_PX) {
+      return;
+    }
+    const { host } = touchGesture;
+    touchGesture.started = true;
+    if (!hostVisible(host)) {
+      return;
+    }
+    suppressedClick = { link: host.closest("a[href]"), until: Infinity };
+    if (active?.host === host && active.video) {
+      active.mode = "touch";
+      return;
+    }
+    stopPreview();
+    active = { host, mode: "touch" };
+    startPreview(active);
+  }, { passive: true });
+
+  const finishTouch = (event) => {
+    if (!touchGesture || ![...event.changedTouches].some((point) => point.identifier === touchGesture.id)) {
+      return;
+    }
+    if (suppressedClick) {
+      suppressedClick.until = Date.now() + TOUCH_CLICK_GUARD_MS;
+    }
+    touchGesture = null;
+  };
+  document.addEventListener("touchend", finishTouch, { passive: true });
+  document.addEventListener("touchcancel", finishTouch, { passive: true });
+
+  document.addEventListener("click", (event) => {
+    const guard = suppressedClick;
+    suppressedClick = null;
+    // Un nuevo touchstart ya retiró el bloqueo: el siguiente toque real abre el enlace.
+    if (guard && Date.now() <= guard.until && event.detail !== 0 && event.pointerType !== "mouse" &&
+        guard.link?.contains(event.target)) {
+      event.preventDefault();
+    }
+  }, true);
+
+  if (!visibilityObserver) {
+    window.addEventListener("scroll", () => {
+      if (active && !hostVisible(active.host)) {
+        stopPreview();
+      }
+    }, { passive: true });
+  }
+
+  const resetPreviews = () => {
+    touchGesture = null;
+    suppressedClick = null;
+    stopPreview();
+  };
+  document.addEventListener("visibilitychange", () => document.hidden && resetPreviews());
+  window.addEventListener("pagehide", resetPreviews);
+  reducedMotion.addEventListener("change", () => reducedMotion.matches && resetPreviews());
   document.addEventListener("soplax:access-blocked", () => {
     accessBlocked = true;
-    stopPreview();
+    resetPreviews();
   });
 }
 
