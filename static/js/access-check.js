@@ -26,6 +26,11 @@
   let consoleProbeRows;
   let devtoolsPoll;
   let monitorPoll;
+  let startupChecks = [];
+  let adObserver;
+  let adRecheckTimer;
+  let recheckRequested = false;
+  let pageActive = true;
   let previousFocus;
   const inertByGuard = new Set();
 
@@ -97,6 +102,7 @@
       return;
     }
     const wasBlocked = blocked;
+    delete guard.dataset.accessEvidence;
     blocked = false;
     document.documentElement.dataset.accessBlocked = "false";
     if (guard.open && typeof guard.close === "function") guard.close();
@@ -134,15 +140,21 @@
   }
 
   async function detectBlocker() {
-    const bait = document.createElement("div");
     const control = document.createElement("div");
-    bait.className = "access-probe adsbox ad-banner adsbygoogle ad-placement text-ad pub_300x250";
     control.className = "access-probe";
-    bait.setAttribute("aria-hidden", "true");
     control.setAttribute("aria-hidden", "true");
-    document.body.append(bait, control);
-    // Two paints allow cosmetic rules to be applied without a busy loop.
-    await new Promise((resolve) => window.setTimeout(resolve, 120));
+    const baits = [
+      ["div", "ad-banner", "adsbox ad-banner ad-placement text-ad pub_300x250"],
+      ["ins", "", "adsbygoogle"],
+      ["div", "ad_container", "ad-unit ad-container banner-ad advertisement"],
+    ].map(([tag, id, classes]) => {
+      const bait = document.createElement(tag);
+      bait.className = `access-probe ${classes}`;
+      if (id) bait.id = id;
+      bait.setAttribute("aria-hidden", "true");
+      return bait;
+    });
+    document.body.append(...baits, control);
     const invisible = (element) => {
       const style = window.getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -151,35 +163,144 @@
     let controlInvisible;
     let cosmeticBlocked;
     try {
+      // Require the same positive signal in two samples, allowing late
+      // cosmetic rules to settle without mistaking a layout change for a filter.
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
       controlInvisible = invisible(control);
-      cosmeticBlocked = !controlInvisible && invisible(bait);
+      const hiddenBaits = baits.filter((bait) => !controlInvisible && invisible(bait));
+      const hiddenFrames = hiddenAdFrames();
+      if (hiddenBaits.length || hiddenFrames.length) {
+        await new Promise((resolve) => window.setTimeout(resolve, 120));
+        controlInvisible = invisible(control);
+        cosmeticBlocked = (!controlInvisible && hiddenBaits.some(invisible)) ||
+          hiddenAdFrames().some((frame) => hiddenFrames.includes(frame));
+      }
     } finally {
-      bait.remove();
+      baits.forEach((bait) => bait.remove());
       control.remove();
     }
-    if (cosmeticBlocked) return "detected";
+    if (cosmeticBlocked) {
+      guard.dataset.accessEvidence = "cosmetic";
+      return "detected";
+    }
     if (controlInvisible || !navigator.onLine) return "pending";
-    const adProbe = await loadProbe(config.accessProbeUrl, "soplax:advertisement-probe");
+    let adProbe = await loadProbe(config.accessProbeUrl, "soplax:advertisement-probe");
+    if (adProbe === "error" && navigator.onLine) {
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+      adProbe = await loadProbe(config.accessProbeUrl, "soplax:advertisement-probe");
+    }
+    const lateFrames = hiddenAdFrames();
+    if (lateFrames.length) {
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+      if (hiddenAdFrames().some((frame) => lateFrames.includes(frame))) {
+        guard.dataset.accessEvidence = "cosmetic";
+        return "detected";
+      }
+    }
     // Script errors/timeouts cannot distinguish filters from DNS, connection
     // failures or missing files. Provider availability/ad fill is not evidence.
-    return adProbe === "ok" && navigator.onLine ? "not-detected" : "pending";
+    if (adProbe !== "ok" || !navigator.onLine || !pageActive) return "pending";
+    return detectSelectiveNetworkBlocking();
+  }
+
+  async function probeConnection(url) {
+    const target = new URL(url, window.location.href);
+    const external = target.origin !== new URL(window.location.href).origin;
+    const controller = new AbortController();
+    let policyBlocked = false;
+    const onPolicyViolation = (event) => {
+      if (event.effectiveDirective === "connect-src" && event.blockedURI && target.href.startsWith(event.blockedURI)) {
+        policyBlocked = true;
+      }
+    };
+    document.addEventListener("securitypolicyviolation", onPolicyViolation);
+    const timer = window.setTimeout(() => controller.abort(), 3500);
+    try {
+      const response = await fetch(target.href, {
+        method: "HEAD", mode: external ? "no-cors" : "same-origin", credentials: "omit",
+        referrerPolicy: "no-referrer", redirect: "follow", cache: "no-store", signal: controller.signal,
+      });
+      // Opaque HTTP responses (including 403/404/503) prove reachability.
+      return external || response.ok ? "ok" : "error";
+    } catch (_) {
+      // CSP reports are dispatched asynchronously after a rejected fetch.
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      if (policyBlocked) return "policy";
+      return controller.signal.aborted ? "timeout" : "error";
+    } finally {
+      window.clearTimeout(timer);
+      document.removeEventListener("securitypolicyviolation", onPolicyViolation);
+    }
+  }
+
+  async function detectSelectiveNetworkBlocking() {
+    const advertising = (config.accessNetworkUrls || "").trim().split(/\s+/).filter(Boolean);
+    const controls = (config.accessNetworkControls || "").trim().split(/\s+/).filter(Boolean);
+    if (advertising.length !== 2 || controls.length !== 2 || !config.accessControlUrl) return "pending";
+    const all = (results, state) => results.every((result) => result === state);
+    const checkControls = () => Promise.all([config.accessControlUrl, ...controls].map(probeConnection));
+    const first = await Promise.all(advertising.map(probeConnection));
+    if (!navigator.onLine || !pageActive) return "pending";
+    if (all(first, "ok")) return "not-detected";
+    if (!all(first, "error") || !all(await checkControls(), "ok")) return "pending";
+    if (!navigator.onLine || !pageActive) return "pending";
+    await new Promise((resolve) => window.setTimeout(resolve, 120));
+    const [second, confirmationControls] = await Promise.all([
+      Promise.all(advertising.map(probeConnection)), checkControls(),
+    ]);
+    if (!navigator.onLine || !pageActive || !all(confirmationControls, "ok")) return "pending";
+    if (all(second, "error")) {
+      // Explicitly authorized heuristic: two advertisers fail in both rounds,
+      // while local and independent external controls succeed in both rounds.
+      guard.dataset.accessEvidence = "selective-network";
+      return "detected";
+    }
+    return all(second, "ok") ? "not-detected" : "pending";
+  }
+
+  function hiddenAdFrames() {
+    const hiddenByStyle = (element) => {
+      const style = window.getComputedStyle(element);
+      return style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0;
+    };
+    return Array.from(document.querySelectorAll("[data-ad-url] .ad-slot__frame")).filter((frame) => {
+      const host = frame.parentElement;
+      const rect = host.getBoundingClientRect();
+      // Opera can hide the real iframe while allowing generic DIV/script bait.
+      // Our ad loader never hides frames after network errors or empty fill.
+      // Ignore responsive slots with no visible host and absent/unloaded ads.
+      return rect.width > 0 && rect.height > 0 && !hiddenByStyle(host) && hiddenByStyle(frame);
+    });
+  }
+
+  function queueAdCheck() {
+    if (!pageActive || redirected) return;
+    window.clearTimeout(adRecheckTimer);
+    adRecheckTimer = window.setTimeout(() => {
+      if (running) recheckRequested = true;
+      else checkAccess();
+    }, 120);
   }
 
   async function checkAccess() {
-    if (!checkAdvertising || running || redirected || document.hidden) return;
+    if (!checkAdvertising || running || redirected || document.hidden || !pageActive) return;
     running = true;
     lastCheck = Date.now();
     retry.disabled = true;
     guard.setAttribute("aria-busy", "true");
     try {
       const result = await detectBlocker();
-      if (!redirected) setDetectionState(result);
+      if (!redirected && pageActive) setDetectionState(result);
     } catch (_) {
-      if (!redirected) setDetectionState("pending");
+      if (!redirected && pageActive) setDetectionState("pending");
     } finally {
       running = false;
       retry.disabled = false;
       guard.removeAttribute("aria-busy");
+      if (recheckRequested) {
+        recheckRequested = false;
+        queueAdCheck();
+      }
     }
   }
 
@@ -272,8 +393,21 @@
   function startMonitors() {
     window.clearInterval(devtoolsPoll);
     window.clearInterval(monitorPoll);
+    startupChecks.forEach((timer) => window.clearTimeout(timer));
+    startupChecks = [];
+    adObserver?.disconnect();
     if (checkDevtools) devtoolsPoll = window.setInterval(inspectDevtools, 400);
-    if (checkAdvertising) monitorPoll = window.setInterval(checkAccess, 60000);
+    if (checkAdvertising) {
+      monitorPoll = window.setInterval(checkAccess, 60000);
+      // Bounded follow-ups catch filters injected after the first paint.
+      startupChecks = [1000, 3000].map((delay) => window.setTimeout(() => checkAccess(), delay));
+    }
+    if (checkAdvertising && typeof MutationObserver === "function") {
+      adObserver = new MutationObserver(queueAdCheck);
+      document.querySelectorAll("[data-ad-url]").forEach((host) => adObserver.observe(host, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"],
+      }));
+    }
   }
 
   if (checkDevtools) {
@@ -295,6 +429,7 @@
     }
   });
   window.addEventListener("pageshow", (event) => {
+    pageActive = true;
     if (event.persisted) {
       startMonitors();
       inspectDevtools();
@@ -302,7 +437,12 @@
     }
   });
   window.addEventListener("pagehide", () => {
+    pageActive = false;
     window.clearInterval(devtoolsPoll);
     window.clearInterval(monitorPoll);
+    startupChecks.forEach((timer) => window.clearTimeout(timer));
+    startupChecks = [];
+    window.clearTimeout(adRecheckTimer);
+    adObserver?.disconnect();
   });
 })();

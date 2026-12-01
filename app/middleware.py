@@ -6,6 +6,8 @@ from django.utils.cache import patch_cache_control
 from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
 
+from .access_gate import PROBE_CONNECT_ORIGINS
+
 
 def client_ip(request):
     address = request.META.get("REMOTE_ADDR", "")
@@ -79,6 +81,8 @@ class ContentSecurityPolicyMiddleware:
         if response.headers.get("Content-Type", "").split(";", 1)[0] == "text/html":
             frame_sources = "'none'"
             connect_sources = "'self'"
+            if getattr(request, "browser_access_guard", {}).get("ad_check"):
+                connect_sources += " " + " ".join(PROBE_CONNECT_ORIGINS)
             if getattr(request, "popunder_enabled", False):
                 connect_sources += " https://s.pemsrv.com"
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"

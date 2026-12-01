@@ -7,7 +7,7 @@ from .models import Videos
 VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116484"
 
 
-@override_settings(PREROLL_VAST_URL="", PAUSE_AD_VAST_URL=VAST_URL, PLAY_AD_PREVIEW=False, PLAY_ADS={}, HOME_ADS={})
+@override_settings(ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False, PREROLL_VAST_URL="", PAUSE_AD_VAST_URL=VAST_URL, PLAY_AD_PREVIEW=False, PLAY_ADS={}, HOME_ADS={})
 class PauseAdTests(TestCase):
     @classmethod
     def setUpTestData(cls):

@@ -3,6 +3,16 @@
 from django.conf import settings
 from django.urls import reverse
 from django.utils.cache import patch_cache_control, patch_vary_headers
+from urllib.parse import urlsplit
+
+
+# HEAD probes only: no creatives, zone IDs, cookies or external scripts.
+AD_NETWORK_PROBES = ("https://a.magsrv.com/", "https://ads.trafficjunky.net/")
+NETWORK_CONTROLS = ("https://www.gstatic.com/generate_204", "https://cdnjs.cloudflare.com/")
+PROBE_CONNECT_ORIGINS = tuple(
+    f"{urlsplit(url).scheme}://{urlsplit(url).netloc}"
+    for url in (*AD_NETWORK_PROBES, *NETWORK_CONTROLS)
+)
 
 
 def _staff_exempt(request):
@@ -41,6 +51,8 @@ class BrowserAccessMiddleware:
             "ad_check": ad_check,
             "devtools": devtools,
             "home_url": reverse("home"),
+            "network_urls": AD_NETWORK_PROBES if ad_check else (),
+            "network_controls": NETWORK_CONTROLS if ad_check else (),
         }
         # Always run the public view, including on first entry and with old,
         # missing or invalid cookies. The modal is a client-side deterrent.

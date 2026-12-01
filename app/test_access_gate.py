@@ -5,6 +5,7 @@ from django.urls import reverse
 from unittest.mock import patch
 
 from .models import Actor, Categoria, Postura, Videos
+from .access_gate import PROBE_CONNECT_ORIGINS
 
 
 @override_settings(
@@ -87,7 +88,9 @@ class BrowserAccessTests(TestCase):
         self.assertContains(response, 'id="age-gate"')
         self.assertContains(response, "https://ads.example.test/banner")
         self.assertIn("https://ads.example.test", response["Content-Security-Policy"])
-        self.assertNotIn("connect-src 'self' https://a.magsrv.com", response["Content-Security-Policy"])
+        self.assertContains(response, 'data-access-control-url="/static/js/access-check.js"')
+        for origin in PROBE_CONNECT_ORIGINS:
+            self.assertIn(origin, response["Content-Security-Policy"])
 
     def test_missing_video_and_invalid_pages_keep_404_search_keeps_noindex(self):
         self.assertEqual(self.check_page("/videos/no-existe-999999/").status_code, 404)
@@ -130,6 +133,8 @@ class BrowserAccessTests(TestCase):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)
                 self.assertNotContains(response, "data-access-guard")
+                if response.headers.get("Content-Type", "").startswith("text/html"):
+                    self.assertNotIn("https://ads.trafficjunky.net", response["Content-Security-Policy"])
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
 
     @override_settings(ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False)
@@ -146,3 +151,4 @@ class BrowserAccessTests(TestCase):
         self.assertContains(response, 'data-access-devtools="true"')
         self.assertContains(response, 'data-guarded-src=')
         self.assertContains(response, f'poster="/media/{self.video.miniatura.name}"')
+        self.assertNotIn("https://ads.trafficjunky.net", response["Content-Security-Policy"])

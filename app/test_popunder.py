@@ -4,7 +4,7 @@ from django.urls import reverse
 from .models import Usuario, Videos
 
 
-@override_settings(POPUNDER_ENABLED=True, POPUNDER_PREVIEW=False, PLAY_AD_PREVIEW=False, HOME_ADS={}, PLAY_ADS={})
+@override_settings(ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False, POPUNDER_ENABLED=True, POPUNDER_PREVIEW=False, PLAY_AD_PREVIEW=False, HOME_ADS={}, PLAY_ADS={})
 class PopunderTests(TestCase):
     @classmethod
     def setUpTestData(cls):
