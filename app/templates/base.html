@@ -42,8 +42,7 @@
   {% block age_gate %}{% include "partials/age_gate.html" %}{% endblock %}
   {% if browser_access_guard %}
   <dialog class="access-check" aria-labelledby="access-check-title" aria-describedby="access-check-description"
-          {% include 'partials/access_check_config.html' with access_mode='monitor' %}>
-    <form hidden>{% csrf_token %}</form>
+          {% include 'partials/access_check_config.html' %}>
     {% include 'partials/access_check_panel.html' %}
   </dialog>
   {% endif %}

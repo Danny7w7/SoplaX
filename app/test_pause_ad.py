@@ -31,10 +31,13 @@ class PauseAdTests(TestCase):
         self.assertIn("frame-ancestors 'self'", policy)
 
     @override_settings(ACCESS_GATE_ENABLED=True)
-    def test_access_shell_has_no_pause_ad(self):
+    def test_first_visit_with_access_check_preserves_pause_ad(self):
         page = self.client.get(self.video.get_absolute_url())
-        self.assertNotContains(page, "data-pause-ad-frame")
-        self.assertNotContains(page, "js/pause-ad.js")
+        self.assertTemplateUsed(page, "play.html")
+        self.assertContains(page, 'data-access-state="pending"')
+        self.assertContains(page, 'data-pause-ad-frame="/ads/pause/"')
+        self.assertContains(page, "js/pause-ad.js")
+        self.assertNotContains(page, VAST_URL)
 
     def test_empty_or_invalid_url_disables_the_ad(self):
         for url in ("", "http://ads.example/vast", "https://127.0.0.1/vast"):

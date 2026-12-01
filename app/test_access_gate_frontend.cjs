@@ -12,12 +12,12 @@ function browser(options = {}) {
   const intervals = new Map();
   const shortTimers = [];
   const requestedScripts = [];
-  const networkRequests = [];
   const requests = [];
   const redirects = [];
   let time = 10000;
   let nextTimer = 1;
-  let finishRevocation;
+  const paints = [];
+  const created = [];
   let consoleCalls = 0;
 
   class Element extends EventTarget {
@@ -30,8 +30,9 @@ function browser(options = {}) {
       this.className = "";
       this.open = false;
     }
-    setAttribute(name, value) { this.attributes[name] = value; }
-    removeAttribute(name) { delete this.attributes[name]; }
+    setAttribute(name, value) { this.attributes[name] = value; if (name === "open") this.open = true; }
+    hasAttribute(name) { return name in this.attributes; }
+    removeAttribute(name) { delete this.attributes[name]; if (name === "open") this.open = false; }
     remove() { this.removed = true; }
     focus() { this.focused = true; }
     getBoundingClientRect() { return { width: 10, height: 10 }; }
@@ -41,19 +42,12 @@ function browser(options = {}) {
   const message = new Element();
   const instructions = new Element();
   const hint = new Element();
-  const serviceNote = new Element();
-  const csrf = { value: "local-csrf" };
   const guard = new Element();
   guard.dataset = {
-    accessMode: options.gate ? "gate" : "monitor",
     accessCheck: options.ads === false ? "false" : "true",
     accessDevtools: options.devtools ? "true" : "false",
-    accessChallenge: "signed-test-challenge",
-    accessVerifyUrl: "/access/verify/",
     accessHomeUrl: "/",
     accessProbeUrl: "/static/ads/advertisement.js",
-    accessControlUrl: "/static/js/access-control.js",
-    accessNetworkUrl: "https://a.magsrv.com/",
   };
   const selectors = {
     "[data-access-retry]": retry,
@@ -61,15 +55,16 @@ function browser(options = {}) {
     "[data-access-message]": message,
     "[data-access-instructions]": instructions,
     "[data-access-hint]": hint,
-    "[data-access-service-note]": serviceNote,
-    '[name="csrfmiddlewaretoken"]': csrf,
   };
   guard.querySelector = (selector) => selectors[selector];
-  guard.showModal = () => { guard.open = true; };
+  guard.showModal = options.fallback ? undefined : () => { guard.open = true; };
+  guard.close = () => { guard.open = false; };
+  guard.dataset.accessState = "pending";
   const source = new Element();
-  source.dataset.guardedSrc = "/media/local-test.mp4";
+  if (options.devtools) source.dataset.guardedSrc = "/media/local-test.mp4";
+  else source.attributes.src = "/media/local-test.mp4";
   const video = new Element();
-  video.dataset.guardedPoster = "/media/local-test.webp";
+  video.attributes.poster = "/media/local-test.webp";
   video.loads = 0;
   video.pauses = 0;
   video.load = () => { video.loads++; };
@@ -88,18 +83,38 @@ function browser(options = {}) {
     if (selector === "[data-guarded-poster]") return video.dataset.guardedPoster ? [video] : [];
     return [];
   };
-  doc.getElementById = () => null;
-  doc.createElement = () => new Element();
-  doc.body = { append() {} };
+  const ageGate = new Element();
+  ageGate.open = true;
+  const main = new Element();
+  const header = new Element();
+  const frame = new Element();
+  frame.attributes.src = "/test-ad/";
+  const card = new Element();
+  card.dataset.previewSrc = "/preview.mp4";
+  const ad = new Element();
+  ad.dataset.adUrl = "/test-ad/";
+  const originalQueryAll = doc.querySelectorAll;
+  doc.querySelectorAll = (selector) => {
+    if (selector === "iframe") return [frame];
+    if (selector === "[data-preview-src]") return [card];
+    if (selector === "[data-ad-url]") return [ad];
+    return originalQueryAll(selector);
+  };
+  doc.activeElement = main;
+  main.isConnected = true;
+  doc.getElementById = () => ageGate;
+  doc.createElement = () => { const element = new Element(); created.push(element); return element; };
+  doc.body = { children: [main, header, ageGate, guard], append() {} };
   doc.head = {
     append(element) {
       requestedScripts.push(element.src);
       const neutral = element.src.includes("access-control");
       const fail = neutral ? options.controlFails : options.probeFails;
+      if (options.probeTimeout) return;
       if (fail) {
         element.dispatchEvent(new Event("error"));
       } else {
-        win.dispatchEvent(new Event(neutral ? "soplax:access-control" : "soplax:advertisement-probe"));
+        if (!options.noProbeEvent) win.dispatchEvent(new Event("soplax:advertisement-probe"));
         element.dispatchEvent(new Event("load"));
       }
     },
@@ -122,10 +137,13 @@ function browser(options = {}) {
   }
   win.matchMedia = () => ({ matches: !options.mobile });
   win.getComputedStyle = (element) => ({
-    display: options.cosmeticBlocked && element.className.includes("adsbox") ? "none" : "block",
+    display: options.controlHidden || (options.cosmeticBlocked && element.className.includes("adsbox")) ? "none" : "block",
     opacity: "1",
     visibility: "visible",
   });
+  const computedStyle = win.getComputedStyle;
+  win.getComputedStyle = (element) => { if (options.styleError) throw new Error("Styles unavailable"); return computedStyle(element); };
+  win.requestAnimationFrame = (handler) => paints.push(handler);
   win.location = {
     href: options.url || "http://localhost/videos/local-1/?campaign=hello",
     replace(url) { redirects.push(url); },
@@ -139,39 +157,21 @@ function browser(options = {}) {
     return id;
   };
   win.clearTimeout = (id) => timers.delete(id);
-  win.setInterval = (handler) => { const id = nextTimer++; intervals.set(id, handler); return id; };
+  win.setInterval = (handler, delay) => { const id = nextTimer++; intervals.set(id, { handler, delay, previous: time }); return id; };
   win.clearInterval = (id) => intervals.delete(id);
-  const storage = new Map();
-  const sessionStorage = {
-    getItem(key) { return storage.get(key) ?? null; },
-    setItem(key, value) { storage.set(key, value); },
-    removeItem(key) { storage.delete(key); },
-  };
   const navigator = { onLine: options.offline ? false : true };
   const context = {
-    window: win, document: doc, navigator, Event, URL, AbortController, sessionStorage,
+    window: win, document: doc, navigator, Event, URL,
     performance: { now: () => time },
     Date: { now: () => time },
     fetch: async (url, request) => {
-      if (url === guard.dataset.accessNetworkUrl) {
-        networkRequests.push({ url, ...request });
-        // Fetch Standard main-fetch: no-cors only permits redirect=follow.
-        // Model that rule so an impossible opaque success cannot hide a bug.
-        if (request.mode === "no-cors" && request.redirect !== "follow") {
-          throw new TypeError('Request mode is "no-cors" but redirect mode is not "follow"');
-        }
-        if (options.networkFails) throw new TypeError("Failed to fetch");
-        return { type: "opaque", status: 0, ok: false };
-      }
       requests.push({ url, ...request });
-      if (options.deferRevocation && JSON.parse(request.body).allowed === false) {
-        await new Promise((resolve) => { finishRevocation = resolve; });
-      }
-      return { ok: options.expired ? false : true, status: options.expired ? 400 : 204 };
+      throw new Error("Access checks must not make fetch requests");
     },
   };
   vm.runInNewContext(script, context);
   async function flush() {
+    while (paints.length) paints.shift()();
     for (let cycle = 0; cycle < 20; cycle++) {
       while (shortTimers.length) {
         const id = shortTimers.shift();
@@ -184,10 +184,12 @@ function browser(options = {}) {
   }
   async function advance(milliseconds) {
     time += milliseconds;
-    for (const handler of [...intervals.values()]) handler();
+    for (const interval of [...intervals.values()]) {
+      if (time - interval.previous >= interval.delay) { interval.previous = time; interval.handler(); }
+    }
     await flush();
   }
-  return { win, doc, navigator, guard, source, video, title, message, retry, instructions, serviceNote, requestedScripts, networkRequests, requests, redirects, intervals, flush, advance, get consoleCalls() { return consoleCalls; }, finishRevocation: () => finishRevocation?.() };
+  return { ageGate, main, header, frame, card, ad, created, timers, win, doc, navigator, guard, source, video, title, message, retry, instructions, requestedScripts, requests, redirects, intervals, flush, advance, get consoleCalls() { return consoleCalls; } };
 }
 
 test("detached tools can redirect without any viewport change when console rendering is consistently slower", async () => {
@@ -265,132 +267,6 @@ test("hidden tabs defer console probes and inspect again when made visible", asy
   assert.deepEqual(page.redirects, ["/"]);
 });
 
-test("Opera blocking the advertiser is detected even when local bait remains allowed", async () => {
-  const page = browser({ networkFails: true, gate: true });
-  await page.flush();
-  assert.match(page.title.textContent, /patita/);
-  assert.equal(page.serviceNote.hidden, false);
-  assert.equal(page.requestedScripts.length, 2);
-  assert.equal(page.networkRequests.length, 1);
-  assert.equal(page.source.attributes.src, undefined);
-  assert.equal(page.redirects.length, 0);
-  assert.equal(JSON.parse(page.requests[0].body).allowed, false);
-});
-
-test("an opaque advertiser HEAD succeeds without sending credentials, referrer or a creative request", async () => {
-  const page = browser({ gate: true });
-  await page.flush();
-  assert.equal(page.networkRequests.length, 1);
-  const request = page.networkRequests[0];
-  assert.equal(request.url, "https://a.magsrv.com/");
-  assert.equal(request.method, "HEAD");
-  assert.equal(request.mode, "no-cors");
-  assert.equal(request.credentials, "omit");
-  assert.equal(request.referrerPolicy, "no-referrer");
-  assert.equal(request.redirect, "follow");
-  assert.equal(JSON.parse(page.requests[0].body).allowed, true);
-});
-
-test("disabling the blocker then retrying unlocks both first visits and already-open pages", async () => {
-  for (const gate of [true, false]) {
-    const scenario = { gate, networkFails: true };
-    const page = browser(scenario);
-    await page.flush();
-    assert.match(page.title.textContent, /patita/);
-    scenario.networkFails = false;
-    page.retry.dispatchEvent(new Event("click"));
-    await page.flush();
-    assert.equal(JSON.parse(page.requests.at(-1).body).allowed, true);
-    assert.equal(page.redirects.length, 1);
-    assert.match(page.redirects[0], /__access_checked=1/);
-  }
-});
-
-test("a pending grant revocation finishes before a successful retry can mint a new grant", async () => {
-  const scenario = { gate: true, networkFails: true, deferRevocation: true };
-  const page = browser(scenario);
-  await page.flush();
-  assert.equal(page.requests.length, 1);
-  assert.equal(JSON.parse(page.requests[0].body).allowed, false);
-  scenario.networkFails = false;
-  page.retry.dispatchEvent(new Event("click"));
-  await page.flush();
-  assert.equal(page.requests.length, 1, "The old delete-cookie response must precede a new grant");
-  assert.equal(page.redirects.length, 0);
-  page.finishRevocation();
-  await page.flush();
-  assert.equal(page.requests.length, 2);
-  assert.equal(JSON.parse(page.requests[1].body).allowed, true);
-  assert.equal(page.redirects.length, 1);
-});
-
-test("a failed advertiser plus failed neutral control is a network error without an ad-block accusation", async () => {
-  const page = browser({ networkFails: true, controlFails: true, gate: true });
-  await page.flush();
-  assert.equal(page.title.textContent, "No pudimos comprobar el acceso");
-  assert.equal(page.instructions.hidden, true);
-  assert.equal(page.requests.length, 0);
-  assert.equal(page.redirects.length, 0);
-});
-
-test("verified pages release deferred media after local probes without server polling", async () => {
-  const page = browser();
-  assert.equal(page.source.attributes.src, undefined);
-  await page.flush();
-  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
-  assert.equal(page.video.attributes.poster, "/media/local-test.webp");
-  assert.equal(page.video.loads, 1);
-  await page.advance(60000);
-  assert.equal(page.requestedScripts.length, 2);
-  assert.equal(page.requests.length, 0);
-});
-
-test("first entry posts a CSRF-protected signed challenge then reloads the same URL", async () => {
-  const page = browser({ gate: true });
-  await page.flush();
-  assert.equal(page.requests.length, 1);
-  const request = page.requests[0];
-  assert.equal(request.method, "POST");
-  assert.equal(request.credentials, "same-origin");
-  assert.equal(request.headers["X-CSRFToken"], "local-csrf");
-  assert.deepEqual(JSON.parse(request.body), { challenge: "signed-test-challenge", allowed: true });
-  assert.equal(page.redirects[0], "http://localhost/videos/local-1/?campaign=hello&__access_checked=1");
-  assert.equal(page.source.attributes.src, undefined);
-});
-
-test("cosmetic blocking stops media, makes the page inert via modal and revokes its grant", async () => {
-  const page = browser({ cosmeticBlocked: true });
-  await page.flush();
-  assert.equal(page.guard.open, true);
-  assert.match(page.title.textContent, /patita/);
-  assert.equal(page.instructions.hidden, false);
-  assert.equal(page.source.attributes.src, undefined);
-  assert.equal(page.video.pauses, 1);
-  assert.equal(page.doc.documentElement.dataset.accessBlocked, "true");
-  assert.equal(JSON.parse(page.requests[0].body).allowed, false);
-  assert.equal(page.requestedScripts.length, 0);
-});
-
-test("a failed probe with a healthy neutral file is treated as blocking", async () => {
-  const page = browser({ probeFails: true });
-  await page.flush();
-  assert.equal(page.guard.open, true);
-  assert.match(page.title.textContent, /patita/);
-  assert.equal(page.requestedScripts.length, 2);
-});
-
-test("network failure blocks with a neutral message and does not accuse an ad blocker", async () => {
-  for (const options of [{ offline: true }, { probeFails: true, controlFails: true }]) {
-    const page = browser(options);
-    await page.flush();
-    assert.equal(page.guard.open, true);
-    assert.equal(page.title.textContent, "No pudimos comprobar el acceso");
-    assert.equal(page.instructions.hidden, true);
-    assert.equal(page.source.attributes.src, undefined);
-    assert.equal(page.requests.length, 0);
-  }
-});
-
 test("docked tools detected before playback redirect home only after a sustained panel", async () => {
   const page = browser({ ads: false, devtools: true, panel: true });
   await page.flush();
@@ -461,22 +337,6 @@ test("opening a docked panel later stops an already loaded video before redirect
   assert.equal(page.source.attributes.src, undefined);
 });
 
-test("disabled cookies cannot cause an automatic reload loop", async () => {
-  const page = browser({ gate: true, url: "http://localhost/?__access_checked=1" });
-  await page.flush();
-  assert.equal(page.title.textContent, "Permite las cookies del sitio");
-  assert.equal(page.requests.length, 0);
-  assert.equal(page.redirects.length, 0);
-});
-
-test("expired challenge offers reload rather than retrying the stale token forever", async () => {
-  const page = browser({ gate: true, expired: true });
-  await page.flush();
-  assert.equal(page.title.textContent, "Actualiza la comprobación");
-  page.retry.dispatchEvent(new Event("click"));
-  assert.deepEqual(page.redirects, ["reload"]);
-});
-
 test("pagehide stops periodic checks and BFCache restoration restarts them", async () => {
   const page = browser({ ads: true, devtools: true });
   await page.flush();
@@ -491,17 +351,148 @@ test("pagehide stops periodic checks and BFCache restoration restarts them", asy
   assert.equal(page.requestedScripts.length, 2);
 });
 
-test("an offline event stops playback immediately and checks again when back online", async () => {
+test("initial render is interactive and detection waits for a paint", async () => {
+  const page = browser();
+  assert.equal(page.guard.dataset.accessState, "pending");
+  assert.equal(page.guard.open, false);
+  assert.equal(page.created.length, 0);
+  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  await page.flush();
+  assert.equal(page.guard.dataset.accessState, "not-detected");
+  assert.equal(page.guard.open, false);
+  assert.equal(page.requests.length, 0, "No server grant or polling");
+  assert.deepEqual(page.redirects, []);
+});
+
+test("positive cosmetic evidence blocks without deleting content or legal controls", async () => {
+  const page = browser({ cosmeticBlocked: true });
+  await page.flush();
+  assert.equal(page.guard.dataset.accessState, "detected");
+  assert.equal(page.guard.open, true);
+  assert.equal(page.doc.documentElement.dataset.accessBlocked, "true");
+  assert.equal(page.video.pauses, 1);
+  const play = new Event("play");
+  Object.defineProperty(play, "target", { value: page.video });
+  page.doc.dispatchEvent(play);
+  assert.equal(page.video.pauses, 2, "Playback cannot restart behind the modal");
+  assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  assert.equal(page.video.attributes.poster, "/media/local-test.webp");
+  assert.equal(page.frame.removed, undefined);
+  assert.equal(page.frame.attributes.src, "/test-ad/");
+  assert.equal(page.card.dataset.previewSrc, "/preview.mp4");
+  assert.equal(page.ad.dataset.adUrl, "/test-ad/");
+  assert.equal(page.ageGate.removed, undefined);
+  assert.equal(page.ageGate.open, true);
+  const cancel = new Event("cancel", { cancelable: true });
+  page.guard.dispatchEvent(cancel);
+  assert.equal(cancel.defaultPrevented, true);
+  assert.equal(page.retry.focused, true);
+  assert.equal(page.requestedScripts.length, 0);
+  assert.equal(page.requests.length, 0);
+  assert.deepEqual(page.redirects, []);
+});
+
+test("network errors, missing scripts, timeouts and hidden controls never confirm blocking", async () => {
+  for (const options of [
+    { offline: true }, { probeFails: true }, { probeTimeout: true },
+    { noProbeEvent: true }, { cosmeticBlocked: true, controlHidden: true }, { styleError: true },
+  ]) {
+    const page = browser(options);
+    await page.flush();
+    if (options.probeTimeout) {
+      for (const handler of [...page.timers.values()]) handler();
+      await page.flush();
+    }
+    assert.equal(page.guard.open, false);
+    assert.equal(page.doc.documentElement.dataset.accessBlocked, "false");
+    assert.equal(page.guard.dataset.accessState, "pending");
+    assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+    assert.equal(page.video.pauses, 0);
+    assert.equal(page.requests.length, 0);
+    assert.deepEqual(page.redirects, []);
+    assert.ok(page.created.every((element) => element.removed));
+  }
+});
+
+test("retry unlocks in place, restores focus and preserves the age gate", async () => {
+  for (const result of ["not-detected", "pending"]) {
+    const scenario = { cosmeticBlocked: true };
+    const page = browser(scenario);
+    await page.flush();
+    scenario.cosmeticBlocked = false;
+    scenario.probeFails = result === "pending";
+    page.retry.dispatchEvent(new Event("click"));
+    await page.flush();
+    assert.equal(page.guard.dataset.accessState, result);
+    assert.equal(page.guard.open, false);
+    assert.equal(page.doc.documentElement.dataset.accessBlocked, "false");
+    assert.equal(page.ageGate.open, true);
+    assert.equal(page.main.focused, true);
+    assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+    assert.deepEqual(page.redirects, []);
+  }
+});
+
+test("rechecking a still-active blocker keeps the modal and permits later retries", async () => {
+  const scenario = { cosmeticBlocked: true };
+  const page = browser(scenario);
+  await page.flush();
+  page.retry.dispatchEvent(new Event("click"));
+  await page.flush();
+  assert.equal(page.guard.dataset.accessState, "detected");
+  assert.equal(page.guard.open, true);
+  assert.equal(page.retry.disabled, false);
+  scenario.cosmeticBlocked = false;
+  page.retry.dispatchEvent(new Event("click"));
+  await page.flush();
+  assert.equal(page.guard.open, false);
+});
+
+test("periodic and visibility checks detect a blocker enabled after entry", async () => {
+  const scenario = {};
+  const page = browser(scenario);
+  await page.flush();
+  scenario.cosmeticBlocked = true;
+  await page.advance(60000);
+  assert.equal(page.guard.dataset.accessState, "detected");
+  assert.equal(page.guard.open, true);
+  scenario.cosmeticBlocked = false;
+  await page.advance(16000);
+  page.doc.dispatchEvent(new Event("visibilitychange"));
+  await page.flush();
+  assert.equal(page.guard.open, false);
+});
+
+test("offline and online events do not interrupt content or redirect", async () => {
   const page = browser();
   await page.flush();
   page.navigator.onLine = false;
   page.win.dispatchEvent(new Event("offline"));
-  assert.equal(page.guard.open, true);
-  assert.equal(page.source.attributes.src, undefined);
-  assert.match(page.message.textContent, /conexión/);
+  await page.flush();
+  assert.equal(page.guard.dataset.accessState, "pending");
+  assert.equal(page.guard.open, false);
+  assert.equal(page.video.pauses, 0);
   page.navigator.onLine = true;
   page.win.dispatchEvent(new Event("online"));
   await page.flush();
-  assert.equal(JSON.parse(page.requests[0].body).allowed, true);
-  assert.equal(page.redirects.length, 1);
+  assert.equal(page.guard.dataset.accessState, "not-detected");
+  assert.deepEqual(page.redirects, []);
+});
+
+test("fallback makes the entire background inert and restores only its own attributes", async () => {
+  const scenario = { cosmeticBlocked: true, fallback: true };
+  const page = browser(scenario);
+  page.header.setAttribute("inert", "");
+  await page.flush();
+  assert.equal(page.main.hasAttribute("inert"), true);
+  assert.equal(page.header.hasAttribute("inert"), true);
+  assert.equal(page.ageGate.hasAttribute("inert"), true);
+  assert.equal(page.guard.hasAttribute("inert"), false);
+  scenario.cosmeticBlocked = false;
+  page.retry.dispatchEvent(new Event("click"));
+  await page.flush();
+  assert.equal(page.main.hasAttribute("inert"), false);
+  assert.equal(page.ageGate.hasAttribute("inert"), false);
+  assert.equal(page.header.hasAttribute("inert"), true);
+  assert.equal(page.guard.open, false);
 });

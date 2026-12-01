@@ -78,14 +78,10 @@ class ContentSecurityPolicyMiddleware:
         response = self.get_response(request)
         if response.headers.get("Content-Type", "").split(";", 1)[0] == "text/html":
             frame_sources = "'none'"
-            # Browser access checks may test the current advertising network
-            # using an anonymous HEAD. No external script/creative is loaded.
             connect_sources = "'self'"
             if getattr(request, "popunder_enabled", False):
                 connect_sources += " https://s.pemsrv.com"
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-            if getattr(request, "browser_access_guard", {}).get("ad_check"):
-                connect_sources += " https://a.magsrv.com"
             route = request.resolver_match
             if response.status_code == 200 and route and route.view_name in {"preroll_ad", "pause_ad"}:
                 # Wrappers, creatives and tracking pixels come from varying advertisers.

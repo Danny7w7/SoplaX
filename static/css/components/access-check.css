@@ -1,14 +1,4 @@
 @layer components {
-  .access-check-page {
-    overflow: hidden;
-  }
-
-  .access-check-stage {
-    display: grid;
-    min-height: 100dvh;
-    place-items: center;
-  }
-
   .access-check {
     box-sizing: border-box;
     position: fixed;
@@ -79,8 +69,7 @@
 
   .access-check__text,
   .access-check__hint,
-  .access-check__request,
-  .access-check__service-note {
+  .access-check__request {
     color: var(--color-text-muted);
   }
 
@@ -133,8 +122,7 @@
     text-align: start;
   }
 
-  .access-check__hint,
-  .access-check__service-note {
+  .access-check__hint {
     font-size: var(--text-sm);
   }
 
@@ -142,155 +130,6 @@
     width: 100%;
     min-height: 3rem;
     justify-content: center;
-  }
-
-  .access-check[data-access-state="checking"] .access-check__illustration {
-    color: var(--color-text-muted);
-  }
-
-  /* A static, inert catalog silhouette. No thumbnails, media or API calls. */
-  .access-scene {
-    position: fixed;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
-    user-select: none;
-    filter: blur(2px);
-  }
-
-  .access-scene__header {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    min-height: 5rem;
-    padding-inline: var(--gutter);
-    border-block-end: 1px solid var(--color-border);
-    background: var(--color-surface-sunken);
-  }
-
-  .access-scene__search,
-  .access-scene__account,
-  .access-scene__action,
-  .access-scene__line {
-    display: block;
-    border-radius: var(--radius-sm);
-    background: var(--color-border);
-  }
-
-  .access-scene__search {
-    width: min(32rem, 40%);
-    height: var(--control-height);
-    margin-inline: auto;
-    background: var(--color-surface-raised);
-  }
-
-  .access-scene__account {
-    width: 7rem;
-    height: var(--control-height-sm);
-  }
-
-  .access-scene__content {
-    max-width: var(--container-max);
-    margin-inline: auto;
-    padding: var(--space-8) var(--gutter);
-  }
-
-  .access-scene__hero {
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    align-items: center;
-    gap: var(--space-12);
-    margin-block-end: var(--space-10);
-  }
-
-  .access-scene__copy {
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  .access-scene__line {
-    width: 85%;
-    height: var(--space-3);
-  }
-
-  .access-scene__line--eyebrow {
-    width: 6rem;
-    margin-block-end: var(--space-2);
-  }
-
-  .access-scene__line--title {
-    height: var(--space-8);
-    background: var(--color-surface-raised);
-  }
-
-  .access-scene__line--short {
-    width: 45%;
-  }
-
-  .access-scene__line--section {
-    width: 8rem;
-    height: var(--space-5);
-    margin-block-end: var(--space-6);
-  }
-
-  .access-scene__action {
-    width: 9rem;
-    height: var(--control-height);
-    margin-block-start: var(--space-4);
-  }
-
-  .access-scene__poster,
-  .access-scene__thumbnail {
-    aspect-ratio: 16 / 9;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface-raised);
-  }
-
-  .access-scene__poster {
-    display: grid;
-    place-items: center;
-  }
-
-  .access-scene__play {
-    width: 0;
-    height: 0;
-    border-block: var(--space-4) solid transparent;
-    border-inline-start: var(--space-6) solid var(--color-border-strong);
-  }
-
-  .access-scene__grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-6);
-  }
-
-  .access-scene__card {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  @media (max-width: 44rem) {
-    .access-scene__header {
-      gap: var(--space-4);
-    }
-
-    .access-scene__account {
-      width: 3rem;
-    }
-
-    .access-scene__hero {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .access-scene__copy {
-      display: none;
-    }
-
-    .access-scene__grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-4);
-    }
   }
 
   @keyframes access-check-arrive {

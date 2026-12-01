@@ -65,9 +65,11 @@ class PrerollPageTests(TestCase):
         self.assertIn("frame-src 'none'", response["Content-Security-Policy"].split("; "))
 
     @override_settings(ACCESS_GATE_ENABLED=True)
-    def test_access_shell_contains_no_preroll_controller_or_creative(self):
+    def test_first_visit_with_access_check_preserves_local_preroll_controller(self):
         response = self.client.get(self.video.get_absolute_url())
-        self.assertNotContains(response, "data-preroll-frame")
-        self.assertNotContains(response, "js/preroll.js")
+        self.assertTemplateUsed(response, "play.html")
+        self.assertContains(response, 'data-access-state="pending"')
+        self.assertContains(response, 'data-preroll-frame="/ads/preroll/"')
+        self.assertContains(response, "js/preroll.js")
         self.assertNotContains(response, VAST_URL)
-        self.assertIn("frame-src 'none'", response["Content-Security-Policy"].split("; "))
+        self.assertIn("frame-src 'self'", response["Content-Security-Policy"].split("; "))

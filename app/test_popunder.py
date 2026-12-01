@@ -47,7 +47,9 @@ class PopunderTests(TestCase):
         self.assertContains(self.client.get(reverse("home")), "js/popunder.js")
 
     @override_settings(ACCESS_GATE_ENABLED=True)
-    def test_first_visit_access_shell_contains_no_popunder(self):
+    def test_first_visit_with_access_check_preserves_popunder_configuration(self):
         response = self.client.get(reverse("home"))
-        self.assertNotContains(response, "js/popunder.js")
-        self.assertNotIn("s.pemsrv.com", response["Content-Security-Policy"])
+        self.assertTemplateUsed(response, "index.html")
+        self.assertContains(response, 'data-access-state="pending"')
+        self.assertContains(response, "js/popunder.js")
+        self.assertIn("s.pemsrv.com", response["Content-Security-Policy"])

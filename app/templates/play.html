@@ -42,9 +42,9 @@
           {% csrf_token %}
           <input type="hidden" name="intento" value="{{ reproduccion_token }}">
         </form>
-        <video id="my-video" class="player__video" controls controlslist="nodownload" playsinline preload="{% if browser_access_guard %}none{% else %}metadata{% endif %}"
-               aria-labelledby="video-title"{% if poster_url %} {% if browser_access_guard %}data-guarded-poster{% else %}poster{% endif %}="{{ poster_url }}"{% endif %}>
-          <source {% if browser_access_guard %}data-guarded-src{% else %}src{% endif %}="{{ video.video.url }}" type="video/mp4">
+        <video id="my-video" class="player__video" controls controlslist="nodownload" playsinline preload="{% if browser_access_guard.devtools %}none{% else %}metadata{% endif %}"
+               aria-labelledby="video-title"{% if poster_url %} poster="{{ poster_url }}"{% endif %}>
+          <source {% if browser_access_guard.devtools %}data-guarded-src{% else %}src{% endif %}="{{ video.video.url }}" type="video/mp4">
           Tu navegador no puede reproducir este video.
         </video>
         <span class="player__big-play" aria-hidden="true">

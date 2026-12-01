@@ -1,10 +1,6 @@
 {% load static %}
-data-access-guard data-access-mode="{{ access_mode }}"
+data-access-guard data-access-state="pending"
 data-access-check="{{ browser_access_guard.ad_check|yesno:'true,false' }}"
 data-access-devtools="{{ browser_access_guard.devtools|yesno:'true,false' }}"
-data-access-challenge="{{ browser_access_guard.challenge }}"
-data-access-verify-url="{{ browser_access_guard.verify_url }}"
 data-access-home-url="{{ browser_access_guard.home_url }}"
 data-access-probe-url="{% static 'ads/advertisement.js' %}"
-data-access-control-url="{% static 'js/access-control.js' %}"
-data-access-network-url="{{ browser_access_guard.network_probe_url }}"
