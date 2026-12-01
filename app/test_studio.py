@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import Group, Permission
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import Actor, Categoria, Idioma, Postura, Usuario, Videos
+from .models import Actor, Categoria, Idioma, Postura, ReproduccionesDiarias, Usuario, Videos
 
 
 def perms(*codenames):
@@ -246,9 +249,13 @@ class StudioRoleTests(StudioTestCase):
 class StudioDashboardTests(StudioTestCase):
     def test_dashboard_summarizes_the_catalog(self):
         Videos.objects.create(nombre="Popular", descripcion="", visitas=1500)
-        Videos.objects.create(nombre="Nuevo", descripcion="", visitas=3)
+        nuevo = Videos.objects.create(nombre="Nuevo", descripcion="", visitas=3)
+        ReproduccionesDiarias.objects.create(video=nuevo, dia=timezone.now().date(), total=2)
+        ReproduccionesDiarias.objects.create(video=nuevo, dia=timezone.now().date() - timedelta(days=30), total=4)
         self.login(self.admin)
         response = self.client.get(reverse("studio_dashboard"))
         self.assertContains(response, "1.503")
-        self.assertEqual([video.nombre for video in response.context["top_videos"]], ["Popular", "Nuevo"])
+        self.assertContains(response, "Aperturas históricas")
+        self.assertContains(response, "Reproducciones válidas")
+        self.assertEqual([(video.nombre, video.reproducciones) for video in response.context["top_videos"]], [("Nuevo", 2)])
         self.assertEqual(response.context["unclassified_total"], 2)

@@ -79,7 +79,7 @@ class Videos(models.Model):
     video = models.FileField(upload_to='upload/videos')
     duracion_segundos = models.PositiveIntegerField(null=True, blank=True, editable=False)
     preview = models.FileField(upload_to="upload/previews", blank=True, editable=False, verbose_name="vista previa")
-    visitas = models.IntegerField()
+    visitas = models.IntegerField("aperturas históricas")
     categorias = models.ManyToManyField(Categoria, blank=True, related_name="videos", verbose_name="categorías")
     actores = models.ManyToManyField(Actor, blank=True, related_name="videos")
     idioma = models.ForeignKey(Idioma, on_delete=models.SET_NULL, null=True, blank=True, related_name="videos")
@@ -92,3 +92,19 @@ class Videos(models.Model):
     def get_absolute_url(self):
         slug = slugify(self.nombre.replace("_", "-")) or "video"
         return reverse("video_detail", kwargs={"slug": slug, "id": self.pk})
+
+
+class ReproduccionesDiarias(models.Model):
+    video = models.ForeignKey(Videos, on_delete=models.CASCADE)
+    dia = models.DateField(db_index=True)
+    total = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("video", "dia"), name="reproducciones_video_dia_unico"),
+        ]
+
+
+class IntentoReproduccion(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    vence = models.DateTimeField(db_index=True)

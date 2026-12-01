@@ -54,7 +54,7 @@ class VideoURLTests(TestCase):
         video.refresh_from_db()
         self.assertEqual(video.visitas, 0)
 
-    def test_following_legacy_link_keeps_campaign_parameters_and_counts_one_visit(self):
+    def test_following_legacy_link_keeps_campaign_parameters_and_history(self):
         video = self.create_video("Ejemplo")
         canonical = video.get_absolute_url()
         query = "utm_source=catalogo&utm_campaign=uno&utm_campaign=dos"
@@ -62,7 +62,7 @@ class VideoURLTests(TestCase):
         self.assertEqual(response.redirect_chain, [(f"{canonical}?{query}", 301)])
         self.assertContains(response, f'<link rel="canonical" href="https://soplax.example{canonical}">', count=1)
         video.refresh_from_db()
-        self.assertEqual(video.visitas, 1)
+        self.assertEqual(video.visitas, 0)
 
     def test_invalid_and_unplayable_videos_return_not_found(self):
         video = self.create_video("Sin archivo", source="")

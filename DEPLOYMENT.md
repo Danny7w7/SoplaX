@@ -236,6 +236,30 @@ node --test app/test_video_upload_frontend.cjs app/test_access_gate_frontend.cjs
 
 La prueba manual de una carga completa requiere FFmpeg/ffprobe; la imagen Docker ya los incluye. Mantén las pruebas de archivos y los datos sintéticos en un entorno separado de la base local y del bucket de producción.
 
+## Medición de reproducciones
+
+Una reproducción válida se registra al alcanzar cinco segundos de reproducción efectiva del video principal. Para clips de menos de cinco segundos se exige llegar al final y reproducir al menos el 90 % del contenido. Los anuncios y las vistas previas de tarjetas quedan fuera de la medición.
+
+La migración `app.0011_reproducciones_validas` conserva `Videos.visitas` como aperturas históricas. El catálogo muestra los nuevos totales y Studio muestra el histórico, la fecha del primer registro y el ranking de los últimos 30 días UTC. El orden de los recomendados usa todavía el histórico como señal de popularidad.
+
+Con la instancia PostgreSQL de SoplaX ya en marcha, aplica este orden en la VPS.
+
+```sh
+docker compose --env-file .env.production build web
+docker compose --env-file .env.production run --rm web python manage.py migrate --plan
+docker compose --env-file .env.production run --rm web python manage.py migrate
+docker compose --env-file .env.production up -d --no-build --wait web worker preview_worker
+docker compose --env-file .env.production exec -T web python manage.py limpiar_intentos_reproduccion --dry-run
+```
+
+Después del despliegue, abre un video sin reproducir y actualiza la ficha para comprobar el total. Reproduce el contenido durante al menos cinco segundos y vuelve a actualizar. Studio debe reflejar el incremento de la reproducción válida.
+
+Revisa la salida de la simulación antes de programar la limpieza diaria en la VPS. Ejecuta el comando con `--aplicar` desde el directorio de despliegue. Solo elimina comprobantes vencidos y conserva los totales diarios.
+
+```sh
+docker compose --env-file .env.production exec -T web python manage.py limpiar_intentos_reproduccion --aplicar
+```
+
 ## Indexación de páginas de video
 
 Las páginas públicas usan rutas como `/videos/titulo-del-video-5/`. Los enlaces anteriores y los títulos antiguos redirigen con `301` a la URL canónica. Los enlaces canónicos, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.

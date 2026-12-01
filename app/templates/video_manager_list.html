@@ -10,7 +10,7 @@
   <div class="studio-head__copy">
     <p class="eyebrow">Contenido</p>
     <h1 class="studio-head__title">Videos</h1>
-    <p class="studio-head__lead">{{ total_videos|miles }} video{{ total_videos|pluralize }} publicado{{ total_videos|pluralize }} · {{ total_visits|miles }} reproducciones acumuladas.</p>
+    <p class="studio-head__lead">{{ total_videos|miles }} video{{ total_videos|pluralize }} publicado{{ total_videos|pluralize }} · {{ total_reproducciones|miles }} reproducciones válidas · {{ total_aperturas|miles }} aperturas históricas.</p>
   </div>
   {% if can_add %}
   <div class="studio-head__actions">
@@ -59,7 +59,7 @@
           </div>
           <p>{{ managed_video.descripcion|truncatechars:180 }}</p>
           <ul class="video-manager__meta" role="list">
-            <li>{{ managed_video.visitas|vistas }}</li>
+            <li>{{ managed_video.reproducciones|reproducciones }}</li>
             {% if managed_video.idioma %}<li>{{ managed_video.idioma.nombre }}</li>{% endif %}
             {% with categories=managed_video.categorias.all %}
               {% if categories %}<li>{{ categories|join:", " }}</li>{% else %}<li class="video-manager__missing">Sin categoría</li>{% endif %}

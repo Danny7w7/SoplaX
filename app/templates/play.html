@@ -15,6 +15,7 @@
 {% if preroll_enabled %}<script src="{% static 'js/preroll.js' %}" defer></script>{% endif %}
 {% if pause_ad_enabled %}<script type="module" src="{% static 'js/pause-ad.js' %}"></script>{% endif %}
 <script src="{% static 'js/play.js' %}" defer></script>
+<script src="{% static 'js/reproducciones.js' %}" defer></script>
 {% if ads.top_slots or ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% endblock %}
 
@@ -37,6 +38,10 @@
   <article class="watch" aria-labelledby="video-title">
     <div class="player"{% if preroll_enabled %} data-preroll-frame="{% url 'preroll_ad' %}"{% endif %}{% if pause_ad_enabled %} data-pause-ad-frame="{% url 'pause_ad' %}"{% endif %}>
       <div class="player__frame">
+        <form hidden data-reproduccion action="{% url 'registrar_reproduccion' video.pk %}" method="post">
+          {% csrf_token %}
+          <input type="hidden" name="intento" value="{{ reproduccion_token }}">
+        </form>
         <video id="my-video" class="player__video" controls controlslist="nodownload" playsinline preload="{% if browser_access_guard %}none{% else %}metadata{% endif %}"
                aria-labelledby="video-title"{% if poster_url %} {% if browser_access_guard %}data-guarded-poster{% else %}poster{% endif %}="{{ poster_url }}"{% endif %}>
           <source {% if browser_access_guard %}data-guarded-src{% else %}src{% endif %}="{{ video.video.url }}" type="video/mp4">
@@ -108,7 +113,7 @@
       <h1 class="watch__title" id="video-title">{{ video.nombre }}</h1>
       <div class="watch__details">
         <ul class="watch__meta" role="list">
-          <li>{{ video.visitas|vistas }}</li>
+          <li>{{ video.reproducciones|reproducciones }}</li>
           {% if video.idioma %}<li>{{ video.idioma }}</li>{% endif %}
         </ul>
         <a class="button button--sm" href="{% url 'home' %}">

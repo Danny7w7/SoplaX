@@ -8,7 +8,7 @@
     </span>
     <span class="studio-videos__copy">
       <a class="studio-videos__name" href="{% if edit %}{% url 'video_manager_edit' video.pk %}{% else %}{{ video.get_absolute_url }}{% endif %}">{{ video.nombre }}</a>
-      <span class="studio-videos__meta">{% if show_visits %}{{ video.visitas|vistas }}{% elif edit %}Editar clasificación{% else %}Ver video{% endif %}</span>
+      <span class="studio-videos__meta">{% if show_reproducciones %}{{ video.reproducciones|reproducciones }}{% elif edit %}Editar clasificación{% else %}Ver video{% endif %}</span>
     </span>
   </li>
   {% endfor %}

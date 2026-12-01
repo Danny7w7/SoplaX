@@ -39,7 +39,7 @@
         <a class="button button--primary button--lg" href="{{ featured.get_absolute_url }}"{% if popunder %} data-popunder-trigger{% endif %}>
           <span class="icon-play" aria-hidden="true"></span>Reproducir
         </a>
-        <span class="hero__meta">{{ featured.visitas|vistas }}</span>
+        <span class="hero__meta">{{ featured.reproducciones|reproducciones }}</span>
       </div>
     </div>
     <a class="hero__poster{% if not featured_thumbnail %} hero__poster--placeholder{% endif %}"

@@ -7,17 +7,26 @@ register = template.Library()
 @register.filter
 def vistas(value):
     """Formatea un contador de visitas de forma compacta: «12,4 k vistas»."""
+    return _contador_compacto(value, "vista", "vistas")
+
+
+@register.filter
+def reproducciones(value):
+    return _contador_compacto(value, "reproducción", "reproducciones")
+
+
+def _contador_compacto(value, singular, plural):
     try:
         count = int(value)
     except (TypeError, ValueError):
         return ""
     if count < 1000:
-        return "1 vista" if count == 1 else f"{count} vistas"
+        return f"1 {singular}" if count == 1 else f"{count} {plural}"
     number, suffix = round(count / 1000, 1), "k"
     if number >= 1000:
         number, suffix = round(count / 1_000_000, 1), "M"
     text = f"{number:.1f}".removesuffix(".0").replace(".", ",")
-    return f"{text} {suffix} vistas"
+    return f"{text} {suffix} {plural}"
 
 
 @register.filter

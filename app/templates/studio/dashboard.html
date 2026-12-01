@@ -41,10 +41,10 @@
 <div class="studio-columns">
   <section class="studio-card" aria-labelledby="top-title">
     <header class="studio-card__head">
-      <h2 class="studio-card__title" id="top-title">Más vistos</h2>
+      <h2 class="studio-card__title" id="top-title">Más vistos · últimos 30 días</h2>
       <a class="studio-card__link" href="{% url 'video_manager' %}">Ver todos</a>
     </header>
-    {% include "studio/partials/video_items.html" with videos=top_videos show_visits=True empty="Aún no hay videos publicados." %}
+    {% include "studio/partials/video_items.html" with videos=top_videos show_reproducciones=True empty="Aún no hay reproducciones registradas en este período." %}
   </section>
 
   <section class="studio-card" aria-labelledby="unclassified-title">

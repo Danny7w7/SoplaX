@@ -17,7 +17,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.core.validators import MaxLengthValidator
 from django.db import DatabaseError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Min, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -25,7 +25,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_safe
 
 from .forms import AccountSetPasswordForm
-from .models import Actor, Categoria, Idioma, Postura, Usuario, Videos, normalize_account_email
+from .models import Actor, Categoria, Idioma, Postura, ReproduccionesDiarias, Usuario, Videos, normalize_account_email
 
 
 logger = logging.getLogger(__name__)
@@ -305,9 +305,25 @@ def dashboard(request):
             "label": "Videos publicados", "value": totals["total"], "url": reverse("video_manager"),
             "hint": count_label(totals["premium"], "premium", "premium"),
         })
-        stats.append({"label": "Reproducciones", "value": totals["visits"] or 0, "url": reverse("video_manager")})
-        videos = Videos.objects.only("pk", "nombre", "miniatura", "visitas", "es_premium")
-        context["top_videos"] = videos.order_by("-visitas", "-pk")[:5]
+        playback = ReproduccionesDiarias.objects.aggregate(total=Sum("total"), first_day=Min("dia"))
+        stats.append({
+            "label": "Reproducciones válidas", "value": playback["total"] or 0, "url": reverse("video_manager"),
+            "hint": f"Primer registro: {playback['first_day']:%d/%m/%Y}" if playback["first_day"] else "Sin registros todavía",
+        })
+        stats.append({"label": "Aperturas históricas", "value": totals["visits"] or 0, "url": reverse("video_manager")})
+        videos = Videos.objects.only("pk", "nombre", "miniatura")
+        cutoff = timezone.now().date() - timedelta(days=29)
+        most_played = list(
+            ReproduccionesDiarias.objects.filter(dia__gte=cutoff).values("video_id")
+            .annotate(reproducciones=Sum("total")).filter(reproducciones__gt=0).order_by("-reproducciones", "-video_id")[:5]
+        )
+        ranked_videos = videos.in_bulk(row["video_id"] for row in most_played)
+        context["top_videos"] = []
+        for row in most_played:
+            video = ranked_videos.get(row["video_id"])
+            if video:
+                video.reproducciones = row["reproducciones"]
+                context["top_videos"].append(video)
         context["recent_videos"] = videos.order_by("-pk")[:5]
         unclassified = Videos.objects.annotate(total_categorias=Count("categorias")).filter(total_categorias=0)
         context["unclassified_total"] = unclassified.count()

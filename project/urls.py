@@ -4,7 +4,7 @@ from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView, PasswordResetCompleteView
 from django.urls import path
 
-from app import access_gate, pause_ad, preroll, studio, video_sitemaps, views
+from app import access_gate, pause_ad, preroll, reproducciones, studio, video_sitemaps, views
 from app.forms import EmailLoginForm
 
 
@@ -57,6 +57,7 @@ urlpatterns = [
         name="password_reset_complete",
     ),
     path("videos/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
+    path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
     path("videos/<slug:slug>-<int:id>", views.play_),
     path("play/<int:id>/", views.play_, name="play"),
     path("play/<int:id>", views.play_),

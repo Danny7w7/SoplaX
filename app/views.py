@@ -27,11 +27,12 @@ from redis.exceptions import RedisError
 from .account_mail import queue_account_email, send_password_reset_email, send_registration_email, token_digest
 from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
 from .middleware import auth_service_unavailable
-from .models import RegistroPendiente, Usuario, Videos
+from .models import RegistroPendiente, ReproduccionesDiarias, Usuario, Videos
 from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
 from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
 from .popunder import popunder_configuration
+from .reproducciones import con_reproducciones, token_reproduccion
 from .video_previews import queue_video_preview
 from .video_uploads import (
     VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content,
@@ -67,7 +68,7 @@ def index(request):
         query = request.POST.get("search", "").strip()[:100]
         return redirect(_catalog_url(query=query))
     query = request.GET.get("search", "").strip()[:100]
-    results = Videos.objects.order_by("pk")
+    results = con_reproducciones(Videos.objects.order_by("pk"))
     if query:
         searchable_title = F("nombre")
         for char, replacement in TITLE_SEARCH_REPLACEMENTS.items():
@@ -167,7 +168,7 @@ def delete_unreferenced_video_assets(assets, *, using=None):
 @video_permission("view")
 def video_manager(request):
     query = request.GET.get("q", "").strip()[:100]
-    videos = Videos.objects.select_related("idioma").prefetch_related("categorias").order_by("-pk")
+    videos = con_reproducciones(Videos.objects.select_related("idioma").prefetch_related("categorias").order_by("-pk"))
     if query:
         videos = videos.filter(
             Q(nombre__icontains=query)
@@ -188,7 +189,8 @@ def video_manager(request):
             "page": page,
             "query": query,
             "total_videos": totals["total"],
-            "total_visits": totals["visits"] or 0,
+            "total_aperturas": totals["visits"] or 0,
+            "total_reproducciones": ReproduccionesDiarias.objects.aggregate(total=Sum("total"))["total"] or 0,
             "can_add": request.user.is_superuser or request.user.has_perm("app.add_videos"),
             "can_change": request.user.is_superuser or request.user.has_perm("app.change_videos"),
             "can_delete": request.user.is_superuser or request.user.has_perm("app.delete_videos"),
@@ -484,7 +486,7 @@ class AccountPasswordResetConfirmView(PasswordResetConfirmView):
 
 def video_recommendations(video):
     limit = 12
-    candidates = Videos.objects.exclude(pk=video.pk).exclude(video="").order_by("-visitas", "pk")
+    candidates = con_reproducciones(Videos.objects.exclude(pk=video.pk).exclude(video="").order_by("-visitas", "pk"))
     recommendations = list(
         candidates.filter(categorias__in=video.categorias.all())
         .alias(shared_categories=Count("categorias"))
@@ -499,15 +501,13 @@ def video_recommendations(video):
 
 @require_safe
 def play_(request, id, slug=None):
-    video = get_object_or_404(Videos.objects.exclude(video=""), pk=id)
+    video = get_object_or_404(con_reproducciones(Videos.objects.exclude(video="")), pk=id)
     canonical_path = video.get_absolute_url()
     if slug is None or request.path != canonical_path:
         query = request.GET.urlencode()
         target = f"{canonical_path}?{query}" if query else canonical_path
         return HttpResponsePermanentRedirect(target)
 
-    if request.method == "GET":
-        Videos.objects.filter(pk=video.pk).update(visitas=F("visitas") + 1)
     recommended_videos = video_recommendations(video)
     ads = get_play_ad_layout(len(recommended_videos))
     request.ad_frame_origins = ads.origins
@@ -523,6 +523,7 @@ def play_(request, id, slug=None):
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,
             "pause_ad_enabled": request.pause_ad_enabled,
+            "reproduccion_token": token_reproduccion(video.pk),
         },
     )
 

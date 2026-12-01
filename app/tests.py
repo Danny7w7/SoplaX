@@ -274,7 +274,7 @@ class CatalogSecurityTests(TestCase):
         self.assertIn("frame-ancestors 'none'", response["Content-Security-Policy"])
         self.assertNotIn("'unsafe-inline'", response["Content-Security-Policy"].split("script-src ")[1].split(";")[0])
         video.refresh_from_db()
-        self.assertEqual(video.visitas, 3)
+        self.assertEqual(video.visitas, 2)
         self.assertEqual(self.client.get(reverse("play", args=[video.pk + 1])).status_code, 404)
 
 
@@ -303,7 +303,8 @@ class FrontendTests(TestCase):
                 self.assertNotIn("bootstrap", response["Content-Security-Policy"])
 
         home = self.client.get(reverse("home"))
-        self.assertContains(home, "12,4 k vistas", count=2)
+        self.assertContains(home, "0 reproducciones", count=2)
+        self.assertNotContains(home, "12,4 k vistas")
         playback = self.client.get(video.get_absolute_url())
         self.assertContains(playback, "Categoría visible")
         self.assertContains(playback, "upload/Miniaturas/Premium/sample.webp")
