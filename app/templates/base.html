@@ -2,6 +2,10 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  {% if request.google_tag_manager_enabled %}
+  <script src="{% static 'js/google-tag-manager.js' %}"></script>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MQN22C98"></script>
+  {% endif %}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="6a97888e-site-verification" content="7e6dfb790e95fb5a5921d00a587fd160">
   <title>{% block title %}SoplaX{% endblock %}</title>

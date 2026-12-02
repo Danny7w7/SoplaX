@@ -61,13 +61,12 @@ class ContentSecurityPolicyMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
         media = f" {settings.MEDIA_ORIGIN}" if settings.MEDIA_ORIGIN else ""
+        self.image_sources = f"'self' data:{media}"
         self.policy = "; ".join(
             [
                 "default-src 'self'",
-                "script-src 'self'",
                 "style-src 'self' 'unsafe-inline'",
                 "font-src 'self'",
-                f"img-src 'self' data:{media}",
                 f"media-src 'self'{media}",
                 "base-uri 'none'",
                 "object-src 'none'",
@@ -76,9 +75,21 @@ class ContentSecurityPolicyMiddleware:
             ]
         )
 
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        # Account URLs can contain recovery tokens; only measure public content.
+        route = request.resolver_match
+        request.google_tag_manager_enabled = (
+            settings.GOOGLE_TAG_MANAGER_ENABLED
+            and route is not None
+            and route.view_name in {"home", "video_detail"}
+            and not request.user.is_staff
+        )
+
     def __call__(self, request):
         response = self.get_response(request)
         if response.headers.get("Content-Type", "").split(";", 1)[0] == "text/html":
+            script_sources = "'self'"
+            image_sources = self.image_sources
             frame_sources = "'none'"
             connect_sources = "'self'"
             if getattr(request, "browser_access_guard", {}).get("ad_check"):
@@ -105,6 +116,17 @@ class ContentSecurityPolicyMiddleware:
                     frame_sources = " ".join(origins)
                 if getattr(request, "preroll_enabled", False) or getattr(request, "pause_ad_enabled", False):
                     frame_sources = "'self'" + (f" {frame_sources}" if origins else "")
-            response.headers["Content-Security-Policy"] = f"{self.policy}; frame-src {frame_sources}; connect-src {connect_sources}"
+            if getattr(request, "google_tag_manager_enabled", False):
+                script_sources += " https://www.googletagmanager.com"
+                image_sources += " https://www.googletagmanager.com https://*.google-analytics.com"
+                connect_sources += " https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com"
+                frame_sources = (
+                    ("" if frame_sources == "'none'" else frame_sources + " ")
+                    + "https://www.googletagmanager.com"
+                )
+            response.headers["Content-Security-Policy"] = (
+                f"{self.policy}; script-src {script_sources}; img-src {image_sources}; "
+                f"frame-src {frame_sources}; connect-src {connect_sources}"
+            )
             patch_cache_control(response, private=True, no_store=True)
         return response

@@ -311,6 +311,40 @@ Si cambias `SOPLAX_WEB_PORT`, usa el mismo puerto en `proxy_pass`. La ruta `/hea
 
 Si usas Cloudflare, configura [TLS Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) y [restringe el origen](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/) con el firewall y la autenticación del proxy. Restaura la IP del visitante en Nginx únicamente para conexiones de una red confiable de Cloudflare. Añade [límites WAF](https://developers.cloudflare.com/waf/rate-limiting-rules/) en las rutas de cuentas y administración según el plan de la zona. [Habilita caché solo para estáticos](https://developers.cloudflare.com/cache/troubleshooting/dynamic-content-and-login-issues/). Las [cargas grandes](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/) pueden requerir un canal de administración a S3 separado del tráfico de Cloudflare.
 
+## Google Analytics con Tag Manager
+
+El catálogo y las páginas canónicas de video cargan el contenedor `GTM-MQN22C98`.
+Está habilitado por defecto en producción y deshabilitado en desarrollo. Las
+visitas del personal, las cuentas, la recuperación de contraseñas, Studio y Django
+Admin no cargan la etiqueta. Para desactivarla, define
+`SOPLAX_GOOGLE_TAG_MANAGER_ENABLED=0` en el archivo de entorno y recrea `web`.
+Para una comprobación local puntual, usa `SOPLAX_GOOGLE_TAG_MANAGER_ENABLED=1`;
+esas visitas pueden llegar a la propiedad real.
+
+La inicialización de `dataLayer` se sirve desde un archivo estático antes de cargar
+el contenedor asíncrono. La política CSP autoriza los destinos de Google Analytics
+sin funciones publicitarias y conserva la restricción de scripts inline y `eval`.
+Otras etiquetas añadidas al contenedor pueden requerir revisar esa política.
+
+La instalación del contenedor no confirma por sí sola la recepción de visitas.
+Comprueba en Google Tag Manager que la etiqueta de Google esté vinculada a la
+propiedad de GA4 y publicada. Tras desplegar la imagen, verifica el sitio con
+Tag Assistant y el informe de tiempo real de Analytics. Consulta las guías de
+[instalación](https://support.google.com/tagmanager/answer/14847097?hl=es) y
+[configuración de la etiqueta de Google](https://support.google.com/tagmanager/answer/14842872?hl=es).
+Este cambio no requiere migraciones ni importaciones de datos.
+
+Con esta versión del código disponible en la VPS, revisa primero el plan de
+reconstrucción de la imagen y recreación de `web`:
+
+```sh
+docker compose --env-file .env.production --dry-run up -d --build --no-deps --wait web
+```
+
+Comparte la salida del dry run para revisar el plan antes de ejecutar la
+aplicación. Los servicios de base de datos y los trabajadores no necesitan
+recrearse para este cambio. Consulta el [modo dry run de Docker Compose](https://docs.docker.com/reference/cli/docker/compose/#use-dry-run-mode-to-test-your-command).
+
 ## Verificación y mantenimiento
 
 Ejecuta `python manage.py check --deploy` con la configuración de producción. Activa HSTS para subdominios cuando todos sirvan HTTPS. El aviso sobre preload es esperado si el dominio aún no adopta esa política.
