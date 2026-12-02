@@ -2,10 +2,6 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  {% if request.google_tag_manager_enabled %}
-  <script src="{% static 'js/google-tag-manager.js' %}"></script>
-  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MQN22C98"></script>
-  {% endif %}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="6a97888e-site-verification" content="7e6dfb790e95fb5a5921d00a587fd160">
   <title>{% block title %}SoplaX{% endblock %}</title>
@@ -27,6 +23,13 @@
   <link rel="stylesheet" href="{% static 'css/components/feedback.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/footer.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/age-gate.css' %}">
+  {% if cookie_consent_ui %}
+  <link rel="stylesheet" href="{% static 'css/components/cookie-consent.css' %}">
+  <script src="{% static 'js/cookie-consent.js' %}" defer></script>
+  {% endif %}
+  {% if request.google_tag_manager_enabled %}
+  <script src="{% static 'js/google-tag-manager.js' %}" defer></script>
+  {% endif %}
   {% block styles %}{% endblock %}
   {% if browser_access_guard %}
   <link rel="stylesheet" href="{% static 'css/components/access-check.css' %}">
@@ -45,6 +48,7 @@
   </main>
   {% block footer %}{% include "partials/footer.html" %}{% endblock %}
   {% block age_gate %}{% include "partials/age_gate.html" %}{% endblock %}
+  {% if cookie_consent_ui %}{% include "partials/cookie_consent.html" %}{% endif %}
   {% if browser_access_guard %}
   <dialog class="access-check" aria-labelledby="access-check-title" aria-describedby="access-check-description"
           {% include 'partials/access_check_config.html' %}>
