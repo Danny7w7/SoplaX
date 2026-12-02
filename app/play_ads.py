@@ -40,6 +40,15 @@ class AdLayout:
     watch_sidebar: AdSlot | None = None
     bottom_slots: tuple[AdSlot, ...] = ()
 
+    # The home page shows the mobile top banner inside the catalog, after the first video.
+    @property
+    def top_desktop_slots(self):
+        return tuple(slot for slot in self.top_slots if slot.device == "desktop")
+
+    @property
+    def top_mobile_slots(self):
+        return tuple(slot for slot in self.top_slots if slot.device == "mobile")
+
     @property
     def origins(self):
         slots = (*self.top_slots, *self.feed_slots, self.watch_banner, self.watch_sidebar, *self.bottom_slots)

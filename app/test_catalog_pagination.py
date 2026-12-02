@@ -52,27 +52,33 @@ class CatalogPaginationTests(TestCase):
         feed_marker = 'data-ad-position="HOME_FEED_AD"'
         origins = []
         html = response.content.decode()
+        grid_ads = 0
         if top_banner:
             self.assertContains(response, top_marker, count=2)
             self.assertContains(response, "css/components/ad-slots.css")
             self.assertContains(response, "js/ad-slots.js")
+            desktop_top = html.index(f'{top_marker} data-ad-device="desktop"')
+            mobile_top = html.index(f'{top_marker} data-ad-device="mobile"')
             if 'id="hero-title"' in html:
-                self.assertLess(html.index('id="hero-title"'), html.index(top_marker))
-            self.assertLess(html.index(top_marker), html.index('class="video-card__link"'))
+                self.assertLess(html.index('id="hero-title"'), desktop_top)
+            self.assertLess(desktop_top, html.index('class="video-card__link"'))
+            # On mobile the top banner follows the first video so the catalog starts on the first screen.
+            self.assertEqual(html[:mobile_top].count('class="video-card__link"'), 1)
+            grid_ads += 1
             origins.extend(("https://top-desktop.example", "https://top-mobile.example"))
         else:
             self.assertNotContains(response, top_marker)
 
         if feed_after is None:
             self.assertNotContains(response, feed_marker)
-            self.assertNotContains(response, "ad-grid-item")
         else:
             self.assertContains(response, feed_marker, count=2)
-            self.assertContains(response, '<li class="ad-grid-item', count=1)
+            grid_ads += 1
             before = html.partition(feed_marker)[0]
             self.assertEqual(before.count('class="video-card__link"'), feed_after)
             origins.extend(("https://desktop.example", "https://mobile.example"))
 
+        self.assertEqual(html.count('<li class="ad-grid-item'), grid_ads)
         self.assertNotContains(response, "<iframe")
         frame_sources = " ".join(sorted(origins)) or "'none'"
         self.assertIn(
