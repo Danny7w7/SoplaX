@@ -2,6 +2,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import Usuario, Videos
+from .test_helpers import AnalyticsConsentMixin
 
 
 @override_settings(
@@ -14,24 +15,21 @@ from .models import Usuario, Videos
     PAUSE_AD_VAST_URL="",
     POPUNDER_ENABLED=False,
 )
-class GoogleTagManagerTests(TestCase):
+class GoogleTagManagerTests(AnalyticsConsentMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.video = Videos.objects.create(
             nombre="Video de prueba", video="qa/clip.mp4", miniatura="qa/thumb.webp", visitas=0,
         )
 
-    def test_catalog_search_and_video_load_one_container_with_its_csp_permissions(self):
+    def test_catalog_search_and_video_load_consent_checked_loader_with_its_csp_permissions(self):
         for url in (reverse("home"), reverse("home") + "?search=prueba", self.video.get_absolute_url()):
             with self.subTest(url=url):
                 response = self.client.get(url)
-                self.assertContains(response, 'src="/static/js/google-tag-manager.js"', count=1)
-                self.assertContains(
-                    response, 'async src="https://www.googletagmanager.com/gtm.js?id=GTM-MQN22C98"', count=1,
-                )
+                self.assertContains(response, 'src="/static/js/google-tag-manager.js" defer', count=1)
+                self.assertNotContains(response, 'src="https://www.googletagmanager.com/')
                 markup = response.content.decode()
-                self.assertLess(markup.index("js/google-tag-manager.js"), markup.index("gtm.js?id="))
-                self.assertLess(markup.index("gtm.js?id="), markup.index("</head>"))
+                self.assertLess(markup.index("js/cookie-consent.js"), markup.index("js/google-tag-manager.js"))
                 policy = response["Content-Security-Policy"].split("; ")
                 self.assertIn("script-src 'self' https://www.googletagmanager.com", policy)
                 self.assertIn("img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com", policy)

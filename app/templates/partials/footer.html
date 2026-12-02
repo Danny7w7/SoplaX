@@ -2,6 +2,12 @@
   <div class="container site-footer__inner">
     {% if not credit_only %}{% include "partials/brand.html" with small=True %}{% endif %}
     <p class="site-footer__credit"><span class="x-glyph" aria-hidden="true"></span>Hecho por un aprendiz SENA</p>
+    {% if cookie_consent_ui %}
+    <nav class="site-footer__links" aria-label="Privacidad">
+      <a href="{% url 'privacy' %}">Privacidad y cookies</a>
+      <button type="button" class="site-footer__cookie-settings" data-cookie-settings hidden>Preferencias de cookies</button>
+    </nav>
+    {% endif %}
     {% if not credit_only %}<p class="site-footer__legal">© {% now "Y" %} SoplaX</p>{% endif %}
   </div>
 </footer>

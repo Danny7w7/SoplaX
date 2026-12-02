@@ -98,6 +98,8 @@ test("desktop initializes after age acceptance and only a real thumbnail click o
   assert.equal(ui.redirects.length, 1);
   const adURL = new URL(ui.redirects[0]);
   assert.equal(adURL.origin, "https://s.pemsrv.com"); assert.equal(adURL.searchParams.get("idzone"), "6116456");
+  assert.equal(adURL.searchParams.get("cookieconsent"), "false");
+  assert.equal(ui.document.cookie, "", "ad delivery must not manufacture cookie consent");
   assert.equal(ui.stored.has("soplax:popunder:last-open"), true);
   assert.equal(ui.stored.has("soplax:preroll:last-start"), false);
   assert.equal(ui.heroNotice.hidden, true);
@@ -154,12 +156,14 @@ test("modified, keyboard and synthetic clicks retain normal navigation without p
   assert.equal(ui.opens.length, 0);
 });
 
-test("the 30-minute cap survives page changes and cookie capping works without local storage", () => {
+test("the 30-minute cap survives page changes and the in-page cap works without storage", () => {
   const ui = browser(); ui.click(); ui.advance(0); ui.advance(1001); ui.click();
   assert.equal(ui.opens.length, 1);
   ui.advance(30 * 60_000); ui.click(); ui.advance(0);
   assert.equal(ui.opens.length, 2);
   const denied = browser({ storageDenied: true }); denied.click(); denied.advance(1001); denied.click();
   assert.equal(denied.opens.length, 1);
-  assert.ok(denied.document.cookie.includes("zone-cap-6116456="));
+  assert.equal(denied.document.cookie, "");
+  denied.advance(30 * 60_000); denied.click(); denied.advance(0);
+  assert.equal(denied.opens.length, 2);
 });

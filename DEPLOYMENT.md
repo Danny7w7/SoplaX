@@ -184,9 +184,9 @@ La zona `6116456` se activa en las miniaturas del catálogo, la imagen del video
 
 `SOPLAX_POPUNDER_ENABLED=0` lo desactiva. En desarrollo, `SOPLAX_POPUNDER_PREVIEW` sigue por defecto el modo de vista previa de Play, pero puede configurarse por separado. Para probar el popunder en el servidor local del puerto 8000, usa `SOPLAX_POPUNDER_ENABLED=1` y `SOPLAX_POPUNDER_PREVIEW=0`, sin cambiar `SOPLAX_PLAY_AD_PREVIEW`. Reinicia Django si no recoge las variables y prueba el catálogo en una ventana privada sin sesión de administrador. La zona está en el código; no requiere subir el `.env` local. Docker local mantiene la publicidad desactivada.
 
-El adaptador local de PopMagic v21 conserva la configuración de ExoClick, el límite mediante cookie, la comprobación de tráfico y las integraciones TCF/AGEGO si están presentes. El módulo usa `soplax-popunder-trigger` y un único `window.open` nativo: abre el video solicitado en una pestaña nueva y navega la pestaña anterior al anuncio. Si el navegador rechaza la apertura, el enlace sigue su navegación normal y no registra una apertura. No usa Force Pop-Up, Fallback, clics sintéticos ni cambios de foco. El navegador decide qué pestaña recibe el foco.
+El adaptador local de PopMagic v21 conserva la comprobación de tráfico y las integraciones TCF/AGEGO si están presentes. El cargador usa `cookieconsent: false`: no genera un permiso publicitario afirmativo a partir de la elección de Analytics. El límite de frecuencia se controla localmente. El módulo usa `soplax-popunder-trigger` y un único `window.open` nativo: abre el video solicitado en una pestaña nueva y navega la pestaña anterior al anuncio. Si el navegador rechaza la apertura, el enlace sigue su navegación normal y no registra una apertura. No usa Force Pop-Up, Fallback, clics sintéticos ni cambios de foco. El navegador decide qué pestaña recibe el foco.
 
-No se ejecutan scripts remotos ni inline: únicamente el Home con popunder habilita la conexión HTTPS a `s.pemsrv.com`. La cookie del proveedor y el almacenamiento local comparten el límite del popunder entre páginas.
+No se ejecutan scripts remotos ni inline: únicamente el Home con popunder habilita la conexión HTTPS a `s.pemsrv.com`. El almacenamiento local comparte el límite del popunder entre páginas. Si no está disponible, se mantiene un límite en memoria durante esa página. Se respetan también las cookies de frecuencia anteriores mientras existan.
 
 ## Comprobación de bloqueadores y DevTools
 
@@ -313,8 +313,9 @@ Si usas Cloudflare, configura [TLS Full (strict)](https://developers.cloudflare.
 
 ## Google Analytics con Tag Manager
 
-El catálogo y las páginas canónicas de video cargan el contenedor `GTM-MQN22C98`.
-Está habilitado por defecto en producción y deshabilitado en desarrollo. Las
+El catálogo y las páginas canónicas de video cargan el contenedor `GTM-MQN22C98`
+solo después de aceptar la categoría Analítica. La función está habilitada por
+defecto en producción y deshabilitada en desarrollo. Las
 visitas del personal, las cuentas, la recuperación de contraseñas, Studio y Django
 Admin no cargan la etiqueta. Para desactivarla, define
 `SOPLAX_GOOGLE_TAG_MANAGER_ENABLED=0` en el archivo de entorno y recrea `web`.
@@ -324,7 +325,71 @@ esas visitas pueden llegar a la propiedad real.
 La inicialización de `dataLayer` se sirve desde un archivo estático antes de cargar
 el contenedor asíncrono. La política CSP autoriza los destinos de Google Analytics
 sin funciones publicitarias y conserva la restricción de scripts inline y `eval`.
-Otras etiquetas añadidas al contenedor pueden requerir revisar esa política.
+Otras etiquetas añadidas al contenedor pueden requerir revisar esa política y
+sus permisos de consentimiento. El contenedor se reserva para analítica;
+la publicidad de ExoClick no concede permisos de publicidad a Google.
+
+## Consentimiento de cookies y privacidad
+
+El aviso aparece después de la confirmación de mayoría de edad. Ofrece
+«Aceptar solo necesarias», «Aceptar todas» y una configuración para Google Analytics.
+La analítica está denegada por defecto; las cookies ausentes, malformadas,
+caducadas o de otra versión no la autorizan. La versión `v2` de la preferencia
+solo guarda analítica; una preferencia anterior vuelve a mostrar el aviso.
+La elección se conserva durante 180 días en `soplax_consent`, con `Path=/`,
+`SameSite=Lax` y `Secure` en HTTPS. Es una preferencia del navegador, no un
+permiso de acceso ni un historial de autorizaciones guardado en la base de datos.
+
+Se usa Consent Mode básico: sin permiso de analítica no se descarga el
+contenedor de Google ni se envían pings de medición. Tras aceptarlo se autoriza
+solo `analytics_storage`; los permisos publicitarios de Google permanecen
+denegados. La medición mejorada sigue siendo una opción del flujo de GA4 y no
+se cambia desde este código.
+
+Los anuncios se cargan independientemente de esta elección: banners, popunder,
+pre-roll y anuncios de pausa mantienen sus ajustes, formatos, límites de frecuencia
+y condiciones de dispositivo, ruta y edad. Los documentos publicitarios directos
+no requieren la cookie de analítica. Las comprobaciones del bloqueador y de
+DevTools mantienen su configuración independiente. No hay un interruptor
+publicitario en el panel. «Aceptar solo necesarias» mantiene Analytics apagado;
+no bloquea los anuncios ni controla las cookies de los proveedores publicitarios.
+El cargador del popunder no comunica consentimiento publicitario afirmativo a
+partir de esta elección (`cookieconsent: false`); el control local de frecuencia
+sigue siendo independiente. Esto no garantiza un modo sin cookies para todos
+los formatos de terceros.
+
+Al guardar se recarga la página para sincronizar el HTML y la CSP con la elección.
+La retirada desactiva GA y elimina las cookies analíticas propias gestionables.
+Los anuncios y sus controles de frecuencia se conservan. Las otras
+pestañas se sincronizan mediante un evento de almacenamiento y se comprueba
+la elección al recuperar foco y al restaurar una página. Las cookies de dominios
+de terceros solo pueden eliminarse desde el navegador o por su proveedor.
+
+La política está en `/privacidad/`, accesible sin confirmar edad, con contacto
+`contact@soplax.com`. Se puede cambiar mediante `SOPLAX_PRIVACY_CONTACT_EMAIL`.
+El texto describe el funcionamiento implementado; los datos legales del
+responsable y los plazos operativos de conservación deben completarse conforme
+a la identidad y configuración real del sitio. Este desarrollo no genera una
+cadena IAB TCF ni sustituye una CMP certificada si un proveedor la exige.
+
+La publicidad restaurada usa las zonas existentes; este cambio no implementa
+el modo limitado de ExoClick ni certifica el consentimiento de sus proveedores.
+Referencias para una futura integración: [anuncios limitados](https://www.exoclick.com/tcf/)
+y [TCF de ExoClick](https://docs.exoclick.com/exoclick-docs/iab-tcf).
+
+Para verificar el despliegue en una sesión sin preferencias:
+
+- Antes de elegir y después de «Aceptar solo necesarias», comprobar anuncios
+  configurados y ausencia de solicitudes a Google Analytics y Tag Manager.
+- Permitir Analítica debe cargar una sola vez el contenedor y enviar eventos
+  al flujo `G-RYM2H98KM0`, manteniendo los anuncios.
+- Desde el pie de página, retirar analítica debe limpiar sus cookies propias,
+  recargar las otras pestañas abiertas y detener Google, manteniendo los anuncios
+  y sus límites de frecuencia.
+- Verificar teclado, escritorio, móvil, acceso al texto de privacidad y la opción
+  de preferencias dentro del panel del bloqueador.
+
+Consulta la documentación de [Consent Mode básico](https://developers.google.com/tag-platform/security/concepts/consent-mode).
 
 La instalación del contenedor no confirma por sí sola la recepción de visitas.
 Comprueba en Google Tag Manager que la etiqueta de Google esté vinculada a la

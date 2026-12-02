@@ -1,0 +1,62 @@
+<div data-cookie-consent data-cookie-name="{{ cookie_consent_name }}"
+     data-cookie-version="{{ cookie_consent_version }}" data-cookie-max-age="{{ cookie_consent_max_age }}">
+  <section class="cookie-banner" aria-labelledby="cookie-banner-title" hidden data-cookie-banner>
+    <div class="cookie-banner__message">
+      <span class="cookie-banner__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+          <path d="M20.7 11.3a4 4 0 0 1-4-4 4 4 0 0 1-4-4A9 9 0 1 0 20.7 11.3Z"/>
+          <path d="M8 8h.01M7 14h.01M12 12h.01M12 17h.01M17 15h.01" stroke-width="2.5"/>
+        </svg>
+      </span>
+      <div class="cookie-banner__copy">
+        <p class="cookie-banner__eyebrow">Tu privacidad</p>
+        <h2 id="cookie-banner-title">Tú eliges tus cookies</h2>
+        <p>SoplaX se financia con publicidad. Usamos cookies necesarias para que el sitio funcione;
+          tú decides si activar Google Analytics. Los anuncios se muestran independientemente de esta elección y sus proveedores pueden usar cookies.
+          <a href="{% url 'privacy' %}">Más información</a></p>
+      </div>
+    </div>
+    <div class="cookie-banner__actions">
+      <button type="button" class="button cookie-button" data-cookie-reject>Aceptar solo necesarias</button>
+      <button type="button" class="button cookie-button" data-cookie-accept>Aceptar todas</button>
+      <button type="button" class="button button--ghost cookie-configure" data-cookie-settings>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        Configurar
+      </button>
+    </div>
+    <p class="cookie-consent__error" role="alert" data-cookie-error hidden></p>
+  </section>
+
+  <dialog class="cookie-preferences" aria-labelledby="cookie-preferences-title" aria-describedby="cookie-preferences-description" data-cookie-dialog>
+    <form class="cookie-preferences__form" data-cookie-form>
+      <header class="cookie-preferences__header">
+        <div>
+          <p class="eyebrow">Tu privacidad</p>
+          <h2 id="cookie-preferences-title">Preferencias de cookies</h2>
+        </div>
+        <button type="button" class="button button--ghost button--sm cookie-preferences__close" aria-label="Cerrar preferencias" data-cookie-close>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <p id="cookie-preferences-description">Aquí eliges si activar las cookies de Google Analytics. Los anuncios se muestran
+        independientemente de esta elección. Puedes cambiar tu permiso de analítica cuando quieras.</p>
+      <div class="cookie-preferences__option">
+        <div><h3>Necesarias</h3><p>Sesión, seguridad, verificación de edad y tu elección de cookies.</p></div>
+        <span class="cookie-preferences__required">Siempre activas</span>
+      </div>
+      <label class="cookie-preferences__option" for="cookie-analytics">
+        <span><strong>Analítica</strong><span class="cookie-preferences__detail">Google Analytics nos ayuda a entender las visitas, las búsquedas y el uso del sitio.</span></span>
+        <input type="checkbox" role="switch" id="cookie-analytics" name="analytics">
+      </label>
+      <p>La publicidad de ExoClick ayuda a mantener SoplaX. Sus proveedores pueden usar cookies y tecnologías similares;
+        este panel no controla esas cookies. Algunos anuncios pueden abrir otra pestaña.</p>
+      <a class="cookie-preferences__policy" href="{% url 'privacy' %}">Leer la política de privacidad y cookies <span aria-hidden="true">↗</span></a>
+      <p class="cookie-consent__error" role="alert" data-cookie-error hidden></p>
+      <div class="cookie-preferences__actions">
+        <button type="button" class="button cookie-button" data-cookie-reject>Aceptar solo necesarias</button>
+        <button type="button" class="button cookie-button" data-cookie-accept>Aceptar todas</button>
+        <button type="submit" class="button button--primary">Guardar preferencias</button>
+      </div>
+    </form>
+  </dialog>
+</div>

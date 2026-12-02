@@ -26,6 +26,8 @@ The platform delivers videos hosted on **AWS S3**, with configurable advertising
 
 Read the [SoplaX design rules](docs/system-design-rules.md) before working on the frontend.
 
+See the [web performance backlog](docs/rendimiento-web.md) for the PageSpeed baseline, planned improvements and local validation.
+
 ---
 
 ## 📦 Installation (Basic Setup)

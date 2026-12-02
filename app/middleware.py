@@ -7,6 +7,7 @@ from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
 
 from .access_gate import PROBE_CONNECT_ORIGINS
+from .consent import preferences_for
 
 
 def client_ip(request):
@@ -83,6 +84,7 @@ class ContentSecurityPolicyMiddleware:
             and route is not None
             and route.view_name in {"home", "video_detail"}
             and not request.user.is_staff
+            and preferences_for(request).analytics
         )
 
     def __call__(self, request):

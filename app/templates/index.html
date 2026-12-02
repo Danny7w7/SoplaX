@@ -6,6 +6,11 @@
 {% if canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
 {% if query %}<meta name="robots" content="noindex, follow">{% endif %}
 {% endblock %}
+{% block resource_hints %}
+{% if featured_thumbnail %}
+<link rel="preload" as="image" href="{{ featured_thumbnail }}" fetchpriority="high">
+{% endif %}
+{% endblock %}
 {% block styles %}
 {% if ads.top_slots or ads.feed_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/home.css' %}">
@@ -22,7 +27,6 @@
 {% endif %}
 
 {% if not query and page.number == 1 and videos %}
-{% if videos.0.miniatura %}{% firstof videos.0.miniatura.url as featured_thumbnail %}{% endif %}
 {% with featured=videos.0 %}
 <section class="hero" aria-labelledby="hero-title">
   <div class="container hero__inner">

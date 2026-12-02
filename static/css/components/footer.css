@@ -32,6 +32,25 @@
     font-size: var(--text-sm);
   }
 
+  .site-footer__links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3) var(--space-5);
+    font-size: var(--text-sm);
+  }
+
+  .site-footer__cookie-settings {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-accent);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
   @media (max-width: 47.99rem) {
     .site-footer__inner {
       flex-direction: column;

@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Privacidad y cookies · SoplaX{% endblock %}
+{% block description %}Cómo usamos los datos y las cookies en SoplaX y cómo puedes gestionar tus preferencias.{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'css/pages/privacy.css' %}">{% endblock %}
+{% block header %}{% include "partials/header_minimal.html" %}{% endblock %}
+{% block age_gate %}{% endblock %}
+{% block content %}
+<article class="privacy-page container" aria-labelledby="privacy-title">
+  <header class="privacy-page__hero">
+    <div class="privacy-page__intro">
+      <p class="eyebrow privacy-page__eyebrow"><span class="privacy-page__dot" aria-hidden="true"></span>Tu espacio de privacidad</p>
+      <h1 id="privacy-title">Privacidad <span>y cookies.</span></h1>
+      <p class="privacy-page__lead">Conoce cómo usamos tus datos y elige si activar Google Analytics. La publicidad del sitio se muestra independientemente de esa elección.</p>
+      <a class="privacy-page__read-link" href="#privacy-data">Conocer cómo usamos los datos <span aria-hidden="true">↓</span></a>
+    </div>
+    <aside class="privacy-summary" aria-label="Gestiona tu privacidad">
+      <span class="privacy-summary__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+      </span>
+      <h2>El control lo tienes tú</h2>
+      <p>Google Analytics solo se activa con tu permiso. Puedes cambiar tu elección de analítica cuando quieras.</p>
+      <button type="button" class="button button--primary" data-cookie-settings hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        Gestionar mis cookies
+      </button>
+      <span class="privacy-summary__note">Puedes cambiar de opinión cuando quieras.</span>
+    </aside>
+  </header>
+
+  <div class="privacy-page__layout">
+    <nav class="privacy-nav" aria-label="Contenido de esta política">
+      <p class="privacy-nav__title">En esta página</p>
+      <a href="#privacy-contact"><span aria-hidden="true">01</span>Contacto</a>
+      <a href="#privacy-data"><span aria-hidden="true">02</span>Tus datos</a>
+      <a href="#privacy-cookies"><span aria-hidden="true">03</span>Nuestras cookies</a>
+      <a href="#privacy-choice"><span aria-hidden="true">04</span>Tu elección</a>
+      <a href="#privacy-providers"><span aria-hidden="true">05</span>Servicios externos</a>
+      <p class="privacy-nav__note">Información clara para que decidas con tranquilidad.</p>
+    </nav>
+
+    <div class="privacy-content">
+      <section class="privacy-section" id="privacy-contact" aria-labelledby="privacy-contact-title">
+        <header class="privacy-section__heading"><span aria-hidden="true">01</span><h2 id="privacy-contact-title">Contacto de privacidad</h2></header>
+        <p>Para consultas sobre tus datos, acceso, corrección, eliminación o retirada de una autorización, escribe a la administración de SoplaX.</p>
+        <a class="privacy-contact__email" href="mailto:{{ privacy_contact_email }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          {{ privacy_contact_email }}<span aria-hidden="true">↗</span>
+        </a>
+        <p class="privacy-section__small">Podemos necesitar verificar que la solicitud corresponde a tu cuenta.</p>
+      </section>
+
+      <section class="privacy-section" id="privacy-data" aria-labelledby="privacy-data-title">
+        <header class="privacy-section__heading"><span aria-hidden="true">02</span><h2 id="privacy-data-title">Datos que utiliza el sitio</h2></header>
+        <p>Si creas una cuenta, tratamos el correo y los datos que proporcionas para gestionar el acceso, la verificación y la recuperación de la cuenta.
+          Las contraseñas se almacenan mediante un resumen criptográfico. Conservamos los datos de la cuenta mientras sean necesarios para gestionarla,
+          atender solicitudes y cumplir las obligaciones aplicables.</p>
+        <p>El sitio también registra información técnica necesaria para operar y proteger el servicio, y contabiliza las reproducciones de los videos.
+          Esto es independiente de la analítica opcional de Google.</p>
+      </section>
+
+      <section class="privacy-section" id="privacy-cookies" aria-labelledby="privacy-cookies-title">
+        <header class="privacy-section__heading"><span aria-hidden="true">03</span><h2 id="privacy-cookies-title">Qué cookies y almacenamiento usamos</h2></header>
+        <div class="privacy-categories">
+          <article class="privacy-category" aria-labelledby="cookies-essential-title">
+            <header><h3 id="cookies-essential-title">Necesarias</h3><span class="privacy-category__label">Siempre activas</span></header>
+            <p>La sesión y la protección de formularios permiten usar la cuenta con seguridad.
+              <code>soplax_age_ok</code> recuerda durante un año la confirmación de mayoría de edad.
+              <code>soplax_consent</code> recuerda tu elección de cookies durante 180 días. Un valor local sincroniza esa elección entre pestañas.</p>
+          </article>
+          <article class="privacy-category" aria-labelledby="cookies-analytics-title">
+            <header><h3 id="cookies-analytics-title">Analítica</h3><span class="privacy-category__label">Opcional</span></header>
+            <p>Google Analytics 4 mide visitas e interacciones, como búsquedas y desplazamientos, según las opciones habilitadas.
+              Puede recibir la dirección y el título de la página, información del navegador y los eventos de uso.
+              Las cookies <code>_ga</code> y <code>_ga_*</code> tienen una duración predeterminada de hasta dos años, sujeta a los límites del navegador y de la configuración de Google.</p>
+          </article>
+          <article class="privacy-category" aria-labelledby="cookies-advertising-title">
+            <header><h3 id="cookies-advertising-title">Publicidad</h3><span class="privacy-category__label">Servicio externo</span></header>
+            <p>La publicidad ayuda a financiar SoplaX. ExoClick y los proveedores que sirven sus anuncios pueden usar cookies y tecnologías similares para mostrar y medir publicidad y limitar su frecuencia.
+              Los anuncios se cargan independientemente del permiso de Google Analytics. Este panel no controla las cookies de los proveedores publicitarios.
+              El sitio utiliza almacenamiento local para limitar la repetición de anuncios. Las cookies de terceros tienen sus propios plazos y políticas.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="privacy-section" id="privacy-choice" aria-labelledby="privacy-choice-title">
+        <header class="privacy-section__heading"><span aria-hidden="true">04</span><h2 id="privacy-choice-title">Tu elección y cómo retirarla</h2></header>
+        <p>Google Analytics está desactivado hasta que lo aceptes. En este panel, «Aceptar solo necesarias» mantiene Google Analytics apagado;
+          «Aceptar todas» lo activa. Estas opciones no desactivan los anuncios ni controlan las cookies de los proveedores publicitarios.
+          Confirmar que eres mayor de edad no autoriza Google Analytics.</p>
+        <p>Usa «Preferencias de cookies» en el pie de página para cambiar tu elección. Al guardarla se recarga la página para aplicar los nuevos permisos.
+          Si retiras la analítica, dejamos de cargar Google y eliminamos las cookies analíticas propias que podemos gestionar.
+          La publicidad y su control de frecuencia siguen funcionando independientemente de ese permiso.</p>
+        <p>No podemos eliminar desde SoplaX las cookies almacenadas por otros dominios. Puedes borrarlas desde los ajustes de tu navegador.
+          La retirada afecta a usos posteriores; para solicitudes sobre datos ya recogidos, utiliza el contacto de privacidad.</p>
+        <noscript><p>Sin JavaScript no cargamos Google Analytics. Para modificar la elección desde esta página necesitas activar JavaScript.</p></noscript>
+      </section>
+
+      <section class="privacy-section" id="privacy-providers" aria-labelledby="privacy-providers-title">
+        <header class="privacy-section__heading"><span aria-hidden="true">05</span><h2 id="privacy-providers-title">Servicios externos</h2></header>
+        <p>El alojamiento y la entrega de videos utilizan proveedores de infraestructura. ExoClick y sus proveedores intervienen al servir publicidad.
+          Google interviene cuando autorizas la analítica.
+          Estos servicios pueden procesar información fuera de tu país.</p>
+        <div class="privacy-providers">
+          <a href="https://policies.google.com/privacy" rel="noreferrer">Privacidad de Google <span aria-hidden="true">↗</span></a>
+          <a href="https://www.exoclick.com/privacy-policy/" rel="noreferrer">Privacidad de ExoClick <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
+    </div>
+  </div>
+</article>
+{% endblock %}

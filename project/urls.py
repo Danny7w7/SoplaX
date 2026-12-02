@@ -4,7 +4,7 @@ from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView, PasswordResetCompleteView
 from django.urls import path
 
-from app import pause_ad, preroll, reproducciones, studio, video_sitemaps, views
+from app import pause_ad, preroll, privacy, reproducciones, studio, video_sitemaps, views
 from app.forms import EmailLoginForm
 
 
@@ -35,6 +35,7 @@ urlpatterns = [
     path("admin/roles/<int:pk>/eliminar/", studio.role_delete, name="studio_role_delete"),
     path("admin/", admin.site.urls),
     path("", views.index, name="home"),
+    path("privacidad/", privacy.privacy_policy, name="privacy"),
     path("robots.txt", video_sitemaps.robots_txt, name="robots_txt"),
     path("sitemap.xml", video_sitemaps.sitemap_index, name="sitemap_index"),
     path("sitemap-videos-<int:page>.xml", video_sitemaps.sitemap_videos, name="sitemap_videos"),

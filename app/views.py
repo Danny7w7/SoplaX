@@ -84,6 +84,10 @@ def index(request):
         raise Http404("Esta página del catálogo no existe.") from exc
 
     videos = page.object_list
+    # Sign once so the head preload, poster, backdrop and card reuse one download.
+    featured_thumbnail = ""
+    if not query and page.number == 1 and videos and videos[0].miniatura:
+        featured_thumbnail = videos[0].miniatura.url
     ads = AdLayout() if query else get_home_ad_layout(len(videos))
     request.ad_frame_origins = ads.origins
     popunder = popunder_configuration(request, has_videos=bool(videos), search=query)
@@ -93,6 +97,7 @@ def index(request):
         "index.html",
         {
             "videos": videos,
+            "featured_thumbnail": featured_thumbnail,
             "page": page,
             "query": query,
             "canonical_url": "" if query else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}",

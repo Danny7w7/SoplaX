@@ -41,6 +41,7 @@ DEVTOOLS_GUARD_ENABLED = os.getenv("SOPLAX_DEVTOOLS_GUARD_ENABLED", "0" if DEVEL
 
 # Keep local development visits out of the production Analytics property.
 GOOGLE_TAG_MANAGER_ENABLED = os.getenv("SOPLAX_GOOGLE_TAG_MANAGER_ENABLED", "0" if DEVELOPMENT else "1") == "1"
+PRIVACY_CONTACT_EMAIL = os.getenv("SOPLAX_PRIVACY_CONTACT_EMAIL", "contact@soplax.com")
 
 PLAY_AD_PREVIEW = DEVELOPMENT and os.getenv("SOPLAX_PLAY_AD_PREVIEW") == "1"
 PREROLL_VAST_URL = os.getenv("SOPLAX_PREROLL_VAST_URL", DEFAULT_PREROLL_VAST_URL)
@@ -109,6 +110,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "app.consent.CookieConsentMiddleware",
     "app.middleware.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -134,6 +136,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "app.access_gate.browser_access_context",
+                "app.consent.cookie_consent_context",
             ],
         },
     },
