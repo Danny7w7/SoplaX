@@ -63,7 +63,9 @@ def r2_storage_options(environ=None):
         "access_key": required(environ, "R2_ACCESS_KEY_ID"),
         "secret_key": required(environ, "R2_SECRET_ACCESS_KEY"),
         # Do not reuse an AWS session, CloudFront domain or key prefix for R2.
-        "security_token": "",
+        # None omits X-Amz-Security-Token entirely. An empty string signs an
+        # empty query parameter, which R2 rejects with InvalidArgument.
+        "security_token": None,
         "session_profile": None,
         "custom_domain": None,
         "location": "",

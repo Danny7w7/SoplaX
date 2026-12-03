@@ -58,12 +58,13 @@ class MediaStorageConfigurationTests(SimpleTestCase):
         }), override_settings(AWS_S3_CUSTOM_DOMAIN="foreign.example", AWS_LOCATION="foreign"):
             storage = S3Storage(**options)
             url = urlsplit(storage.url("upload/videos/ejemplo con espacio.mp4"))
-            query = parse_qs(url.query)
+            query = parse_qs(url.query, keep_blank_values=True)
             self.assertEqual(url.netloc, urlsplit(ENDPOINT).netloc)
             self.assertEqual(url.path, "/soplax-test/upload/videos/ejemplo%20con%20espacio.mp4")
             self.assertEqual(query["X-Amz-Expires"], ["3600"])
             self.assertIn("/auto/s3/aws4_request", query["X-Amz-Credential"][0])
             self.assertNotIn("X-Amz-Security-Token", query)
+            self.assertIsNone(storage.connection.meta.client._request_signer._credentials.token)
             self.assertIsNone(storage.default_acl)
             self.assertFalse(storage.file_overwrite)
 

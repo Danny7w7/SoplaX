@@ -31,7 +31,7 @@ def create_clients():
         config=Config(signature_version="s3v4", s3={"addressing_style": source["addressing_style"]}),
     )
     target_client = boto3.Session(
-        aws_access_key_id=target["access_key"], aws_secret_access_key=target["secret_key"], aws_session_token="",
+        aws_access_key_id=target["access_key"], aws_secret_access_key=target["secret_key"], aws_session_token=None,
     ).client("s3", region_name="auto", endpoint_url=target["endpoint_url"], config=target["client_config"])
     return source_client, source["bucket_name"], target_client, target["bucket_name"]
 

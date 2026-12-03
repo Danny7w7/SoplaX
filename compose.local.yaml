@@ -10,7 +10,11 @@ services:
       DJANGO_ENV: development
       DJANGO_SETTINGS_MODULE: project.settings_local_docker
       DJANGO_USE_S3: "0"
-      SOPLAX_MEDIA_STORAGE: s3
+      SOPLAX_MEDIA_STORAGE: ${SOPLAX_MEDIA_STORAGE:-s3}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
       DJANGO_SQLITE_PATH: /data/db.sqlite3
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,[::1]
       DJANGO_PUBLIC_BASE_URL: "http://localhost:${SOPLAX_LOCAL_PORT:-8081}"
