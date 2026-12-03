@@ -1,0 +1,16 @@
+{% extends "studio/base.html" %}
+{% load static %}
+{% block studio_title %}SEO y metadatos{% endblock %}
+{% block studio_styles %}<link rel="stylesheet" href="{% static 'css/pages/seo.css' %}">{% endblock %}
+{% block scripts %}<script src="{% static 'js/seo-preview.js' %}" defer></script>{% endblock %}
+{% block studio_content %}
+<header class="studio-head"><div class="studio-head__copy"><p class="eyebrow">SoplaX Studio</p><h1 class="studio-head__title">{% block seo_heading %}SEO y metadatos{% endblock %}</h1><p class="studio-head__lead">Configuración central, herencia por campo y trazabilidad de los cambios.</p></div></header>
+<nav class="seo-tabs" aria-label="SEO y metadatos">
+  <a href="{% url 'studio_seo_dashboard' %}">Resumen</a>
+  <a href="{% url 'studio_seo_settings' %}">Configuración</a>
+  <a href="{% url 'studio_seo_templates' %}">Plantillas</a>
+  <a href="{% url 'studio_seo_records' %}">Metadatos individuales</a>
+  {% if can_history %}<a href="{% url 'studio_seo_history' %}">Historial</a>{% endif %}
+</nav>
+<div class="seo-module">{% block seo_content %}{% endblock %}</div>
+{% endblock %}

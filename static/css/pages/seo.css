@@ -1,0 +1,39 @@
+/* SEO Studio uses the existing Studio cards, fields and brand tokens. */
+@layer pages {
+  .seo-module { display: grid; gap: var(--space-6); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .seo-module .studio-card { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .seo-module .button { white-space: normal; text-align: center; }
+  .seo-tabs, .seo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .seo-tabs { padding-block-end: var(--space-4); border-block-end: 1px solid var(--color-border); }
+  .seo-tabs a { padding: var(--space-2); }
+  .seo-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-4); }
+  .seo-indicator { display: grid; gap: var(--space-2); color: var(--color-text-muted); }
+  .seo-indicator strong { font-size: var(--text-3xl); color: var(--color-text); }
+  .seo-editor__columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); align-items: start; }
+  .seo-editor__fields, .seo-records { display: grid; gap: var(--space-5); min-width: 0; }
+  .seo-records { grid-template-columns: minmax(0, 1fr); }
+  .seo-records > .button, .seo-actions .button { white-space: normal; text-align: center; }
+  .seo-editor .studio-card { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .seo-editor .field, .seo-editor .field__control { min-width: 0; }
+  .seo-editor textarea { width: 100%; max-width: 100%; min-width: 0; }
+  .seo-editor__preview { position: sticky; top: calc(var(--header-height) + var(--space-4)); }
+  .seo-preview { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+  .seo-preview__title { color: var(--color-accent); font-size: var(--text-xl); }
+  .seo-preview__image { width: 100%; height: 8rem; object-fit: contain; padding: var(--space-4); border-radius: var(--radius-md); background: var(--color-surface-sunken); }
+  .seo-preview__url, .seo-preview__fields { font-size: var(--text-sm); color: var(--color-text-muted); }
+  .seo-preview__fields > div { padding-block: var(--space-3); border-block-start: 1px solid var(--color-border); }
+  .seo-preview__fields dt { font-weight: var(--font-weight-semibold); color: var(--color-text); }
+  .seo-preview__fields dd { margin: 0; }
+  .seo-preview__warnings { padding-inline-start: var(--space-5); color: var(--color-text-muted); font-size: var(--text-sm); }
+  .seo-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
+  .seo-filters label { display: grid; flex: 1 1 10rem; gap: var(--space-2); min-width: 0; }
+  .seo-record-origins, .seo-variables { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); margin-block: var(--space-4); }
+  .seo-record-origins dd { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+  .seo-records .studio-card { overflow-wrap: anywhere; }
+  .seo-history-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); overflow-wrap: anywhere; }
+  [data-seo-editor] > summary { cursor: pointer; font-weight: var(--font-weight-semibold); margin-block-end: var(--space-4); }
+  @media (max-width: 60rem) {
+    .seo-editor__columns, .seo-history-values { grid-template-columns: 1fr; }
+    .seo-editor__preview { position: static; }
+  }
+}

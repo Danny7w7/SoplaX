@@ -1,0 +1,124 @@
+"""The complete, deliberately small metadata language. No template engine or eval."""
+import re
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db.models import TextChoices
+from django.utils.html import strip_tags
+
+
+class PageType(TextChoices):
+    HOME = "home", "Página principal"
+    VIDEO = "video", "Video individual"
+    CATALOG = "catalog", "Catálogo y búsquedas"
+    PAGINATED = "paginated", "Página paginada"
+    INSTITUTIONAL = "institutional", "Página institucional"
+    PUBLIC = "public", "Otra página pública"
+
+
+TEXT_FIELDS = ("title", "description", "og_title", "og_description", "twitter_title", "twitter_description")
+META_FIELDS = (*TEXT_FIELDS, "social_image", "image_approved")
+PAGE_REGISTRY = {"home": ("Inicio", "home", PageType.HOME), "privacy": ("Privacidad y cookies", "privacy", PageType.INSTITUTIONAL)}
+VARIABLES = {
+    "marca": ("Nombre público de la marca", "SoplaX", tuple(PageType.values)),
+    "titulo": ("Título del contenido o de la página", "Título del video", tuple(PageType.values)),
+    "descripcion": ("Descripción del contenido o de la página", "Descripción del contenido", tuple(PageType.values)),
+    "nombre_pagina": ("Nombre de la página", "Catálogo", tuple(PageType.values)),
+    "idioma": ("Idioma de los metadatos", "es", tuple(PageType.values)),
+    "numero_pagina": ("Número de página", "2", (PageType.PAGINATED, PageType.CATALOG)),
+    "separador": ("Separador configurado", "·", tuple(PageType.values)),
+}
+TOKEN = re.compile(r"{{\s*([a-z_]+)\s*}}", re.ASCII)
+UNSAFE = re.compile(r"[<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|(?:javascript|vbscript|data)\s*:", re.I)
+
+
+def validate_text(value):
+    if UNSAFE.search(value or "") or re.search(r"(?:x-amz-|awsaccesskeyid|(?:token|password|secret|authorization)\s*[:=])", value or "", re.I):
+        raise ValidationError("Usa texto sin HTML, código ni direcciones ejecutables.")
+
+
+def validate_pattern(value, page_type=None):
+    validate_text(value)
+    allowed = {key for key, (_, _, types) in VARIABLES.items() if page_type is None or page_type in types}
+    names = TOKEN.findall(value or "")
+    if set(names) - allowed:
+        raise ValidationError("Variables no disponibles: %(names)s.", params={"names": ", ".join(sorted(set(names) - allowed))})
+    rest = TOKEN.sub("", value or "")
+    if any(char in rest for char in "{}"):
+        raise ValidationError("Solo se permite la sintaxis {{variable}}; no se admiten expresiones ni etiquetas.")
+
+
+def plain(value):
+    """Stored source descriptions may predate the SEO editor. Never trust them as HTML."""
+    return " ".join(strip_tags(str(value or "")).split())
+
+
+def substitute(pattern, values):
+    # Split on the configured separator before substitution, so empty segments disappear.
+    separator = values.get("separador", "·") or "·"
+    segments = re.split(r"\s*{{\s*separador\s*}}\s*", pattern or "")
+    result = []
+    for segment in segments:
+        names = TOKEN.findall(segment)
+        if names and not any(plain(values.get(name, "")) for name in names):
+            continue
+        rendered = plain(TOKEN.sub(lambda match: plain(values.get(match[1], "")), segment))
+        if rendered:
+            result.append(rendered)
+    output = f" {separator} ".join(result).strip()
+    delimiters = tuple(dict.fromkeys((separator, "·", "|", "–", "—", "-")))
+    if any(not plain(values.get(name, "")) for name in TOKEN.findall(pattern or "")):
+        edges = "|".join(re.escape(item) for item in delimiters)
+        output = re.sub(rf"^(?:(?:{edges})\s*)+|(?:\s*(?:{edges}))+$", "", output).strip()
+    for item in delimiters:
+        delimiter = re.escape(item)
+        output = re.sub(rf"\s+{delimiter}(?:\s+{delimiter})+\s+", f" {item} ", output)
+    return output
+
+
+def validate_social_image(value):
+    if not value:
+        return
+    parsed, public = urlsplit(value), urlsplit(settings.PUBLIC_BASE_URL)
+    if (parsed.scheme != public.scheme or parsed.netloc != public.netloc or parsed.username or
+            parsed.query or parsed.fragment or "\\" in value or "%" in parsed.path or
+            any(part in {".", ".."} for part in parsed.path.split("/")) or
+            not parsed.path.startswith(("/static/images/", "/media/seo/")) or
+            not parsed.path.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
+        raise ValidationError("Usa una imagen PNG, JPEG o WebP del dominio público, en /static/images/ o /media/seo/, sin parámetros ni firma.")
+
+
+def clean_metadata(instance, *, templates=False, page_type=None):
+    errors = {}
+    for field in TEXT_FIELDS:
+        value = getattr(instance, field, "")
+        try:
+            if templates:
+                validate_pattern(value, page_type)
+            else:
+                validate_text(value)
+                if "{{" in value or "{%" in value:
+                    raise ValidationError("Las personalizaciones usan texto final; las variables pertenecen a las plantillas.")
+        except ValidationError as error:
+            errors[field] = error.messages
+    if hasattr(instance, "social_image"):
+        try:
+            validate_social_image(instance.social_image)
+            if instance.social_image and not instance.image_approved:
+                raise ValidationError("Confirma que la imagen es de marca, está autorizada y no es explícita.")
+        except ValidationError as error:
+            errors["social_image"] = error.messages
+    if errors:
+        raise ValidationError(errors)
+
+
+PERMISSIONS = (
+    ("view_seo", "Consultar SEO y metadatos"),
+    ("configure_seo", "Modificar configuración SEO global"),
+    ("manage_seo_templates", "Administrar plantillas SEO"),
+    ("personalize_seo", "Personalizar metadatos individuales"),
+    ("bulk_seo", "Restaurar herencia y exportar reportes SEO"),
+    ("view_seo_history", "Consultar historial SEO"),
+    ("restore_seo", "Restaurar versiones SEO"),
+)

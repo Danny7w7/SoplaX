@@ -33,8 +33,13 @@ def wants_upload_json(request):
     )
 
 
-def upload_error_response(form):
-    response = JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=422)
+def upload_error_response(form, *, additional_forms=()):
+    errors = form.errors.get_json_data()
+    for additional in additional_forms:
+        for name, messages in additional.errors.get_json_data().items():
+            key = additional.add_prefix(name) if name != "__all__" else name
+            errors.setdefault(key, []).extend(messages)
+    response = JsonResponse({"ok": False, "errors": errors}, status=422)
     response["Cache-Control"] = "no-store"
     return response
 

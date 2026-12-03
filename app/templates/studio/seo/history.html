@@ -1,0 +1,8 @@
+{% extends "studio/seo/base.html" %}
+{% block seo_heading %}Historial de metadatos{% endblock %}
+{% block seo_content %}<p>El historial conserva únicamente la configuración administrativa. La retención recomendada es de 365 días.</p>
+{% for entry in page %}<article class="studio-card"><h2 class="studio-card__title">{{ entry.get_target_kind_display }} · {{ entry.target_key }}</h2><p>{{ entry.created_at }} · {{ entry.actor|default:'Cuenta eliminada' }} · {{ entry.operation }} · {{ entry.source }}</p><p>Campos: {{ entry.changed_fields|join:', ' }}</p>
+<details><summary>Valores anteriores y posteriores</summary><div class="seo-history-values"><div><h3>Antes</h3>{% for key, value in entry.before.items %}<p><strong>{{ key }}</strong>: {{ value }}</p>{% empty %}<p>Sin versión anterior.</p>{% endfor %}</div><div><h3>Después</h3>{% for key, value in entry.after.items %}<p><strong>{{ key }}</strong>: {{ value }}</p>{% endfor %}</div></div></details>
+{% if can_restore %}<form method="post" action="{% url 'studio_seo_restore' entry.pk %}">{% csrf_token %}<button class="button" type="submit">Revisar restauración de esta versión</button></form>{% endif %}</article>{% empty %}<p>No hay modificaciones registradas.</p>{% endfor %}
+{% include "studio/partials/pagination.html" with label="Páginas del historial SEO" %}
+{% endblock %}

@@ -2,13 +2,14 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView, PasswordResetCompleteView
-from django.urls import path
+from django.urls import include, path
 
 from app import pause_ad, preroll, privacy, reproducciones, studio, video_sitemaps, views
 from app.forms import EmailLoginForm
 
 
 urlpatterns = [
+    path("admin/seo/", include("app.seo.urls")),
     path("ads/preroll/", preroll.preroll_ad, name="preroll_ad"),
     path("ads/pause/", pause_ad.pause_ad, name="pause_ad"),
     path("admin/videos/", views.video_manager, name="video_manager"),

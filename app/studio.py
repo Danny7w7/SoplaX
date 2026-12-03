@@ -26,6 +26,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from .forms import AccountSetPasswordForm
 from .models import Actor, Categoria, Idioma, Postura, ReproduccionesDiarias, Usuario, Videos, normalize_account_email
+from .seo.rules import PERMISSIONS as SEO_PERMISSIONS
 
 
 logger = logging.getLogger(__name__)
@@ -541,7 +542,10 @@ ROLE_ACTIONS = (("view", "Ver"), ("add", "Crear"), ("change", "Editar"), ("delet
 def role_permissions():
     content_types = ContentType.objects.get_for_models(*(model for model, _ in ROLE_MODELS))
     permissions = Permission.objects.filter(content_type__in=content_types.values()).select_related("content_type")
-    return {(perm.content_type.model, perm.codename.split("_", 1)[0]): perm for perm in permissions}
+    managed = {(perm.content_type.model, perm.codename.split("_", 1)[0]): perm for perm in permissions}
+    managed.update({("seo", perm.codename): perm for perm in Permission.objects.filter(
+        content_type__app_label="app", content_type__model="seosettings", codename__in=[name for name, _ in SEO_PERMISSIONS])})
+    return managed
 
 
 class RoleForm(forms.ModelForm):
@@ -590,6 +594,12 @@ class RoleForm(forms.ModelForm):
                 })
             rows.append({"label": label, "cells": cells})
         return rows
+
+    def seo_matrix(self):
+        selected = self.selected_ids()
+        return [{"perm": self.managed.get(("seo", name)), "label": label,
+                 "checked": str(self.managed[("seo", name)].pk) in selected}
+                for name, label in SEO_PERMISSIONS if ("seo", name) in self.managed]
 
     def save(self, commit=True):
         role = super().save(commit=commit)

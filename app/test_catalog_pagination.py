@@ -1,8 +1,11 @@
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.core.cache import cache
 
 from .models import Videos
 
@@ -97,7 +100,13 @@ class CatalogPaginationTests(TestCase):
         self.assertEqual(len(last.context["videos"]), 1)
         self.assert_catalog_ads(last, top_banner=True)
 
+    @patch("app.seo.metadata.connection", new=SimpleNamespace(in_atomic_block=False))
     def test_all_thousand_videos_reachable_through_rendered_links(self):
+        # Public requests use autocommit. Warm metadata as in production, without
+        # publishing the surrounding TestCase transaction in other tests.
+        from .seo.metadata import load_bundle
+        cache.clear()
+        load_bundle()
         videos = self.create_videos(0, 1000)
         expected_ids = [video.pk for video in videos]
         seen_ids = []

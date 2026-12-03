@@ -1,0 +1,13 @@
+{% extends "studio/seo/base.html" %}
+{% block seo_content %}
+<div class="seo-indicators">
+  {% for label, value, query in indicators %}<a class="studio-card seo-indicator" href="{% url 'studio_seo_records' %}?entity=all{% if query %}&amp;{{ query }}{% endif %}"><span>{{ label }}</span><strong>{{ value }}</strong></a>{% endfor %}
+</div>
+<section class="studio-card"><h2 class="studio-card__title">Estado de la configuración</h2>
+{% if configuration %}<p>Última modificación: {{ configuration.updated_at|date:'d/m/Y H:i' }}. Revisión {{ configuration.revision }}.</p>{% else %}<p>No hay configuración guardada. El sitio utiliza valores predeterminados seguros.</p>{% endif %}
+<p>La clasificación adulta y las direcciones canónicas están protegidas y no son editables aquí. Las posibles coincidencias no implican por sí solas un problema de posicionamiento.</p>
+{% if configuration_issues %}<h3>Inconsistencias de configuración</h3><ul>{% for issue in configuration_issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% else %}<p>No se detectaron inconsistencias en la configuración guardada.</p>{% endif %}
+<p>Los videos y las páginas Inicio y Privacidad tienen metadatos administrables. Las categorías, actores, idiomas y posturas no tienen rutas públicas individuales; no se crean páginas adicionales.</p>
+</section>
+<section class="studio-card"><h2 class="studio-card__title">Plantillas activas</h2>{% for item in templates %}<p>{{ item.get_page_type_display }} · {{ item.name }}{% if can_templates %} · <a href="{% url 'studio_seo_template_edit' item.pk %}">Editar</a>{% endif %}</p>{% empty %}<p>Sin plantillas activas: se aplica la configuración global y los valores de la aplicación.</p>{% endfor %}</section>
+{% endblock %}

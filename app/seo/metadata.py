@@ -1,0 +1,198 @@
+"""One resolver for public HTML, reports and unsaved Studio previews."""
+import logging
+from dataclasses import dataclass, field
+from uuid import uuid4
+
+from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.db import DatabaseError, connection
+from django.templatetags.static import static
+from django.utils.translation import get_language
+from redis.exceptions import RedisError
+
+from app.models import SEOOverride, SEOSettings, SEOTemplate
+from .rules import TEXT_FIELDS, PageType, plain, substitute, validate_pattern, validate_social_image
+
+
+logger = logging.getLogger(__name__)
+EPOCH_KEY = "seo:v1:epoch"
+TTL = 120
+CACHE_ERRORS = (RedisError, OSError, ValueError)
+DEFAULT_DESCRIPTION = "SoplaX: entretenimiento para adultos en streaming."
+ORIGIN_LABELS = {"custom": "Personalizado", "template": "Plantilla", "global": "Configuración global", "default": "Valor predeterminado"}
+FIELD_LABELS = {"title": "Título", "description": "Descripción", "og_title": "Título Open Graph", "og_description": "Descripción Open Graph",
+                "twitter_title": "Título Twitter Card", "twitter_description": "Descripción Twitter Card", "social_image": "Imagen social"}
+
+
+def invalidate():
+    try:
+        cache.set(EPOCH_KEY, uuid4().hex, timeout=None)
+    except CACHE_ERRORS:
+        logger.warning("No se pudo invalidar la caché SEO; se utilizará su TTL de seguridad.")
+
+
+def cache_epoch():
+    try:
+        return cache.get_or_set(EPOCH_KEY, uuid4().hex, timeout=None)
+    except CACHE_ERRORS:
+        return None
+
+
+def snapshot(instance):
+    names = [f.name for f in instance._meta.fields if f.name not in {"id", "video", "updated_at", "updated_by", "created_at", "revision"}]
+    return {name: getattr(instance, name) for name in names}
+
+
+def load_bundle():
+    # Never publish uncommitted configuration into Redis (also avoids stale reads in a transaction).
+    epoch = None if connection.in_atomic_block else cache_epoch()
+    key = f"seo:v1:bundle:{epoch}"
+    if epoch:
+        try:
+            found = cache.get(key)
+            if found is not None:
+                return found
+        except CACHE_ERRORS:
+            epoch = None
+    try:
+        config = SEOSettings.objects.first()
+        bundle = {
+            "settings": snapshot(config) if config else {},
+            "templates": {item.page_type: snapshot(item) for item in SEOTemplate.objects.filter(active=True)},
+            "pages": {item.page_key: {**snapshot(item), "_pk": item.pk} for item in SEOOverride.objects.filter(video__isnull=True, active=True)},
+        }
+    except DatabaseError:
+        logger.warning("Configuración SEO no disponible; se usan valores predeterminados.")
+        return {"settings": {}, "templates": {}, "pages": {}}
+    if epoch:
+        try:
+            cache.set(key, bundle, TTL)
+        except CACHE_ERRORS:
+            pass
+    return bundle
+
+
+@dataclass(frozen=True)
+class SEOContext:
+    page_type: str
+    title: str = ""
+    description: str = ""
+    page_name: str = ""
+    page_number: int = 1
+    canonical: str = ""
+    public_url: str = ""
+    robots: str = ""
+    page_key: str = ""
+
+
+@dataclass
+class Metadata:
+    values: dict
+    origins: dict
+    canonical: str
+    public_url: str
+    robots: str
+    language: str
+    og_enabled: bool
+    twitter_enabled: bool
+    warnings: list = field(default_factory=list)
+
+    @property
+    def locale(self):
+        from django.utils.translation import to_locale
+        return to_locale(self.language) if "-" in self.language or "_" in self.language else ""
+
+    def __getattr__(self, name):
+        try:
+            return self.values[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def preview(self):
+        return {
+            "values": self.values, "origins": {key: ORIGIN_LABELS[value] for key, value in self.origins.items()},
+            "counts": {key: len(value) for key, value in self.values.items() if key in TEXT_FIELDS},
+            "url": self.public_url, "warnings": self.warnings,
+            "fields": [{"name": key, "label": FIELD_LABELS[key], "value": value, "origin": ORIGIN_LABELS[self.origins[key]],
+                        "count": len(value) if key in TEXT_FIELDS else None} for key, value in self.values.items()],
+        }
+
+
+def resolve(context, *, video=None, override=None, bundle=None):
+    bundle = load_bundle() if bundle is None else bundle
+    config = bundle.get("settings", {})
+    template = bundle.get("templates", {}).get(context.page_type, {})
+    if override is None and video is not None:
+        try:
+            override = video.seo_override
+        except ObjectDoesNotExist:
+            pass
+    custom = snapshot(override) if isinstance(override, SEOOverride) else override
+    if custom is None:
+        custom = bundle.get("pages", {}).get(context.page_key, {})
+    if not custom.get("active", False):
+        custom = {}
+    brand = plain(config.get("brand")) or "SoplaX"
+    # Preserve the existing Spanish public HTML. An explicitly empty setting inherits Django.
+    language = config.get("language_code", "es") or get_language() or settings.LANGUAGE_CODE
+    variables = {
+        "marca": brand, "titulo": plain(context.title), "descripcion": plain(context.description),
+        "nombre_pagina": plain(context.page_name), "idioma": language,
+        "numero_pagina": str(context.page_number) if context.page_type in {PageType.PAGINATED, PageType.CATALOG} else "",
+        "separador": plain(config.get("separator")) or "·",
+    }
+    values, origins = {}, {}
+
+    def render_pattern(value, scope=None):
+        try:
+            validate_pattern(value, scope)
+            return substitute(value, variables)
+        except ValidationError:
+            return ""
+
+    for name in TEXT_FIELDS:
+        candidates = [(plain(custom.get(name)), "custom"), (render_pattern(template.get(name, ""), context.page_type), "template")]
+        if name in {"title", "description"}:
+            candidates.append((render_pattern(config.get(f"{name}_template", "")), "global"))
+        candidates.append((plain(config.get(name)), "global"))
+        if name == "title":
+            if context.page_type == PageType.HOME:
+                fallback = brand
+            else:
+                fallback = substitute("{{titulo}} {{separador}} {{marca}}", variables) or brand
+            candidates.append((fallback, "default"))
+        elif name == "description":
+            candidates.append((plain(context.description) or DEFAULT_DESCRIPTION, "default"))
+        else:
+            base = "title" if name.endswith("title") else "description"
+            candidates.append((values[base], origins[base]))
+        values[name], origins[name] = next((value, origin) for value, origin in candidates if value)
+
+    values["social_image"], origins["social_image"] = "", "default"
+    for data, origin in ((custom, "custom"), (config, "global")):
+        image = data.get("social_image", "")
+        try:
+            validate_social_image(image)
+            if image and data.get("image_approved"):
+                values["social_image"], origins["social_image"] = image, origin
+                break
+        except ValidationError:
+            pass
+    if not values["social_image"]:
+        values["social_image"] = f"{settings.PUBLIC_BASE_URL}{static('images/soplax-logo.webp')}"
+    warnings = []
+    for name in ("title", "description"):
+        size = len(values[name])
+        if not size:
+            warnings.append(f"{FIELD_LABELS[name]}: falta un valor resuelto.")
+        elif (name == "title" and (size < 15 or size > 80)) or (name == "description" and (size < 50 or size > 200)):
+            warnings.append(f"{FIELD_LABELS[name]}: {size} caracteres. Revisa su claridad; la longitud es orientativa.")
+    if context.page_type == PageType.VIDEO and not plain(context.description):
+        warnings.append("El video no tiene descripción de origen; se muestra una descripción heredada.")
+    # Canonical is supplied by the existing view. There is no admin-editable canonical field.
+    public = settings.PUBLIC_BASE_URL
+    canonical = context.canonical if context.canonical.startswith(public + "/") else ""
+    url = context.public_url if context.public_url.startswith(public + "/") else canonical
+    return Metadata(values, origins, canonical, url, context.robots, language,
+                    bool(config.get("og_enabled", True)), bool(config.get("twitter_enabled", True)), warnings)

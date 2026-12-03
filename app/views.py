@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.views import PasswordResetConfirmView
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import InvalidPage, Paginator
 from django.db import DatabaseError, IntegrityError, router, transaction
@@ -34,6 +34,8 @@ from .preroll import preroll_enabled
 from .popunder import popunder_configuration
 from .reproducciones import con_reproducciones, token_reproduccion
 from .video_previews import queue_video_preview
+from .seo.metadata import SEOContext, resolve as resolve_seo
+from .seo.rules import PageType
 from .video_uploads import (
     VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content,
     upload_error_response, upload_success_response, wants_upload_json,
@@ -92,6 +94,14 @@ def index(request):
     request.ad_frame_origins = ads.origins
     popunder = popunder_configuration(request, has_videos=bool(videos), search=query)
     request.popunder_enabled = bool(popunder)
+    canonical_url = "" if query else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}"
+    seo = resolve_seo(SEOContext(
+        PageType.CATALOG if query else PageType.PAGINATED if page.number > 1 else PageType.HOME,
+        # Search terms can contain private input. They are not SEO variables.
+        title="Resultados de búsqueda" if query else (f"Catálogo · Página {page.number}" if page.number > 1 else ""),
+        page_name="Catálogo", page_number=page.number, canonical=canonical_url, public_url=canonical_url,
+        robots="noindex, follow" if query else "", page_key="home" if not query and page.number == 1 else "",
+    ))
     return render(
         request,
         "index.html",
@@ -100,7 +110,8 @@ def index(request):
             "featured_thumbnail": featured_thumbnail,
             "page": page,
             "query": query,
-            "canonical_url": "" if query else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}",
+            "canonical_url": canonical_url,
+            "seo": seo,
             "previous_page_url": _catalog_url(page.previous_page_number(), query) if page.has_previous() else "",
             "next_page_url": _catalog_url(page.next_page_number(), query) if page.has_next() else "",
             "ads": ads,
@@ -247,6 +258,17 @@ def video_manager_add(request):
 def video_manager_edit(request, video_id):
     using = router.db_for_write(Videos)
     video = get_object_or_404(Videos.objects.using(using), pk=video_id)
+    from .models import SEOOverride
+    from .seo.forms import OverrideForm
+    from .seo.operations import save_record
+    can_edit_seo = request.user.has_perm("app.view_seo") and request.user.has_perm("app.personalize_seo")
+    seo_submitted = request.method == "POST" and any(key.startswith("seo-") for key in request.POST)
+    if seo_submitted and not can_edit_seo:
+        raise PermissionDenied
+    seo_form = None
+    if can_edit_seo:
+        override = SEOOverride.objects.filter(video=video).first() or SEOOverride(video=video)
+        seo_form = OverrideForm(request.POST if seo_submitted else None, instance=override, prefix="seo")
     current_assets = {
         field_name: (getattr(video, field_name).storage, getattr(video, field_name).name)
         for field_name in ("video", "miniatura")
@@ -255,7 +277,7 @@ def video_manager_edit(request, video_id):
     current_preview = (video.preview.storage, video.preview.name) if video.preview else None
     original_premium = video.es_premium
     form = VideoManagementForm(request.POST or None, request.FILES or None, instance=video)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and form.is_valid() and (not seo_submitted or seo_form.is_valid()):
         uploaded_fields = list(
             field_name
             for field_name in ("video", "miniatura")
@@ -282,8 +304,13 @@ def video_manager_edit(request, video_id):
                 with transaction.atomic(using=using):
                     video.save(using=using, update_fields=form.video_update_fields() | set(uploaded_fields))
                     form.save_m2m()
+                    if seo_submitted:
+                        save_record(seo_form.instance, seo_form.cleaned_data, actor=request.user,
+                                    expected_revision=seo_form.cleaned_data["revision"], source="video-editor")
                     if "video" in uploaded_fields:
                         queue_video_preview(video, using=using)
+        except ValidationError as error:
+            form.add_error(None, " ".join(error.messages))
         except (DatabaseError, OSError, BotoCoreError, ClientError, ValueError):
             logger.exception("No se pudo actualizar el video %s desde el panel propio.", video_id)
             form.add_error(
@@ -303,7 +330,7 @@ def video_manager_edit(request, video_id):
             return upload_success_response(response.url) if wants_upload_json(request) else response
 
     if request.method == "POST" and wants_upload_json(request):
-        return upload_error_response(form)
+        return upload_error_response(form, additional_forms=(seo_form,) if seo_submitted else ())
 
     return render(
         request,
@@ -312,6 +339,7 @@ def video_manager_edit(request, video_id):
             "form": form,
             "managed_video": get_object_or_404(Videos.objects.using(using), pk=video_id),
             "is_editing": True,
+            "seo_form": seo_form,
             "can_view_videos": can_view_video_manager(request.user),
         },
     )
@@ -506,7 +534,7 @@ def video_recommendations(video):
 
 @require_safe
 def play_(request, id, slug=None):
-    video = get_object_or_404(con_reproducciones(Videos.objects.exclude(video="")), pk=id)
+    video = get_object_or_404(con_reproducciones(Videos.objects.exclude(video="").select_related("seo_override")), pk=id)
     canonical_path = video.get_absolute_url()
     if slug is None or request.path != canonical_path:
         query = request.GET.urlencode()
@@ -524,6 +552,8 @@ def play_(request, id, slug=None):
         {
             "video": video,
             "canonical_url": f"{settings.PUBLIC_BASE_URL}{canonical_path}",
+            "seo": resolve_seo(SEOContext(PageType.VIDEO, video.nombre, video.descripcion, video.nombre,
+                canonical=f"{settings.PUBLIC_BASE_URL}{canonical_path}", public_url=f"{settings.PUBLIC_BASE_URL}{canonical_path}"), video=video),
             "recommended_videos": recommended_videos,
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,

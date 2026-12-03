@@ -1,0 +1,4 @@
+<details class="studio-card"><summary>Variables disponibles y dónde utilizarlas</summary>
+  <div class="seo-variables">{% for variable in variables %}<article><h3><code>{{ variable.name }}</code></h3><p>{{ variable.description }}. Ejemplo: {{ variable.example }}.</p><p class="field__help">{{ variable.types }}</p></article>{% endfor %}</div>
+  <p class="field__help">Las personalizaciones individuales usan texto final. Las variables solo se sustituyen en las plantillas; nunca se ejecutan expresiones.</p>
+</details>

@@ -1,13 +1,15 @@
 {% load static %}<!doctype html>
-<html lang="es">
+<html lang="{% if seo %}{{ seo.language }}{% else %}es{% endif %}">
 <head>
   <meta charset="utf-8">
   <meta name="rating" content="adult">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="6a97888e-site-verification" content="7e6dfb790e95fb5a5921d00a587fd160">
+  {% if seo %}{% include "partials/seo_head.html" %}{% else %}
   <title>{% block title %}SoplaX{% endblock %}</title>
   <meta name="description" content="{% block description %}SoplaX: entretenimiento para adultos en streaming.{% endblock %}">
   {% block canonical %}{% endblock %}
+  {% endif %}
   <meta name="theme-color" content="#0D0B13">
   <meta name="color-scheme" content="dark">
   {% include "partials/favicon.html" only %}

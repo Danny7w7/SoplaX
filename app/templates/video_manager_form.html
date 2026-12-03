@@ -5,10 +5,12 @@
 {% block studio_styles %}
 <link rel="stylesheet" href="{% static 'css/pages/video-manager.css' %}">
 <link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+{% if seo_form %}<link rel="stylesheet" href="{% static 'css/pages/seo.css' %}">{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'js/choices.js' %}" defer></script>
 <script src="{% static 'js/video-upload.js' %}" defer></script>
+{% if seo_form %}<script src="{% static 'js/seo-preview.js' %}" defer></script>{% endif %}
 {% endblock %}
 
 {% block studio_content %}
@@ -91,6 +93,16 @@
   </div>
 
   {% include "partials/upload_progress.html" %}
+  {% if seo_form %}
+  <details class="studio-card" data-seo-editor data-seo-mode="override" data-seo-entity="video" data-seo-key="{{ managed_video.pk }}" data-seo-prefix="seo" data-seo-preview-url="{% url 'studio_seo_preview' %}"{% if seo_form.errors %} open{% endif %}>
+    <summary>SEO y metadatos</summary>
+    <p class="field__help">Cada campo vacío hereda su valor. Se guarda junto con el video, dentro de la misma transacción.</p>
+    {{ seo_form.revision }}
+    {% if seo_form.non_field_errors %}<div class="form-alert" role="alert">{{ seo_form.non_field_errors }}</div>{% endif %}
+    {% for field in seo_form.visible_fields %}{% include "studio/partials/field.html" with field=field only %}{% endfor %}
+    {% include "studio/seo/preview.html" %}
+  </details>
+  {% endif %}
 
   <div class="studio-form__actions">
     {% if can_view_videos %}

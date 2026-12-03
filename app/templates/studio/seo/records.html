@@ -1,0 +1,24 @@
+{% extends "studio/seo/base.html" %}
+{% block seo_heading %}Metadatos individuales{% endblock %}
+{% block seo_content %}
+<form class="studio-card seo-filters" method="get">
+<label>Buscar<input class="input" name="q" value="{{ filters.q }}" maxlength="100" type="search"></label>
+<label>Entidad<select class="input" name="entity"><option value="all"{% if entity == 'all' %} selected{% endif %}>Todas</option><option value="video"{% if entity == 'video' %} selected{% endif %}>Videos</option><option value="page"{% if entity == 'page' %} selected{% endif %}>Páginas</option></select></label>
+<label>Estado<select class="input" name="state"><option value="">Todos</option><option value="custom"{% if filters.state == 'custom' %} selected{% endif %}>Con personalización</option><option value="inherited"{% if filters.state == 'inherited' %} selected{% endif %}>Solo herencia</option></select></label>
+<label>Origen del título<select class="input" name="origin"><option value="">Todos</option>{% for key, label in origins %}<option value="{{ key }}"{% if filters.origin == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Inconsistencias<select class="input" name="issue"><option value="">Todas</option><option value="missing_title"{% if filters.issue == 'missing_title' %} selected{% endif %}>Título vacío</option><option value="missing_description"{% if filters.issue == 'missing_description' %} selected{% endif %}>Descripción vacía</option><option value="duplicate_title"{% if filters.issue == 'duplicate_title' %} selected{% endif %}>Posible título duplicado</option><option value="duplicate_description"{% if filters.issue == 'duplicate_description' %} selected{% endif %}>Posible descripción duplicada</option></select></label>
+<button class="button button--primary" type="submit">Aplicar filtros</button>
+</form>
+<p>{{ page.paginator.count }} registros · Página {{ page.number }} de {{ page.paginator.num_pages }}.{% if can_bulk %} <a href="{% url 'studio_seo_export' %}">Exportar reporte CSV completo</a>{% endif %}</p>
+<form method="post" action="{% url 'studio_seo_bulk' %}" class="seo-records">{% csrf_token %}
+{% for row in rows %}<article class="studio-card">
+<h2 class="studio-card__title">{{ row.label }}</h2>
+{% if can_bulk and can_personalize and row.override_id and row.custom_fields %}<label><input type="checkbox" name="selected" value="{{ row.override_id }}"> Seleccionar personalización</label>{% endif %}
+<p>{{ row.metadata.title }}</p><p class="field__help">{{ row.metadata.description }}</p>
+<dl class="seo-record-origins">{% for field in row.origins_display %}<div><dt>{{ field.field }}</dt><dd>{% if field.custom %}Personalizado{% else %}Heredado · {{ field.origin }}{% endif %}</dd></div>{% endfor %}</dl>
+{% if can_personalize %}<a class="button" href="{{ row.edit_url }}">Editar metadatos</a>{% endif %}
+</article>{% empty %}<p>No hay registros que coincidan con los filtros.</p>{% endfor %}
+{% if can_bulk and can_personalize %}<button class="button" type="submit">Revisar restauración de herencia de los seleccionados</button>{% endif %}
+</form>
+{% include "studio/partials/pagination.html" with label="Páginas del gestor SEO" %}
+{% endblock %}

@@ -13,6 +13,8 @@ def active_section(request):
     if match is None:
         return ""
     name = match.url_name or ""
+    if name.startswith("studio_seo"):
+        return "seo"
     if name.startswith("video_manager"):
         return "videos"
     if name.startswith("studio_catalog"):
@@ -46,6 +48,11 @@ def studio_nav(context):
     ]
     if catalog:
         groups.append({"label": "Clasificación", "items": catalog})
+
+    if user.is_active and user.is_staff and user.has_perm("app.view_seo"):
+        groups.append({"label": "Publicación", "items": [
+            ("seo", "SEO y metadatos", reverse("studio_seo_dashboard"), "globe"),
+        ]})
 
     if user.is_superuser:
         groups.append({

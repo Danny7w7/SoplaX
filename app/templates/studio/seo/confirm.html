@@ -1,0 +1,6 @@
+{% extends "studio/seo/base.html" %}
+{% block seo_heading %}{{ heading }}{% endblock %}
+{% block seo_content %}<section class="studio-card"><p>{{ detail }}</p><p><strong>{{ count }} registros afectados.</strong> La operación se aplica completa o se revierte.</p>
+<form method="post" class="studio-form form">{% csrf_token %}{% if confirmation %}<input type="hidden" name="confirmation" value="{{ confirmation }}">{% endif %}{% if revision != None %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+<label class="studio-option"><input type="checkbox" name="confirmed" value="yes" required>Confirmo que quiero aplicar estos cambios.</label>
+<div class="studio-form__actions"><a class="button button--ghost" href="{% url back %}">Cancelar</a><button class="button button--primary" type="submit">Confirmar y aplicar</button></div></form></section>{% endblock %}

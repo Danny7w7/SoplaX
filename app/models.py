@@ -108,3 +108,7 @@ class ReproduccionesDiarias(models.Model):
 class IntentoReproduccion(models.Model):
     id = models.UUIDField(primary_key=True, editable=False)
     vence = models.DateTimeField(db_index=True)
+
+
+# Keep the app label and migrations consistent with the existing Studio models.
+from .seo_models import SEOChangeLog, SEOOverride, SEOSettings, SEOTemplate  # noqa: E402,F401

@@ -1,0 +1,17 @@
+<section class="seo-preview" aria-label="Vista previa aproximada">
+  <h2 class="studio-card__title">Vista previa aproximada</h2>
+  <p class="field__help">Los buscadores y las redes pueden cambiar los textos o las imágenes que muestran. Esta vista previa no guarda cambios.</p>
+  <p class="seo-preview__url" data-seo-url>{{ seo_preview.url }}</p>
+  <h3 class="seo-preview__title" data-seo-value="title">{{ seo_preview.values.title }}</h3>
+  <p data-seo-value="description">{{ seo_preview.values.description }}</p>
+  <img class="seo-preview__image" data-seo-image{% if seo_preview.values.social_image %} src="{{ seo_preview.values.social_image }}"{% else %} hidden{% endif %} alt="Imagen social de marca" width="480" height="180" loading="lazy">
+  <p class="field__help" data-seo-preview-status role="status">Modifica los campos para actualizar la vista previa.</p>
+  <dl class="seo-preview__fields">
+  {% for field in seo_preview.fields %}
+    <div><dt>{{ field.label }}</dt><dd data-seo-detail="{{ field.name }}">{{ field.value }}</dd><dd><span data-seo-origin="{{ field.name }}">{{ field.origin }}</span> <span data-seo-count="{{ field.name }}">{% if field.count != None %}· {{ field.count }} caracteres{% endif %}</span></dd></div>
+  {% empty %}
+    <div data-seo-empty><dt>Metadatos resueltos</dt><dd>Se mostrarán al actualizar la vista previa.</dd></div>
+  {% endfor %}
+  </dl>
+  <ul class="seo-preview__warnings" data-seo-warnings>{% for warning in seo_preview.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+</section>
