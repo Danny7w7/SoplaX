@@ -1,6 +1,6 @@
 # SoplaX en producción con Docker
 
-El servicio web ejecuta Django con Gunicorn y sirve los estáticos desde la imagen con WhiteNoise. Redis conserva la cola de correo en un volumen. El trabajador procesa esa cola y los videos y miniaturas se sirven desde S3.
+El servicio web ejecuta Django con Gunicorn y sirve los estáticos desde la imagen con WhiteNoise. Redis conserva la cola de correo en un volumen. El trabajador procesa esa cola y los videos, miniaturas y vistas previas se sirven desde S3 o Cloudflare R2.
 
 ## Configuración
 
@@ -35,6 +35,62 @@ Si usas PostgreSQL externo, inicia Redis con `docker compose --env-file .env.pro
 El servicio de Compose guarda los datos de PostgreSQL 18 en el volumen `postgres_data` montado en `/var/lib/postgresql`. Las migraciones de Django crean el esquema en una base nueva con el catálogo vacío. Para crear una cuenta de administración, ejecuta `docker compose --env-file .env.production exec web python manage.py createsuperuser`.
 
 Ejecuta las migraciones y `createsuperuser` únicamente contra la instancia PostgreSQL destinada a SoplaX.
+
+## Copiar los medios de S3 a Cloudflare R2
+
+El cambio conserva las claves de los objetos (`upload/videos/`, `upload/Miniaturas/`, `upload/previews/` y las rutas heredadas dentro de `upload/`). No reescribe referencias del catálogo ni agrega migraciones de base de datos. S3 sigue siendo el proveedor predeterminado hasta seleccionar R2 explícitamente.
+
+### Preparar el entorno e inventariar
+
+Crea el bucket privado en R2, con almacenamiento Standard y sin acceso público por `r2.dev` ni dominio público. Crea credenciales S3 de R2 con Object Read & Write limitado al bucket. El par Access Key ID / Secret Access Key es suficiente; la URL del endpoint no es un token. Las URLs privadas firmadas no necesitan un dominio propio. Consulta [boto3 con R2](https://developers.cloudflare.com/r2/examples/aws/boto3/) y [URLs firmadas](https://developers.cloudflare.com/r2/api/s3/presigned-urls/).
+
+Guarda estas variables únicamente en `.env.production`, usando una clave nueva si la anterior se compartió en un chat. Conserva las variables `AWS_*` actuales: identifican el origen de la copia. No reemplaces sus claves por las de R2.
+
+```dotenv
+SOPLAX_MEDIA_STORAGE=s3
+R2_BUCKET_NAME=soplax
+R2_ENDPOINT_URL=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+R2_ACCESS_KEY_ID=<clave-de-acceso-R2>
+R2_SECRET_ACCESS_KEY=<clave-secreta-R2>
+```
+
+El endpoint no debe incluir `/soplax`: el bucket se pasa por separado. Para el origen basta una identidad AWS de lectura con ListBucket y GetObject sobre los medios (y descifrado, si lo requiere su cifrado). El comando distingue ambos destinos y nunca envía escrituras a AWS. Las credenciales permanecen fuera del código, de Git y de los argumentos de los comandos.
+
+Con el código actualizado en la VPS, reconstruye la imagen sin recrear los servicios activos y ejecuta el inventario:
+
+```sh
+docker compose --env-file .env.production build web
+
+docker compose --env-file .env.production run --rm --no-deps web python manage.py migrar_medios_r2 --dry-run
+```
+
+Comparte la salida para revisar el plan antes de indicar la aplicación. También se simula si omites el flag. El comando lista el prefijo `upload/` y consulta metadatos en ambos buckets; muestra cantidad, bytes, GiB y cada clave que copiaría, reutilizaría o marcaría como conflicto. No descarga videos ni escribe archivos, auditorías, colas o registros de base de datos. Las consultas de almacenamiento pueden tener cargos por operaciones. No necesita que PostgreSQL o Redis estén activos.
+
+### Copia y verificación después de revisar el plan
+
+El modo `--aplicar` debe ejecutarse solo después de revisar el inventario. Detén nuevas cargas, reemplazos, borrados y generación de previews durante la copia final y el cambio de proveedor. Pausa también los trabajos del `preview_worker` y las tareas programadas que modifiquen medios; la navegación de lectura puede continuar. No cambies todavía `SOPLAX_MEDIA_STORAGE`.
+
+La copia usa un archivo temporal por objeto: la VPS necesita espacio libre para el archivo más grande. Conserva nombres, bytes, metadatos y encabezados HTTP de contenido. Calcula SHA-256 del origen y relee R2 para comparar el contenido completo. Los videos grandes se envían por partes. Las escrituras condicionales evitan sobrescribir una clave creada por otro proceso. Si falla un multipart se intenta cancelar únicamente esa carga incompleta.
+
+Antes de crear objetos se revisa el inventario completo. Cualquier conflicto impide comenzar la copia; un archivo existente sin las marcas de esta migración también es un conflicto, aunque tenga el mismo tamaño. Una segunda aplicación verifica y reutiliza las copias terminadas sin volver a escribirlas. Si el origen cambia, se detiene. Ante un fallo se conservan las copias completas para reanudar; los buckets no admiten una transacción global y no se eliminan objetos como supuesto rollback. Nunca se borran los originales ni se sincronizan eliminaciones. Los objetos ajenos a `upload/` quedan fuera del alcance.
+
+El comando copia la versión actual de cada objeto; no traslada versiones históricas, etiquetas, ACL, políticas IAM ni configuración del bucket. Revisa por separado cualquier retención o requisito de versionado del origen. La descarga inicial puede generar cargos de salida en AWS.
+
+Después de la copia, el modo de solo lectura `--verificar` confirma que todas las claves del origen están presentes con sus marcas, metadatos y SHA-256 en R2. Al terminar la copia o la verificación se repite el inventario para detectar archivos añadidos, borrados o cambiados durante el proceso. Un inventario vacío no se acepta como migración completa. Relee R2 completo, sin descargar otra vez los videos de AWS:
+
+```sh
+docker compose --env-file .env.production run --rm --no-deps web python manage.py migrar_medios_r2 --verificar
+```
+
+Mantén detenidas las escrituras mientras se revisa la verificación final. Solo entonces cambia `SOPLAX_MEDIA_STORAGE=r2` en el archivo privado y revisa el plan de recreación de los tres servicios con la nueva configuración:
+
+```sh
+docker compose --env-file .env.production --dry-run up -d --no-build --no-deps --wait web worker preview_worker
+```
+
+Comparte ese plan antes de recrearlos. Verifica después catálogo, miniaturas, previews, reproducción y salto de posición del video, además de una carga sintética y la generación de su preview. Las URLs deben usar el host R2, incluir una firma que vence en una hora y devolver 403 al retirar la firma. No publiques URLs firmadas en los logs compartidos.
+
+Conserva S3 mientras se valida el despliegue. Antes de reabrir las cargas, volver a `SOPLAX_MEDIA_STORAGE=s3` y recrear los servicios permite regresar al origen. Después de admitir cargas en R2, una vuelta a S3 requiere copiar primero esos archivos nuevos; el comando de este procedimiento solo copia de S3 a R2.
 
 ## Importar el catálogo de videos
 

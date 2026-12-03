@@ -10,6 +10,7 @@ services:
       DJANGO_ENV: development
       DJANGO_SETTINGS_MODULE: project.settings_local_docker
       DJANGO_USE_S3: "0"
+      SOPLAX_MEDIA_STORAGE: s3
       DJANGO_SQLITE_PATH: /data/db.sqlite3
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,[::1]
       DJANGO_PUBLIC_BASE_URL: "http://localhost:${SOPLAX_LOCAL_PORT:-8081}"

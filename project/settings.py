@@ -9,6 +9,7 @@ from django.core.validators import URLValidator
 from dotenv import load_dotenv
 
 from .ad_zones import DEFAULT_HOME_ADS, DEFAULT_PAUSE_AD_VAST_URL, DEFAULT_PLAY_ADS, DEFAULT_POPUNDER_ZONE_ID, DEFAULT_PREROLL_VAST_URL
+from .media_storage import media_origin, r2_storage_options, s3_storage_options
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -209,32 +210,18 @@ else:
     if db_ssl_ca := os.getenv("DB_SSL_CA"):
         DATABASES["default"]["OPTIONS"].update(sslmode="verify-full", sslrootcert=db_ssl_ca)
 
-if not DEVELOPMENT or os.getenv("DJANGO_USE_S3") == "1":
+MEDIA_STORAGE_PROVIDER = os.getenv("SOPLAX_MEDIA_STORAGE", "s3")
+if MEDIA_STORAGE_PROVIDER not in {"s3", "r2"}:
+    raise ImproperlyConfigured("SOPLAX_MEDIA_STORAGE debe ser s3 o r2.")
+
+if not DEVELOPMENT or os.getenv("DJANGO_USE_S3") == "1" or MEDIA_STORAGE_PROVIDER == "r2":
     INSTALLED_APPS.append("storages")
-    bucket = required_env("AWS_STORAGE_BUCKET_NAME")
-    region = required_env("AWS_S3_REGION_NAME")
-    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket) or not re.fullmatch(
-        r"[a-z]+(?:-[a-z0-9]+)+-\d+", region
-    ):
-        raise ImproperlyConfigured("Configura un bucket y una región válidos de Amazon S3.")
-    aws_domain = "amazonaws.com.cn" if region.startswith("cn-") else "amazonaws.com"
-    s3_host = f"s3.{region}.{aws_domain}"
-    path_style = "." in bucket
-    MEDIA_ORIGIN = f"https://{s3_host if path_style else f'{bucket}.{s3_host}'}"
+    media_options = r2_storage_options() if MEDIA_STORAGE_PROVIDER == "r2" else s3_storage_options()
+    MEDIA_ORIGIN = media_origin(media_options)
     STORAGES = {
         "default": {
             "BACKEND": "storages.backends.s3.S3Storage",
-            "OPTIONS": {
-                "bucket_name": bucket,
-                "region_name": region,
-                "endpoint_url": f"https://{s3_host}",
-                "addressing_style": "path" if path_style else "virtual",
-                "signature_version": "s3v4",
-                "default_acl": None,
-                "file_overwrite": False,
-                "querystring_auth": True,
-                "querystring_expire": 3600,
-            },
+            "OPTIONS": media_options,
         },
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
