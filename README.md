@@ -28,6 +28,8 @@ Read the [SoplaX design rules](docs/system-design-rules.md) before working on th
 
 See the [web performance backlog](docs/rendimiento-web.md) for the PageSpeed baseline, planned improvements and local validation.
 
+Shared styles are maintained in the modular files listed in `scripts/build_css.py`. After editing one of these files, run `python scripts/build_css.py` and commit the regenerated `static/css/site.min.css` with the sources. `python scripts/build_css.py --check` checks that they match without writing files. Docker regenerates the bundle before `collectstatic`; WhiteNoise provides versioned, compressed delivery. Keep page-specific and conditional styles in their existing files.
+
 ---
 
 ## 📦 Installation (Basic Setup)

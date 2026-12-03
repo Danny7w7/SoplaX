@@ -295,7 +295,7 @@ class FrontendTests(TestCase):
                 response = self.client.get(url)
                 html = response.content.decode()
                 self.assertEqual(response.status_code, 200)
-                self.assertContains(response, "css/tokens.css")
+                self.assertContains(response, "css/site.min.css")
                 self.assertContains(response, "Hecho por un aprendiz SENA")
                 self.assertNotIn("bootstrap", html.lower())
                 self.assertNotIn("data-bs-", html)

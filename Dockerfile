@@ -27,6 +27,8 @@ COPY project/ ./project/
 COPY app/ ./app/
 COPY templates/ ./templates/
 COPY static/ ./static/
+COPY scripts/build_css.py ./scripts/build_css.py
+RUN python scripts/build_css.py
 
 USER soplax
 RUN DJANGO_ENV=development \
