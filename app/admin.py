@@ -1,6 +1,7 @@
 import logging
 
 from botocore.exceptions import BotoCoreError, ClientError
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group
@@ -13,6 +14,7 @@ from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
 from .models import Actor, Categoria, Idioma, Postura, Usuario, Videos
+from .sfw import sfw_active
 from .video_previews import discard_preview_file, queue_video_preview
 from .video_uploads import (
     VideoFileForm, VideoUploadForm, store_video_uploads,
@@ -69,6 +71,16 @@ class VideosAdmin(admin.ModelAdmin):
         "posturas__nombre",
     )
     filter_horizontal = ("categorias", "actores", "posturas")
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if sfw_active(request):
+            # FileInput keeps uploads working without links to unprotected originals.
+            for name in ("video", "miniatura", "preview"):
+                if name in form.base_fields:
+                    field = form.base_fields[name]
+                    field.widget = forms.FileInput(attrs=field.widget.attrs)
+        return form
 
     def get_readonly_fields(self, request, obj=None):
         readonly_fields = list(super().get_readonly_fields(request, obj))

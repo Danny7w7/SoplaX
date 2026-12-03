@@ -90,7 +90,7 @@ def index(request):
     featured_thumbnail = ""
     if not query and page.number == 1 and videos and videos[0].miniatura:
         featured_thumbnail = videos[0].miniatura.url
-    ads = AdLayout() if query else get_home_ad_layout(len(videos))
+    ads = AdLayout() if query else get_home_ad_layout(len(videos), request=request)
     request.ad_frame_origins = ads.origins
     popunder = popunder_configuration(request, has_videos=bool(videos), search=query)
     request.popunder_enabled = bool(popunder)
@@ -542,10 +542,10 @@ def play_(request, id, slug=None):
         return HttpResponsePermanentRedirect(target)
 
     recommended_videos = video_recommendations(video)
-    ads = get_play_ad_layout(len(recommended_videos))
+    ads = get_play_ad_layout(len(recommended_videos), request=request)
     request.ad_frame_origins = ads.origins
-    request.preroll_enabled = preroll_enabled()
-    request.pause_ad_enabled = pause_ad_enabled()
+    request.preroll_enabled = preroll_enabled(request)
+    request.pause_ad_enabled = pause_ad_enabled(request)
     return render(
         request,
         "play.html",

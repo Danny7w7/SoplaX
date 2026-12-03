@@ -201,6 +201,18 @@ Si PostgreSQL es externo, omite `--profile postgres`. El paso a paso completo, c
 
 Las zonas públicas de ExoClick están definidas en `project/ad_zones.py` y se usan por defecto. Para sustituir la configuración de banners y native del catálogo o de Play, define `SOPLAX_HOME_ADS` o `SOPLAX_PLAY_ADS` con un objeto JSON por posición y dispositivo, con los campos `enabled`, `format` y `url`. Una variable con `{}` desactiva esos anuncios de la página; el video pre-roll tiene una opción independiente.
 
+`SOPLAX_ADS_ENABLED` es el interruptor general: `0` omite toda la publicidad y sus documentos VAST, incluidos banners, native, pre-roll, pausa y popunder. Por defecto vale `1` en producción y `0` en desarrollo. Encenderlo no modifica las opciones específicas ni las exclusiones existentes.
+
+`SOPLAX_SFW_ENABLED=1` (predeterminado) habilita la protección visual automática para administradores activos y para cualquier visitante en desarrollo local. El botón SFW guarda una preferencia funcional por navegador durante un año; no cambia datos ni archivos originales. SFW activo difumina imágenes de contenido y bloquea reproducción, previews, enlaces a originales y publicidad, incluso con `SOPLAX_ADS_ENABLED=1`. `SOPLAX_SFW_ENABLED=0` deshabilita la función y el botón. Los visitantes normales de producción conservan la experiencia pública habitual. Consulta la tabla completa de switches y sus valores iniciales en [README.md](README.md#modo-sfw-y-switches-de-entorno).
+
+No hay migraciones nuevas para esta funcionalidad. Tras integrar el código, el usuario revisa primero el plan de reconstrucción de la imagen y recreación del servicio en la VPS:
+
+```sh
+docker compose --env-file .env.production --dry-run up -d --build web
+```
+
+Comparte la salida para revisarla antes de aplicar. Si usas otro archivo de entorno, conserva la ruta y `SOPLAX_ENV_FILE` de tu despliegue. Para cambios posteriores solo de variables, también se debe recrear `web`; un simple reinicio no vuelve a cargar el archivo de entorno.
+
 | Clave | Dispositivo | Formato | Zone ID existente | Ubicación |
 | --- | --- | --- | --- | --- |
 | `HOME_TOP_BANNER` | `desktop` | `728x90` | `6112656` | Debajo del destacado y encima del catálogo |
@@ -238,7 +250,7 @@ Con `DJANGO_ENV=development` y `SOPLAX_PLAY_AD_PREVIEW=1`, Play muestra variante
 
 La zona `6116456` se activa en las miniaturas del catálogo, la imagen del video destacado y su botón «Reproducir», después de aceptar el aviso de edad, con un máximo compartido de un anuncio cada 30 minutos. Los títulos del catálogo, la búsqueda, los recomendados de Play, los formularios y los controles del reproductor quedan excluidos. Solo se inicializa en escritorio con puntero preciso; móvil y usuarios staff quedan excluidos. Se identifica su comportamiento junto al destacado y al catálogo antes de activar los enlaces.
 
-`SOPLAX_POPUNDER_ENABLED=0` lo desactiva. En desarrollo, `SOPLAX_POPUNDER_PREVIEW` sigue por defecto el modo de vista previa de Play, pero puede configurarse por separado. Para probar el popunder en el servidor local del puerto 8000, usa `SOPLAX_POPUNDER_ENABLED=1` y `SOPLAX_POPUNDER_PREVIEW=0`, sin cambiar `SOPLAX_PLAY_AD_PREVIEW`. Reinicia Django si no recoge las variables y prueba el catálogo en una ventana privada sin sesión de administrador. La zona está en el código; no requiere subir el `.env` local. Docker local mantiene la publicidad desactivada.
+`SOPLAX_POPUNDER_ENABLED=0` lo desactiva. En desarrollo, `SOPLAX_POPUNDER_PREVIEW` sigue por defecto el modo de vista previa de Play, pero puede configurarse por separado. Para probar el popunder en local, usa `SOPLAX_ADS_ENABLED=1`, `SOPLAX_POPUNDER_ENABLED=1` y `SOPLAX_POPUNDER_PREVIEW=0`, sin cambiar `SOPLAX_PLAY_AD_PREVIEW`. Reinicia Django o recrea el contenedor local para recoger las variables, desactiva SFW con el botón y prueba el catálogo sin sesión de administrador. La zona está en el código; no requiere subir el `.env` local. Docker local deja la publicidad apagada por defecto y permite controlarla mediante `.env.docker.local`.
 
 El adaptador local de PopMagic v21 conserva la comprobación de tráfico y las integraciones TCF/AGEGO si están presentes. El cargador usa `cookieconsent: false`: no genera un permiso publicitario afirmativo a partir de la elección de Analytics. El límite de frecuencia se controla localmente. El módulo usa `soplax-popunder-trigger` y un único `window.open` nativo: abre el video solicitado en una pestaña nueva y navega la pestaña anterior al anuncio. Si el navegador rechaza la apertura, el enlace sigue su navegación normal y no registra una apertura. No usa Force Pop-Up, Fallback, clics sintéticos ni cambios de foco. El navegador decide qué pestaña recibe el foco.
 

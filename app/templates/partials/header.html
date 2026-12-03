@@ -22,6 +22,8 @@
         </svg>
       </button>
     </form>
+    <div class="header-actions">
+    {% include "partials/sfw_toggle.html" %}
     <div class="account">
       {% if request.user.is_authenticated %}
       {% with display_name=user.get_short_name|default:user.username %}
@@ -51,6 +53,7 @@
       {% else %}
       <a class="button button--primary button--sm" href="{% url 'login' %}">Iniciar sesión</a>
       {% endif %}
+    </div>
     </div>
   </div>
 </header>

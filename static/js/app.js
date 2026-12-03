@@ -92,6 +92,7 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
   let suppressedClick = null;
 
   const previewAllowed = () =>
+    document.documentElement.dataset.sfw !== "true" &&
     !accessBlocked && document.documentElement.dataset.accessBlocked !== "true" &&
     !document.hidden && !reducedMotion.matches && !navigator.connection?.saveData;
 

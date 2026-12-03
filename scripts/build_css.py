@@ -21,6 +21,7 @@ SOURCES = (
     "css/components/feedback.css",
     "css/components/footer.css",
     "css/components/age-gate.css",
+    "css/components/sfw.css",
 )
 OUTPUT = "css/site.min.css"
 URL = re.compile(r"url\(\s*(?:\"([^\"]*)\"|'([^']*)'|([^)]*))\s*\)", re.IGNORECASE)

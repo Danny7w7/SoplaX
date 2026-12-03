@@ -1,0 +1,12 @@
+{% if sfw_available %}
+<form class="sfw-toggle" method="post" action="{% url 'set_sfw' %}" data-sfw-toggle>
+  {% csrf_token %}
+  <input type="hidden" name="enabled" value="{% if sfw_active %}0{% else %}1{% endif %}">
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button class="sfw-toggle__button" type="submit" aria-pressed="{{ sfw_active|yesno:'true,false' }}"
+          title="{% if sfw_active %}Desactivar protección visual{% else %}Activar protección visual{% endif %}">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/>{% if sfw_active %}<path d="m8 12 3 3 5-6"/>{% endif %}</svg>
+    <span>SFW <span class="sfw-toggle__state">{% if sfw_active %}activado{% else %}desactivado{% endif %}</span></span>
+  </button>
+</form>
+{% endif %}

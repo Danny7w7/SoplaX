@@ -232,6 +232,7 @@ class AccountTests(TestCase):
         self.assertEqual(self.client.get(reverse("admin:auth_group_changelist")).status_code, 403)
 
 
+@override_settings(SFW_ENABLED=False)
 class CatalogSecurityTests(TestCase):
     def test_catalog_search_finds_partial_titles_in_any_order(self):
         titles = [f"Otro video {number}" for number in range(24)] + [

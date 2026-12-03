@@ -8,7 +8,7 @@ from .preroll import preroll_enabled
 VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116126"
 
 
-@override_settings(PREROLL_VAST_URL=VAST_URL, PLAY_AD_PREVIEW=False)
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, PREROLL_VAST_URL=VAST_URL, PLAY_AD_PREVIEW=False)
 class PrerollConfigurationTests(SimpleTestCase):
     def test_public_vast_url_enables_preroll_without_database_or_remote_requests(self):
         self.assertTrue(preroll_enabled())
@@ -36,7 +36,7 @@ class PrerollConfigurationTests(SimpleTestCase):
             self.assertEqual(self.client.get(reverse("preroll_ad")).status_code, 404)
 
 
-@override_settings(ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False, PREROLL_VAST_URL=VAST_URL, PAUSE_AD_VAST_URL="", PLAY_AD_PREVIEW=False, PLAY_ADS={}, HOME_ADS={})
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False, PREROLL_VAST_URL=VAST_URL, PAUSE_AD_VAST_URL="", PLAY_AD_PREVIEW=False, PLAY_ADS={}, HOME_ADS={})
 class PrerollPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):

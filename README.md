@@ -77,7 +77,46 @@ docker compose -f compose.local.yaml run --rm web python manage.py createsuperus
 docker compose -f compose.local.yaml up -d --wait
 ```
 
-Open `http://localhost:8081/admin/videos/nuevo/`. This separate development environment stores SQLite and media in the ignored `.local/docker/` directory, uses local storage and console email, and disables public access checks and external advertising. It does not load `.env.production`. Its session cookies are separate from the native development server. The source directories are mounted for live updates. To stop it, run `docker compose -f compose.local.yaml stop`; to restart it, run `docker compose -f compose.local.yaml up -d --wait`. Create the administrator only for a new database; an existing local snapshot retains its accounts.
+Open `http://localhost:8081/admin/videos/nuevo/`. This separate development environment stores SQLite and media in the ignored `.local/docker/` directory and uses local storage and console email. By default it enables SFW and disables public access checks and external advertising; the switches below can override those defaults. It does not load `.env.production`. Its session cookies are separate from the native development server. The source directories are mounted for live updates. To stop it, run `docker compose -f compose.local.yaml stop`; to restart it, run `docker compose -f compose.local.yaml up -d --wait`. Create the administrator only for a new database; an existing local snapshot retains its accounts.
+
+### Modo SFW y switches de entorno
+
+SFW empieza activado en desarrollo local, incluso sin sesión, y para administradores activos (`is_staff`) en producción. El botón **SFW** de la cabecera permite cambiarlo y recuerda la preferencia durante un año en ese navegador. Protege las miniaturas, las imágenes de Studio y SEO y las vistas previas de subida; bloquea previews, reproducción y publicidad. Los textos y formularios siguen disponibles. Para revelar contenido, desactiva SFW explícitamente: pasar el cursor no lo revela. El cambio recarga la página y avisa si hay cambios de formulario sin guardar.
+
+Configura estos valores en `.env` para Django nativo, `.env.docker.local` para Docker local o `.env.production` para producción. `1` enciende y `0` apaga:
+
+| Variable | Función | Local por defecto | Producción por defecto |
+| --- | --- | --- | --- |
+| `SOPLAX_SFW_ENABLED` | Habilita SFW automático y el botón para local/administradores; `0` elimina ambos | `1` | `1` |
+| `SOPLAX_ADS_ENABLED` | Interruptor general de banners, native, pre-roll, pausa y popunder | `0` | `1` |
+| `SOPLAX_ACCESS_GATE_ENABLED` | Comprobación de bloqueadores; staff sigue exento | `0` | `1` |
+| `SOPLAX_DEVTOOLS_GUARD_ENABLED` | Disuasión de DevTools en reproducción; staff sigue exento | `0` | `1` |
+| `SOPLAX_GOOGLE_TAG_MANAGER_ENABLED` | Analytics sujeto al consentimiento y exclusiones existentes | `0` | `1` |
+| `SOPLAX_POPUNDER_ENABLED` | Habilita popunders, sujetos al switch general y restricciones existentes | `1` | `1` |
+| `SOPLAX_PLAY_AD_PREVIEW` | Vistas publicitarias de prueba en desarrollo; desactiva pre-roll y pausa | `0` | No aplica |
+| `SOPLAX_POPUNDER_PREVIEW` | Impide popunders reales en desarrollo | Hereda `SOPLAX_PLAY_AD_PREVIEW` | No aplica |
+
+**SFW activo bloquea los anuncios aunque `SOPLAX_ADS_ENABLED=1`.** Los visitantes normales en producción no tienen SFW ni su botón, independientemente de la cookie. La preferencia del navegador prevalece sobre la activación inicial; `SOPLAX_SFW_ENABLED=0` deshabilita la función por completo.
+
+Ejemplo para trabajar en público en local:
+
+```dotenv
+SOPLAX_SFW_ENABLED=1
+SOPLAX_ADS_ENABLED=0
+SOPLAX_ACCESS_GATE_ENABLED=0
+SOPLAX_DEVTOOLS_GUARD_ENABLED=0
+SOPLAX_GOOGLE_TAG_MANAGER_ENABLED=0
+```
+
+Para probar publicidad local, pon `SOPLAX_ADS_ENABLED=1` y desactiva SFW con el botón. Se conservan las configuraciones específicas: `SOPLAX_HOME_ADS={}` y `SOPLAX_PLAY_ADS={}` desactivan sus posiciones; `SOPLAX_PREROLL_VAST_URL=` y `SOPLAX_PAUSE_AD_VAST_URL=` desactivan esos anuncios. Si ya tenías esos valores vacíos en tu archivo local, tendrás que retirarlos o configurar URLs de prueba para verlos. `SOPLAX_PLAY_AD_PREVIEW=1` puede seguir cargando anuncios reales en el catálogo cuando sus URLs son válidas; usa URLs de prueba para evitar impresiones reales.
+
+Reinicia Django después de cambiar el entorno. En Docker local, recarga `.env.docker.local` recreando el servicio:
+
+```sh
+docker compose -f compose.local.yaml up -d --force-recreate web
+```
+
+Docker local mantiene fijos su entorno de desarrollo, almacenamiento local y base aislada, pero ya no sobrescribe los switches de publicidad o bloqueos. No transfieras archivos privados `.env` a Git.
 
 Set `DJANGO_USE_S3=1`, `AWS_STORAGE_BUCKET_NAME`, and `AWS_S3_REGION_NAME` in `.env` to serve videos and thumbnails from S3 during development. If you authenticate with AWS keys, also set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Temporary credentials also need `AWS_SESSION_TOKEN`.
 

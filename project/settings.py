@@ -36,6 +36,10 @@ if ENVIRONMENT not in {"development", "production"}:
 DEVELOPMENT = ENVIRONMENT == "development"
 DEBUG = DEVELOPMENT
 
+# Visual protection is opt-out per browser; live advertising is opt-in locally.
+SFW_ENABLED = os.getenv("SOPLAX_SFW_ENABLED", "1") == "1"
+ADS_ENABLED = os.getenv("SOPLAX_ADS_ENABLED", "0" if DEVELOPMENT else "1") == "1"
+
 # Browser-side deterrents. Keep management and account recovery independent.
 ACCESS_GATE_ENABLED = os.getenv("SOPLAX_ACCESS_GATE_ENABLED", "0" if DEVELOPMENT else "1") == "1"
 DEVTOOLS_GUARD_ENABLED = os.getenv("SOPLAX_DEVTOOLS_GUARD_ENABLED", "0" if DEVELOPMENT else "1") == "1"
@@ -117,6 +121,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "app.sfw.SfwMiddleware",
     "app.access_gate.BrowserAccessMiddleware",
     "app.middleware.AuthThrottleMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -138,6 +143,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "app.access_gate.browser_access_context",
                 "app.consent.cookie_consent_context",
+                "app.sfw.sfw_context",
             ],
         },
     },

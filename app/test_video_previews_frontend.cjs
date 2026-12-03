@@ -51,7 +51,7 @@ class Element {
 
 function browser(options = {}) {
   const document = new Element();
-  document.documentElement = { dataset: options.blocked ? { accessBlocked: "true" } : {} };
+  document.documentElement = { dataset: { ...(options.blocked ? { accessBlocked: "true" } : {}), ...(options.sfw ? { sfw: "true" } : {}) } };
   document.querySelector = document.getElementById = () => null;
   document.querySelectorAll = () => [];
   const videos = [];
@@ -220,7 +220,7 @@ test("canceled and multitouch gestures do not trigger a preview", () => {
   assert.equal(ui.videos.length, 0);
 });
 
-for (const option of ["blocked", "reducedMotion", "saveData"]) {
+for (const option of ["sfw", "blocked", "reducedMotion", "saveData"]) {
   test(`${option} prevents loading previews and preserves the link`, () => {
     const ui = browser({ [option]: true }); const card = ui.card();
     ui.start(card); ui.move(card); ui.end(card);

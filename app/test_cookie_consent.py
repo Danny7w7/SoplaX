@@ -29,6 +29,7 @@ class PreferenceParsingTests(SimpleTestCase):
 
 
 @override_settings(
+    SFW_ENABLED=False, ADS_ENABLED=True,
     GOOGLE_TAG_MANAGER_ENABLED=True, ACCESS_GATE_ENABLED=True, DEVTOOLS_GUARD_ENABLED=False,
     PLAY_AD_PREVIEW=False, POPUNDER_ENABLED=True, POPUNDER_PREVIEW=False,
     PREROLL_VAST_URL="https://vast.example/preroll", PAUSE_AD_VAST_URL="https://vast.example/pause",

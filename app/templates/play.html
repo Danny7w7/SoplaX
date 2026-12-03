@@ -12,10 +12,12 @@
 {% endblock %}
 
 {% block scripts %}
+{% if not sfw_active %}
 {% if preroll_enabled %}<script src="{% static 'js/preroll.js' %}" defer></script>{% endif %}
 {% if pause_ad_enabled %}<script type="module" src="{% static 'js/pause-ad.js' %}"></script>{% endif %}
 <script src="{% static 'js/play.js' %}" defer></script>
 <script src="{% static 'js/reproducciones.js' %}" defer></script>
+{% endif %}
 {% if ads.top_slots or ads.watch_banner or ads.watch_sidebar or ads.bottom_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% endblock %}
 
@@ -36,6 +38,12 @@
 
 <div class="container play-page{% if ads.watch_sidebar %} play-page--sidebar{% endif %}">
   <article class="watch" aria-labelledby="video-title">
+    {% if sfw_active %}
+    <div class="sfw-player">
+      {% if poster_url %}<img class="sfw-player__poster" src="{{ poster_url }}" alt="" width="1280" height="720">{% endif %}
+      <p class="sfw-player__message"><strong>Modo SFW activado</strong>Desactiva SFW en la cabecera para reproducir este video.</p>
+    </div>
+    {% else %}
     <div class="player"{% if preroll_enabled %} data-preroll-frame="{% url 'preroll_ad' %}"{% endif %}{% if pause_ad_enabled %} data-pause-ad-frame="{% url 'pause_ad' %}"{% endif %}>
       <div class="player__frame">
         <form hidden data-reproduccion action="{% url 'registrar_reproduccion' video.pk %}" method="post">
@@ -109,6 +117,7 @@
       </div>
     </div>
 
+    {% endif %}
     <header class="watch__header">
       <h1 class="watch__title" id="video-title">{{ video.nombre }}</h1>
       <div class="watch__details">
@@ -162,7 +171,7 @@
       </header>
       <ul class="video-grid" role="list">
         {% for recommended in recommended_videos %}
-          <li>{% include "partials/video_card.html" with video=recommended lazy_thumbnail=True only %}</li>
+          <li>{% include "partials/video_card.html" with video=recommended lazy_thumbnail=True sfw_active=sfw_active only %}</li>
           {% if forloop.counter == ads.feed_after %}
             {% include "partials/feed_ad.html" with slots=ads.feed_slots only %}
           {% endif %}

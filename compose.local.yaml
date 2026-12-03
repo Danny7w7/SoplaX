@@ -18,13 +18,6 @@ services:
       DJANGO_SQLITE_PATH: /data/db.sqlite3
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,[::1]
       DJANGO_PUBLIC_BASE_URL: "http://localhost:${SOPLAX_LOCAL_PORT:-8081}"
-      SOPLAX_ACCESS_GATE_ENABLED: "0"
-      SOPLAX_DEVTOOLS_GUARD_ENABLED: "0"
-      SOPLAX_HOME_ADS: "{}"
-      SOPLAX_PLAY_ADS: "{}"
-      SOPLAX_PREROLL_VAST_URL: ""
-      SOPLAX_PAUSE_AD_VAST_URL: ""
-      SOPLAX_POPUNDER_ENABLED: "0"
     command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     ports:
       - "127.0.0.1:${SOPLAX_LOCAL_PORT:-8081}:8000"

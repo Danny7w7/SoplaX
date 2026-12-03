@@ -32,7 +32,7 @@ PLAY_ZONE_FIXTURES = {
 }
 
 
-@override_settings(HOME_ADS={}, PLAY_ADS={}, PLAY_AD_PREVIEW=False)
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS={}, PLAY_ADS={}, PLAY_AD_PREVIEW=False)
 class AdLayoutsTests(SimpleTestCase):
     @override_settings(
         HOME_ADS={"HOME_FEED_AD": {"desktop": creative("native", "https://a.magsrv.com/iframe.php?idzone=6116096")}},
@@ -230,7 +230,7 @@ class AdLayoutsTests(SimpleTestCase):
         self.assertEqual(get_home_ad_layout(24).feed_slots, ())
 
 
-@override_settings(PLAY_ADS=PLAY_ZONE_FIXTURES, PLAY_AD_PREVIEW=False, PREROLL_VAST_URL="", PAUSE_AD_VAST_URL="")
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, PLAY_ADS=PLAY_ZONE_FIXTURES, PLAY_AD_PREVIEW=False, PREROLL_VAST_URL="", PAUSE_AD_VAST_URL="")
 class PlayAdPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):

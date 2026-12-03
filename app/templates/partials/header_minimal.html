@@ -1,8 +1,11 @@
 <header class="site-header site-header--minimal" data-site-header>
   <div class="container site-header__inner">
     {% include "partials/brand.html" %}
+    <div class="header-actions">
+    {% include "partials/sfw_toggle.html" %}
     {% if not unlinked_brand %}
       <a class="button button--ghost button--sm" href="{% url 'home' %}">Ir al catálogo</a>
     {% endif %}
+    </div>
   </div>
 </header>

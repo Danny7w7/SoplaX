@@ -76,6 +76,7 @@
         {% endif %}
         <div>
           <p class="video-manager__current-label">Archivos actuales</p>
+          {% if sfw_active %}<p class="field__help">Desactiva SFW para abrir los archivos originales.</p>{% else %}
           {% if managed_video.video %}<a href="{{ managed_video.video.url }}" target="_blank" rel="noopener">Abrir video actual</a>{% endif %}
           {% if managed_video.miniatura %}
           <div class="video-manager__asset-links">
@@ -83,6 +84,7 @@
             <a href="{% url 'video_manager_thumbnail_download' managed_video.pk %}">Descargar miniatura</a>
           </div>
           <span class="video-manager__current-name">{{ managed_video.miniatura.name|cut:"upload/Miniaturas/" }}</span>
+          {% endif %}
           {% endif %}
         </div>
       </div>

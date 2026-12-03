@@ -6,6 +6,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 
+from .sfw import ads_allowed
+
 
 @dataclass(frozen=True)
 class Placement:
@@ -147,13 +149,15 @@ def _build_layout(
     )
 
 
-def get_home_ad_layout(video_count):
-    if not video_count:
+def get_home_ad_layout(video_count, *, request=None):
+    if not ads_allowed(request) or not video_count:
         return AdLayout()
     return _build_layout(settings.HOME_ADS, video_count, HOME_FEED, feed_after=6, top=HOME_TOP, allow_live_preview=True)
 
 
-def get_play_ad_layout(recommendation_count):
+def get_play_ad_layout(recommendation_count, *, request=None):
+    if not ads_allowed(request):
+        return AdLayout()
     return _build_layout(
         settings.PLAY_ADS,
         recommendation_count,

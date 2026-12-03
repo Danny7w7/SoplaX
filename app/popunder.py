@@ -1,9 +1,12 @@
 from django.conf import settings
 
+from .sfw import ads_allowed
+
 
 def popunder_configuration(request, *, has_videos, search):
     if (
-        not settings.POPUNDER_ENABLED
+        not ads_allowed(request)
+        or not settings.POPUNDER_ENABLED
         or settings.POPUNDER_PREVIEW
         or not has_videos
         or search

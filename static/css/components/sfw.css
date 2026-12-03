@@ -1,0 +1,127 @@
+/* Shared by the public site, Studio and Django Admin; loaded before first paint. */
+@layer components {
+  .sfw-toggle {
+    display: inline-flex;
+    flex: none;
+    margin: 0;
+  }
+
+  .sfw-toggle__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: var(--font-weight-semibold) var(--text-sm) / 1.25 var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .sfw-toggle__button[aria-pressed="true"] {
+    background: var(--color-primary-subtle);
+    color: var(--color-accent);
+  }
+
+  .sfw-toggle__button:hover {
+    border-color: var(--color-text-muted);
+  }
+
+  .sfw-toggle__button:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  .header-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  /* Explicit descendants preserve the selector through the project's minifier. */
+  .sfw-on .hero__poster,
+  .sfw-on .hero__backdrop,
+  .sfw-on .video-card__media,
+  .sfw-on .studio-videos__thumb,
+  .sfw-on .video-manager__thumb,
+  .sfw-on .video-upload__preview,
+  .sfw-on .sfw-player {
+    overflow: clip;
+  }
+
+  .sfw-on .hero__poster img,
+  .sfw-on .hero__backdrop img,
+  .sfw-on .video-card__thumb,
+  .sfw-on .studio-videos__thumb img,
+  .sfw-on .video-manager__thumb img,
+  .sfw-on .video-manager__current-thumb,
+  .sfw-on .studio-confirm__thumb,
+  .sfw-on .video-upload__preview img,
+  .sfw-on .seo-preview__image,
+  .sfw-on .sfw-player__poster {
+    filter: blur(32px);
+    /* Prevent dragging the original image into an unprotected browser tab. */
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .sfw-on .video-manager__current-thumb,
+  .sfw-on .studio-confirm__thumb,
+  .sfw-on .seo-preview__image {
+    clip-path: inset(0 round var(--radius-sm));
+  }
+
+  .sfw-player {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .sfw-player__poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.35;
+  }
+
+  .sfw-player__message {
+    position: relative;
+    max-width: 30rem;
+    padding: var(--space-6);
+    color: var(--color-text);
+    text-align: center;
+  }
+
+  .sfw-player__message strong {
+    display: block;
+    margin-block-end: var(--space-2);
+    font-size: var(--text-lg);
+  }
+
+  @media (max-width: 39.99rem) {
+    .sfw-toggle__state { display: none; }
+    .header-actions { gap: var(--space-2); }
+  }
+
+  @media (max-width: 23.99rem) {
+    .site-header:has(.sfw-toggle) .site-header__inner {
+      column-gap: var(--space-2);
+    }
+    .site-header:has(.sfw-toggle) .brand__image { inline-size: 5rem; }
+    .studio-topbar:has(.sfw-toggle) .studio-topbar__inner { gap: var(--space-2); }
+    .studio-topbar:has(.sfw-toggle) .studio-topbar__product { display: none; }
+    .studio-topbar:has(.sfw-toggle) .brand__image { inline-size: 6rem; }
+  }
+}

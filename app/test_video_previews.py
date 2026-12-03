@@ -283,6 +283,7 @@ class PreviewSchedulingTests(PreviewStorageTestCase):
         self.assertFalse(self.storage.exists(preview))
 
 
+@override_settings(SFW_ENABLED=False)
 class PreviewMarkupTests(PreviewStorageTestCase):
     def test_cards_expose_the_preview_only_when_it_exists(self):
         with_preview = self.create_video(nombre="Con vista previa", preview="upload/previews/a.mp4")

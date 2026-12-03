@@ -6,6 +6,7 @@ from .test_helpers import AnalyticsConsentMixin
 
 
 @override_settings(
+    SFW_ENABLED=False, ADS_ENABLED=True,
     GOOGLE_TAG_MANAGER_ENABLED=True,
     ACCESS_GATE_ENABLED=False,
     DEVTOOLS_GUARD_ENABLED=False,

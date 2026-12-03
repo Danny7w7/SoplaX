@@ -9,6 +9,7 @@ from .access_gate import PROBE_CONNECT_ORIGINS
 
 
 @override_settings(
+    SFW_ENABLED=False, ADS_ENABLED=True,
     ACCESS_GATE_ENABLED=True,
     DEVTOOLS_GUARD_ENABLED=False,
     HOME_ADS={},
