@@ -1,4 +1,4 @@
-"""Read-only client and adapter for the documented ThePornDB scene endpoint."""
+"""Read-only client and adapters for ThePornDB scenes and performer profiles."""
 
 import json
 import re
@@ -7,7 +7,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from time import sleep
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
@@ -51,10 +51,10 @@ def retry_after(value, fallback):
             return fallback
 
 
-def fetch_scene(identifier, token):
+def fetch_api(path, token):
     if not token.strip():
-        raise ThePornDBError("Define THEPORNDB_API_TOKEN o usa --archivo con una respuesta JSON.")
-    request = Request(f"{API_BASE}/scenes/{identifier}", headers={
+        raise ThePornDBError("Configura THEPORNDB_API_TOKEN para consultar la API.")
+    request = Request(f"{API_BASE}{path}", headers={
         "Accept": "application/json",
         "Authorization": f"Bearer {token.strip()}",
     })
@@ -83,20 +83,61 @@ def fetch_scene(identifier, token):
 def read_scene(identifier, *, token="", path=None):
     identifier = source_id(identifier)
     if path is None:
-        body = fetch_scene(identifier, token)
+        body = fetch_api(f"/scenes/{identifier}", token)
     else:
         try:
             with Path(path).open("rb") as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)
         except OSError:
             raise ThePornDBError("No se pudo leer el archivo de ThePornDB.") from None
+    return parse_scene(decode_response(body), identifier)
+
+
+def decode_response(body):
     if len(body) > MAX_RESPONSE_BYTES:
         raise ThePornDBError("La respuesta de ThePornDB supera el tamaño permitido.")
     try:
-        data = json.loads(body)
+        return record(json.loads(body), "respuesta")
     except ValueError:
         raise ThePornDBError("Se requiere una sola respuesta JSON válida de ThePornDB.") from None
-    return parse_scene(data, identifier)
+
+
+def search_performers(name, *, token):
+    query = urlencode({"q": required_text(name, "nombre del actor", 100), "per_page": 10})
+    data = decode_response(fetch_api(f"/performers?{query}", token))
+    return [
+        {"id": source_id(item.get("id")), "nombre": required_text(item.get("name"), "nombre del actor", 100),
+         "slug": text(item.get("slug"), 255)}
+        for item in rows(data.get("data"), "resultados de actores")[:10]
+    ]
+
+
+def read_performer(identifier, *, token):
+    identifier = source_id(identifier)
+    payload = decode_response(fetch_api(f"/performers/{identifier}", token))
+    data = record(payload.get("data"), "actor")
+    performer = parse_performer(data)
+    if identifier not in (source_id(data.get("id")), performer["id"]):
+        raise ThePornDBError("El UUID de la respuesta no coincide con el perfil solicitado.")
+    return performer
+
+
+def fetch_portrait(url, *, max_bytes):
+    url = https_url(url)
+    if not url or urlsplit(url).netloc.lower() not in {"cdn.theporndb.net", "thumb.theporndb.net"}:
+        raise ThePornDBError("Selecciona un retrato alojado en el CDN de ThePornDB.")
+    opener = build_opener(RejectRedirects())
+    try:
+        with opener.open(Request(url, headers={"Accept": "image/*"}), timeout=8) as response:
+            content = response.read(max_bytes + 1)
+    except HTTPError as error:
+        error.close()
+        raise ThePornDBError(f"El CDN de ThePornDB respondió con HTTP {error.code}.") from None
+    except OSError:
+        raise ThePornDBError("No se pudo obtener el retrato de ThePornDB.") from None
+    if not content or len(content) > max_bytes:
+        raise ThePornDBError("El retrato está vacío o supera el tamaño permitido.")
+    return content
 
 
 def record(value, label):

@@ -63,6 +63,14 @@ Revisa la salida de la simulación antes de aplicar datos. El modo `--completar-
 
 El token `THEPORNDB_API_TOKEN` es opcional y se configura en el entorno privado del servicio. Con el token, **Importar desde ThePornDB** en Studio permite simular y confirmar el mismo plan. En la CLI consulta la API al omitir `--archivo` y su volumen. Antes de activar el acceso remoto, revisa los términos aplicables a tu cuenta y el uso previsto de los datos. [Contrato oficial de la API](https://api.theporndb.net/specs?openapi.json=)
 
+### Fichas de actores
+
+En Studio, entra a **Clasificación → Actores → Gestionar perfiles**. Selecciona las fichas verificadas que quieras habilitar y usa **Publicar fichas básicas de actores con videos públicos**. La acción habilita los perfiles pendientes con créditos públicos y sin biografía ni años de carrera guardados. Para revisar una ficha con esos campos, ábrela y guarda su estado como **Aprobado**. El reparto del video enlaza las fichas aprobadas.
+
+Dentro de la ficha, **ThePornDB** permite elegir un resultado por nombre o UUID. También muestra las propuestas ya recibidas mediante una importación de escena. **Preparar los campos vacíos para editar** carga la biografía y los años disponibles en el formulario de SoplaX para revisarlos antes de guardar. El nombre y la filmografía salen del catálogo local.
+
+En **Fotos del perfil**, puedes adjuntar un archivo autorizado o copiar un retrato pendiente del CDN de ThePornDB. Para copiarlo, activa **Copiar el retrato de ThePornDB al almacenamiento de SoplaX**, registra la autorización y guarda el recurso como **Aprobado**. La ficha muestra el archivo propio cuando el modo seguro está desactivado.
+
 ## Copiar los medios de S3 a Cloudflare R2
 
 El cambio conserva las claves de los objetos (`upload/videos/`, `upload/Miniaturas/`, `upload/previews/` y las rutas heredadas dentro de `upload/`). No reescribe referencias del catálogo ni agrega migraciones de base de datos. S3 sigue siendo el proveedor predeterminado hasta seleccionar R2 explícitamente.

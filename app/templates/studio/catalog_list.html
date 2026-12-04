@@ -10,9 +10,10 @@
     <h1 class="studio-head__title">{{ kind.plural }}</h1>
     <p class="studio-head__lead">{{ kind.description }} {{ total|miles }} en total.</p>
   </div>
-  {% if can_add %}
+  {% if can_add or kind.slug == "actores" %}
   <div class="studio-head__actions">
-    <a class="button button--secondary" href="{% url 'studio_catalog_add' kind.slug %}">{% studio_icon "plus" %}Agregar varios</a>
+    {% if kind.slug == "actores" %}<a class="button button--secondary" href="{% url 'admin:app_actor_changelist' %}">Gestionar perfiles</a>{% endif %}
+    {% if can_add %}<a class="button button--secondary" href="{% url 'studio_catalog_add' kind.slug %}">{% studio_icon "plus" %}Agregar varios</a>{% endif %}
   </div>
   {% endif %}
 </header>
@@ -63,7 +64,10 @@
         <td class="studio-table__num" data-label="Videos">{{ item.total_videos|miles }}</td>
         {% if can_change or can_delete %}
         <td class="studio-table__actions">
-          {% if can_change %}<a class="button button--ghost button--sm" href="{% url 'studio_catalog_edit' kind.slug item.pk %}">{% studio_icon "edit" %}Editar</a>{% endif %}
+          {% if can_change %}
+            {% if kind.slug == "actores" %}<a class="button button--ghost button--sm" href="{% url 'admin:app_actor_change' item.pk %}">{% studio_icon "edit" %}Editar perfil</a>
+            {% else %}<a class="button button--ghost button--sm" href="{% url 'studio_catalog_edit' kind.slug item.pk %}">{% studio_icon "edit" %}Editar</a>{% endif %}
+          {% endif %}
           {% if can_delete %}<a class="button button--ghost button--sm studio-danger-link" href="{% url 'studio_catalog_delete' kind.slug item.pk %}">{% studio_icon "trash" %}Eliminar</a>{% endif %}
         </td>
         {% endif %}

@@ -51,8 +51,19 @@
   }
 
   .actor-hero__count,
+  .actor-hero__career dt,
   .actor-page__empty {
     color: var(--color-text-muted);
+  }
+
+  .actor-hero__career {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+  }
+
+  .actor-hero__career dd {
+    margin-inline-start: 0;
   }
 
   .actor-hero__bio {

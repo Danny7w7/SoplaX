@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+from PIL import Image
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission
 from django.core.files.storage import FileSystemStorage
@@ -24,7 +25,9 @@ from .models import (
 
 SCENE_ID = "c24e78c5-1495-4405-8a1d-4eb779fb8a23"
 ACTOR_ID = "29129772-945a-4c53-bfbc-4ac201bad931"
+OTHER_ACTOR_ID = "a3b2d63b-a8ef-48fa-9583-336817aad882"
 PHOTO = "https://cdn.example.test/profile.webp"
+PROVIDER_PHOTO = "https://cdn.theporndb.net/profile.webp"
 
 
 def scene_response():
@@ -185,6 +188,99 @@ class ImportacionMetadatosTests(TestCase):
         self.assertEqual(LogEntry.objects.get().user_id, operator.pk)
 
 
+class PerfilThePornDBTests(TestCase):
+    def setUp(self):
+        self.actor = Actor.objects.create(nombre="Ana A.", biografia="Texto local.")
+        self.operator = Usuario.objects.create_superuser("editor", "editor@example.test", "synthetic-pass")
+        self.client.force_login(self.operator)
+        self.url = reverse("admin:app_actor_theporndb", args=[self.actor.pk])
+        self.payload = scene_response()["data"]["performers"][0]["parent"]
+        self.payload["image"] = PROVIDER_PHOTO
+
+    def test_search_and_select_stages_canonical_reference_and_keeps_local_editorial_values(self):
+        with (
+            patch.dict("os.environ", {"THEPORNDB_API_TOKEN": "synthetic-token"}),
+            patch("app.theporndb.build_opener") as opener,
+        ):
+            responses = [
+                {"data": [self.payload]},
+                {"data": {"id": OTHER_ACTOR_ID, "name": "Ana A. 1", "parent": self.payload}},
+                {"data": self.payload},
+            ]
+            opener.return_value.open.side_effect = [BytesIO(json.dumps(item).encode()) for item in responses]
+            result = self.client.post(self.url, {"buscar": "1", "nombre": self.actor.nombre})
+            self.assertContains(result, self.actor.nombre)
+            self.assertContains(result, ACTOR_ID)
+            self.assertFalse(ReferenciaMetadatos.objects.exists())
+            search = opener.return_value.open.call_args.args[0]
+            self.assertIn("/performers?q=Ana+A.", search.full_url)
+            self.assertRedirects(self.client.post(self.url, {"identificador": OTHER_ACTOR_ID}), self.url)
+            self.assertEqual(opener.return_value.open.call_args.args[0].full_url,
+                             f"https://api.theporndb.net/performers/{OTHER_ACTOR_ID}")
+            self.assertRedirects(self.client.post(self.url, {"identificador": ACTOR_ID}), self.url)
+
+        reference = self.actor.referencias_metadatos.get()
+        self.assertEqual(reference.identificador, ACTOR_ID)
+        self.assertNotIn("birthday", reference.datos)
+        self.assertNotIn("ethnicity", reference.datos)
+        self.assertEqual(reference.datos["inicio_carrera"], 2020)
+        self.assertEqual(RecursoMetadato.objects.get(referencia=reference).estado, EstadoRevision.PENDIENTE)
+        self.assertEqual(LogEntry.objects.count(), 1)
+        change = reverse("admin:app_actor_change", args=[self.actor.pk])
+        response = self.client.get(change, {"propuesta": reference.pk})
+        form = response.context["adminform"].form
+        self.assertEqual(form["biografia"].value(), "Texto local.")
+        self.assertEqual(form["inicio_carrera"].value(), 2020)
+        self.actor.refresh_from_db()
+        self.assertIsNone(self.actor.inicio_carrera)
+        self.assertEqual(self.actor.estado, EstadoRevision.PENDIENTE)
+
+    def test_refuses_a_canonical_profile_already_linked_to_another_actor(self):
+        other = Actor.objects.create(nombre="Otro perfil")
+        ReferenciaMetadatos.objects.create(
+            actor=other, tipo="actor", proveedor="theporndb", identificador=ACTOR_ID, nombre=other.nombre,
+        )
+        with (
+            patch.dict("os.environ", {"THEPORNDB_API_TOKEN": "synthetic-token"}),
+            patch("app.theporndb.build_opener") as opener,
+        ):
+            opener.return_value.open.return_value = BytesIO(json.dumps({"data": self.payload}).encode())
+            result = self.client.post(self.url, {"identificador": ACTOR_ID})
+        self.assertContains(result, "ya está vinculado")
+        self.assertFalse(self.actor.referencias_metadatos.exists())
+        self.assertFalse(RecursoMetadato.objects.exists())
+
+    def test_authorized_retrato_can_be_copied_and_published_from_own_storage(self):
+        reference = ReferenciaMetadatos.objects.create(
+            actor=self.actor, tipo="actor", proveedor="theporndb", identificador=ACTOR_ID, nombre=self.actor.nombre,
+        )
+        asset = RecursoMetadato.objects.create(actor=self.actor, referencia=reference, tipo="retrato", url_origen=PROVIDER_PHOTO)
+        url = reverse("admin:app_recursometadato_change", args=[asset.pk])
+        form = {
+            "actor": self.actor.pk, "referencia": reference.pk, "tipo": "retrato", "orden": 0,
+            "url_origen": asset.url_origen, "estado": "aprobado", "copiar_retrato": "on",
+        }
+        with patch("app.theporndb.build_opener") as opener:
+            missing = self.client.post(url, form)
+            self.assertContains(missing, "referencia de autorización")
+            forged = self.client.post(url, {**form, "autorizacion": "Licencia 1", "url_origen": "https://example.test/other"})
+            self.assertContains(forged, "retrato original")
+            opener.assert_not_called()
+
+            data = BytesIO()
+            Image.new("RGB", (64, 64), (89, 37, 149)).save(data, "PNG")
+            opener.return_value.open.return_value = BytesIO(data.getvalue())
+            with TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media, DEVELOPMENT=True):
+                saved = self.client.post(url, {**form, "autorizacion": "Licencia 1"})
+                self.assertRedirects(saved, reverse("admin:app_recursometadato_changelist"))
+                asset.refresh_from_db()
+                self.assertEqual(asset.estado, EstadoRevision.APROBADO)
+                with asset.archivo.open("rb") as file, Image.open(file) as portrait:
+                    self.assertEqual(portrait.format, "WEBP")
+            self.assertEqual(opener.return_value.open.call_args.args[0].full_url, PROVIDER_PHOTO)
+            self.assertIsNone(opener.return_value.open.call_args.args[0].get_header("Authorization"))
+
+
 @override_settings(DEVELOPMENT=True, SFW_ENABLED=True)
 class PublicacionMetadatosTests(TestCase):
     def setUp(self):
@@ -202,7 +298,6 @@ class PublicacionMetadatosTests(TestCase):
         perfil = self.actor.get_absolute_url()
         self.assertContains(self.client.get(perfil), self.video.nombre)
         self.assertNotContains(self.client.get(perfil), PHOTO)
-
         recurso.archivo = "upload/metadatos/portrait.webp"
         recurso.estado = EstadoRevision.APROBADO
         recurso.autorizacion = "permiso editorial"
@@ -211,6 +306,46 @@ class PublicacionMetadatosTests(TestCase):
         self.client.cookies["soplax_sfw"] = "0"
         self.assertContains(self.client.get(perfil), "portrait.webp")
         self.assertNotContains(self.client.get(perfil), PHOTO)
+
+    def test_bulk_approval_makes_the_credited_profiles_reachable_without_importing_data(self):
+        second = Actor.objects.create(nombre="Segundo perfil")
+        withdrawn = Actor.objects.create(nombre="Perfil retirado", estado=EstadoRevision.RETIRADO)
+        no_public_video = Actor.objects.create(nombre="Sin créditos públicos")
+        pending_bio = Actor.objects.create(nombre="Con borrador editorial", biografia="Borrador sin revisar")
+        protected = Videos.objects.create(nombre="Un video por revisar", video="upload/videos/private.mp4", visitas=0)
+        DerechosVideo.objects.create(video=protected)
+        protected.actores.add(self.actor, no_public_video)
+        self.video.actores.add(second, withdrawn, pending_bio)
+        ReferenciaMetadatos.objects.create(
+            actor=self.actor, tipo="actor", proveedor="theporndb", identificador=ACTOR_ID,
+            nombre=self.actor.nombre, datos={"biografia": "Texto externo sin revisar"},
+        )
+        url = reverse("admin:app_actor_changelist")
+        data = {
+            "action": "publicar_fichas_basicas",
+            "_selected_action": [self.actor.pk, second.pk, withdrawn.pk, no_public_video.pk, pending_bio.pk],
+        }
+        operator = Usuario.objects.create_user("editor", is_staff=True)
+        operator.user_permissions.add(Permission.objects.get(codename="view_actor"))
+        self.client.force_login(operator)
+        self.client.post(url, data)
+        self.assertFalse(Actor.objects.filter(estado=EstadoRevision.APROBADO).exists())
+
+        operator.user_permissions.add(Permission.objects.get(codename="change_actor"))
+        self.assertRedirects(self.client.post(url, data), url)
+        self.assertCountEqual(Actor.objects.filter(estado=EstadoRevision.APROBADO), [self.actor, second])
+        self.assertRedirects(self.client.post(url, data), url)
+        self.assertEqual(LogEntry.objects.count(), 2)
+        video = self.client.get(self.video.get_absolute_url())
+        for actor in (self.actor, second):
+            profile_url = actor.get_absolute_url()
+            self.assertContains(video, f'href="{profile_url}"')
+            profile = self.client.get(profile_url)
+            self.assertContains(profile, self.video.nombre)
+            self.assertNotContains(profile, protected.nombre)
+            self.assertNotContains(profile, "Texto externo sin revisar")
+        for actor in (withdrawn, no_public_video, pending_bio):
+            self.assertEqual(self.client.get(actor.get_absolute_url()).status_code, 404)
 
     def test_review_and_withdrawal_control_all_public_video_routes(self):
         rights = DerechosVideo.objects.create(video=self.video)

@@ -7,8 +7,8 @@ from io import StringIO
 from django import forms
 from django.contrib import admin, messages
 from django.core import signing
-from django.core.exceptions import PermissionDenied
-from django.core.files.uploadedfile import UploadedFile
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 from django.core.management.base import CommandError
 from django.db import DatabaseError, transaction
 from django.db.models import Exists, OuterRef
@@ -18,17 +18,17 @@ from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 
-from .metadata_import import plan_import
+from .metadata_import import plan_actor_source, plan_import
 from .metadata_models import nombre_normalizado
 from .models import (
     Actor, AliasActor, DerechosVideo, EstadoRevision, Estudio, HuellaVideo, MarcadorVideo,
     RecursoMetadato, ReferenciaMetadatos, Videos,
 )
 from .sfw import sfw_active
-from .theporndb import ThePornDBError, read_scene
-from .video_uploads import store_video_uploads, validate_thumbnail_upload, validate_video_upload
+from .theporndb import PROVEEDOR, ThePornDBError, fetch_portrait, read_performer, read_scene, search_performers
+from .video_uploads import MIB, THUMBNAIL_LIMIT_MIB, store_video_uploads, validate_thumbnail_upload, validate_video_upload
 
 
 class AliasInline(admin.TabularInline):
@@ -46,6 +46,14 @@ class FusionActorForm(forms.Form):
         self.fields["destino"].queryset = Actor.objects.exclude(pk=actor.pk).exclude(estado=EstadoRevision.RETIRADO)
 
 
+class BuscarActorFuenteForm(forms.Form):
+    nombre = forms.CharField(max_length=100, label="Nombre artístico")
+
+
+class SeleccionarActorFuenteForm(forms.Form):
+    identificador = forms.UUIDField(label="UUID del perfil en ThePornDB")
+
+
 @admin.register(Actor)
 class ActorAdmin(admin.ModelAdmin):
     list_display = ("nombre", "estado", "inicio_carrera", "fin_carrera")
@@ -53,6 +61,53 @@ class ActorAdmin(admin.ModelAdmin):
     search_fields = ("nombre", "alias_profesionales__nombre")
     readonly_fields = ("creado_en", "actualizado_en")
     inlines = (AliasInline,)
+    actions = ("publicar_fichas_basicas",)
+
+    def view_on_site(self, obj):
+        if obj.estado == EstadoRevision.APROBADO:
+            return obj.get_absolute_url()
+
+    @admin.action(description="Publicar fichas básicas de actores con videos públicos", permissions=["change"])
+    def publicar_fichas_basicas(self, request, queryset):
+        public_videos = Videos.objects.publicos().exclude(video="").filter(actores=OuterRef("pk"))
+        with transaction.atomic():
+            actors = list(Actor.objects.select_for_update().filter(
+                Exists(public_videos), pk__in=queryset.order_by().values("pk"), estado=EstadoRevision.PENDIENTE,
+                biografia="", inicio_carrera__isnull=True, fin_carrera__isnull=True,
+            ).order_by("pk"))
+            for actor in actors:
+                actor.estado = EstadoRevision.APROBADO
+                actor.save(update_fields=["estado", "actualizado_en"])
+                self.log_change(request, actor, "Se publicó la ficha básica con sus videos de SoplaX.")
+        if actors:
+            self.message_user(request, f"Fichas básicas publicadas: {len(actors)}.", messages.SUCCESS)
+        else:
+            self.message_user(request, "La selección no contiene fichas básicas pendientes con videos públicos.", messages.WARNING)
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        proposal = request.GET.get("propuesta")
+        if (request.method != "GET" or not proposal or not obj or not self.has_change_permission(request, obj)
+                or not request.user.has_perm("app.change_referenciametadatos")):
+            return form
+        try:
+            identifier = forms.IntegerField(min_value=1, max_value=2**63 - 1).clean(proposal)
+        except ValidationError:
+            return form
+        source = obj.referencias_metadatos.filter(pk=identifier, proveedor=PROVEEDOR).exclude(
+            estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO),
+        ).first()
+        if source is None:
+            return form
+        initial = {field: source.datos[field] for field in ("biografia", "inicio_carrera", "fin_carrera")
+                   if field in form.base_fields and not getattr(obj, field) and source.datos.get(field)}
+
+        class PerfilConPropuestaForm(form):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.initial.update(initial)
+
+        return PerfilConPropuestaForm
 
     def get_readonly_fields(self, request, obj=None):
         if request.user.is_superuser and obj and obj.estado != EstadoRevision.RETIRADO:
@@ -66,8 +121,54 @@ class ActorAdmin(admin.ModelAdmin):
     def get_urls(self):
         return [
             path("<int:pk>/fusionar/", self.admin_site.admin_view(self.fusionar), name="app_actor_fusionar"),
+            path("<int:pk>/theporndb/", self.admin_site.admin_view(require_http_methods(["GET", "POST"])(self.theporndb)),
+                 name="app_actor_theporndb"),
             *super().get_urls(),
         ]
+
+    def theporndb(self, request, pk):
+        actor = self.get_object(request, str(pk))
+        if not actor or actor.estado == EstadoRevision.RETIRADO:
+            raise Http404
+        if not self.has_change_permission(request, actor) or not request.user.has_perm("app.change_referenciametadatos"):
+            raise PermissionDenied
+
+        search = request.method == "POST" and "buscar" in request.POST
+        select = request.method == "POST" and not search
+        search_form = BuscarActorFuenteForm(request.POST if search else None, initial={"nombre": actor.nombre})
+        select_form = SeleccionarActorFuenteForm(request.POST if select else None)
+        token = os.getenv("THEPORNDB_API_TOKEN", "")
+        results = None
+        if search and search_form.is_valid():
+            try:
+                results = search_performers(search_form.cleaned_data["nombre"], token=token)
+            except ThePornDBError as error:
+                search_form.add_error(None, str(error))
+        if select and select_form.is_valid():
+            try:
+                performer = read_performer(select_form.cleaned_data["identificador"], token=token)
+                with transaction.atomic():
+                    plan = plan_actor_source(actor, performer, provider=PROVEEDOR)
+                    plan.apply()
+                    if plan.records:
+                        self.log_change(request, actor, f"Propuesta de ThePornDB guardada. {plan.summary()}")
+            except (ThePornDBError, CommandError) as error:
+                select_form.add_error(None, str(error))
+            except (Actor.DoesNotExist, DatabaseError):
+                select_form.add_error(None, "La operación se revirtió. Vuelve a revisar el perfil.")
+            else:
+                self.message_user(request, "Propuesta guardada para revisión." if plan.records else "La propuesta está al día.")
+                return redirect("admin:app_actor_theporndb", pk)
+
+        sources = actor.referencias_metadatos.filter(proveedor=PROVEEDOR, tipo=ReferenciaMetadatos.Tipo.ACTOR).exclude(
+            estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO),
+        )
+        portraits = actor.recursos_metadatos.filter(referencia__in=sources, tipo=RecursoMetadato.Tipo.RETRATO)
+        return TemplateResponse(request, "admin/app/actor/theporndb.html", {
+            **self.admin_site.each_context(request), "title": f"ThePornDB · {actor.nombre}",
+            "actor": actor, "sources": sources, "portraits": portraits,
+            "search_form": search_form, "select_form": select_form, "results": results,
+        })
 
     def fusionar(self, request, pk):
         if not request.user.is_superuser:
@@ -230,7 +331,18 @@ class MarcadorVideoAdmin(admin.ModelAdmin):
         return "Por revisar"
 
 
+def puede_copiar_retrato(resource):
+    return bool(resource and resource.pk and resource.actor_id and resource.referencia_id
+                and resource.tipo == RecursoMetadato.Tipo.RETRATO and resource.url_origen and not resource.archivo
+                and resource.estado == EstadoRevision.PENDIENTE and resource.referencia.proveedor == PROVEEDOR)
+
+
 class RecursoMetadatoForm(forms.ModelForm):
+    copiar_retrato = forms.BooleanField(
+        label="Copiar el retrato de ThePornDB al almacenamiento de SoplaX", required=False,
+        help_text="Selecciona Aprobado e indica la autorización de uso para guardar una copia.",
+    )
+
     class Meta:
         model = RecursoMetadato
         fields = "__all__"
@@ -243,6 +355,27 @@ class RecursoMetadatoForm(forms.ModelForm):
             return validate_video_upload(file)
         return validate_thumbnail_upload(file)
 
+    def clean(self):
+        data = super().clean()
+        if not data.get("copiar_retrato") or self.errors:
+            return data
+        resource = self.instance
+        if (not puede_copiar_retrato(resource) or data.get("url_origen") != resource.url_origen
+                or data.get("actor") != resource.actor or data.get("referencia") != resource.referencia
+                or data.get("tipo") != resource.tipo or data.get("video") or data.get("estudio")):
+            self.add_error("copiar_retrato", "Conserva el retrato original y su referencia para copiarlo.")
+        elif data.get("estado") != EstadoRevision.APROBADO or not data.get("autorizacion"):
+            self.add_error("copiar_retrato", "Selecciona Aprobado e indica la referencia de autorización de uso.")
+        elif data.get("archivo"):
+            self.add_error("copiar_retrato", "Selecciona una sola fuente para el archivo.")
+        else:
+            try:
+                content = fetch_portrait(resource.url_origen, max_bytes=THUMBNAIL_LIMIT_MIB * MIB)
+                data["archivo"] = validate_thumbnail_upload(SimpleUploadedFile("retrato", content))
+            except (ThePornDBError, ValidationError) as error:
+                self.add_error("copiar_retrato", error if isinstance(error, ValidationError) else str(error))
+        return data
+
 
 @admin.register(RecursoMetadato)
 class RecursoMetadatoAdmin(admin.ModelAdmin):
@@ -253,12 +386,21 @@ class RecursoMetadatoAdmin(admin.ModelAdmin):
     search_fields = ("actor__nombre", "video__nombre", "estudio__nombre", "url_origen")
     raw_id_fields = ("video", "actor", "estudio", "referencia")
 
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        return fields if puede_copiar_retrato(obj) else [field for field in fields if field != "copiar_retrato"]
+
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
         field = form.base_fields.get("archivo")
         if sfw_active(request) and field:
             field.widget = forms.FileInput()
         return form
+
+    def save_model(self, request, obj, form, change):
+        fields = ("archivo",) if isinstance(form.cleaned_data.get("archivo"), UploadedFile) else ()
+        with store_video_uploads(obj, fields=fields):
+            super().save_model(request, obj, form, change)
 
 
 class OtrasCoincidencias(admin.SimpleListFilter):

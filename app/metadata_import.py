@@ -107,6 +107,33 @@ def stage_resources(plan, source, existing, items, **owner):
             plan.save(RecursoMetadato(referencia=source, **owner, **item))
 
 
+def plan_actor_source(actor, performer, *, provider):
+    actor = Actor.objects.select_for_update().get(pk=actor.pk)
+    if actor.estado == EstadoRevision.RETIRADO:
+        raise CommandError("El perfil está retirado.")
+    kind = ReferenciaMetadatos.Tipo.ACTOR
+    references = ReferenciaMetadatos.objects.select_for_update().filter(
+        Q(actor=actor) | Q(identificador=performer["id"]), proveedor=provider, tipo=kind,
+    ).order_by("pk")
+    by_key = {}
+    data = performer["datos"].copy()
+    assets = {}
+    for source in references:
+        if source.actor_id != actor.pk:
+            raise CommandError("Este perfil de ThePornDB ya está vinculado a otro actor.")
+        if source.identificador != performer["id"]:
+            raise CommandError("El actor ya tiene otro perfil de este proveedor. Revisa su identidad.")
+        by_key[kind, source.identificador] = source
+        if "creditos" in source.datos:
+            data["creditos"] = source.datos["creditos"]
+        assets[source.pk] = set(RecursoMetadato.objects.filter(referencia=source).values_list("tipo", "url_origen"))
+
+    plan = ImportPlan()
+    reference = source_reference(plan, by_key, provider, kind, {**performer, "datos": data}, actor=actor)
+    stage_resources(plan, reference, assets, performer["recursos"], actor=actor)
+    return plan
+
+
 def name_index(items):
     result = {}
     for item in items:

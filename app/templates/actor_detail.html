@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n static %}
+{% load i18n l10n static %}
 
 {% block title %}{{ actor.nombre }} · SoplaX{% endblock %}
 {% block description %}{% if actor.biografia %}{{ actor.biografia|truncatechars:155 }}{% else %}{% blocktranslate with name=actor.nombre %}Videos featuring {{ name }} on SoplaX.{% endblocktranslate %}{% endif %}{% endblock %}
@@ -20,12 +20,18 @@
     <div class="actor-hero__details">
       <h1 id="actor-name">{{ actor.nombre }}</h1>
       <p class="actor-hero__count">{% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}</p>
+      {% if actor.inicio_carrera or actor.fin_carrera %}
+      <dl class="actor-hero__career">
+        {% if actor.inicio_carrera %}<div><dt>{% translate "Career started" %}</dt><dd>{{ actor.inicio_carrera|unlocalize }}</dd></div>{% endif %}
+        {% if actor.fin_carrera %}<div><dt>{% translate "Career ended" %}</dt><dd>{{ actor.fin_carrera|unlocalize }}</dd></div>{% endif %}
+      </dl>
+      {% endif %}
       {% if actor.biografia %}<p class="actor-hero__bio">{{ actor.biografia|linebreaksbr }}</p>{% endif %}
     </div>
   </header>
 
   <section aria-labelledby="actor-videos">
-    <header class="catalog__head"><h2 class="catalog__title" id="actor-videos">Videos</h2></header>
+    <header class="catalog__head"><h2 class="catalog__title" id="actor-videos">{% translate "Videos" %}</h2></header>
     {% if page.object_list %}
       <ul class="video-grid" role="list">
         {% for video in page.object_list %}

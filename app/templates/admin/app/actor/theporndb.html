@@ -1,0 +1,64 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<p><a href="{% url 'admin:app_actor_change' actor.pk %}">← Editar perfil de {{ actor.nombre }}</a></p>
+
+{% for source in sources %}
+  <section class="module" aria-labelledby="source-{{ source.pk }}">
+    <h2 id="source-{{ source.pk }}">Propuesta de {{ source.nombre }}</h2>
+    <dl>
+      <dt>UUID</dt><dd>{{ source.identificador }}</dd>
+      {% if source.datos.biografia %}<dt>Biografía</dt><dd>{{ source.datos.biografia|linebreaksbr }}</dd>{% endif %}
+      {% if source.datos.inicio_carrera %}<dt>Inicio de carrera</dt><dd>{{ source.datos.inicio_carrera }}</dd>{% endif %}
+      {% if source.datos.fin_carrera %}<dt>Fin de carrera</dt><dd>{{ source.datos.fin_carrera }}</dd>{% endif %}
+    </dl>
+    <p><a href="{% url 'admin:app_actor_change' actor.pk %}?propuesta={{ source.pk }}">Preparar los campos vacíos para editar</a></p>
+    <form method="post">
+      {% csrf_token %}
+      <button type="submit" class="button" name="identificador" value="{{ source.identificador }}">Actualizar propuesta</button>
+    </form>
+  </section>
+{% endfor %}
+
+{% if perms.app.change_recursometadato or perms.app.view_recursometadato %}
+  {% if portraits %}
+    <section class="module" aria-labelledby="portraits">
+      <h2 id="portraits">Retratos de origen</h2>
+      <ul>
+        {% for portrait in portraits %}
+          <li><a href="{% url 'admin:app_recursometadato_change' portrait.pk %}">{{ portrait.variante|default:"Retrato principal"|capfirst }} · {{ portrait.get_estado_display }}</a></li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endif %}
+
+<section class="module" aria-labelledby="find-source">
+  <h2 id="find-source">Buscar en ThePornDB</h2>
+  <form method="post">
+    {% csrf_token %}
+    {{ search_form.as_p }}
+    <button class="button" type="submit" name="buscar" value="1">Buscar perfiles</button>
+  </form>
+  {% if results != None %}
+    {% if results %}
+      <form method="post">
+        {% csrf_token %}
+        <ul>
+          {% for result in results %}
+            <li><button class="button" type="submit" name="identificador" value="{{ result.id }}">Usar {{ result.nombre }}</button>
+              {% if result.slug %}{{ result.slug }} · {% endif %}{{ result.id }}</li>
+          {% endfor %}
+        </ul>
+      </form>
+    {% else %}
+      <p>Sin resultados. Prueba con otro nombre artístico o usa el UUID.</p>
+    {% endif %}
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {{ select_form.as_p }}
+    <button class="button" type="submit">Guardar propuesta por UUID</button>
+  </form>
+</section>
+{% endblock %}

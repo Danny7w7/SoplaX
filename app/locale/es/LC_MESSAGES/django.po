@@ -762,6 +762,12 @@ msgstr "Ver anunciante"
 msgid "Volume"
 msgstr "Volumen"
 
+msgid "Career started"
+msgstr "Inicio de carrera"
+
+msgid "Career ended"
+msgstr "Fin de carrera"
+
 msgid ""
 "We could not save your choice. Google Analytics has stopped on this page. Check the essential "
 "cookies for this site and try again."
