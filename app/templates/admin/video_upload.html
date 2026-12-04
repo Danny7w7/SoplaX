@@ -26,7 +26,7 @@
     {% if form.errors %}
     <div class="form-alert" role="alert">
       {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
-      <p>Vuelve a seleccionar los archivos antes de publicar.</p>
+      <p>Vuelve a seleccionar los archivos para guardar el video.</p>
     </div>
     {% endif %}
     <div class="video-upload__grid">
@@ -38,13 +38,15 @@
           {% include "admin/video_upload_field.html" with field=form.es_premium only %}
         </div>
 
-        <details class="video-upload__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors %} open{% endif %}>
+        <details class="video-upload__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or form.estudio.errors or form.fecha_estreno.errors %} open{% endif %}>
           <summary>Clasificación (opcional)</summary>
           <div class="video-upload__classification-fields">
             {% include "admin/video_upload_field.html" with field=form.idioma only %}
             {% include "admin/video_upload_field.html" with field=form.categorias only %}
             {% include "admin/video_upload_field.html" with field=form.actores only %}
             {% include "admin/video_upload_field.html" with field=form.posturas only %}
+            {% include "admin/video_upload_field.html" with field=form.estudio only %}
+            {% include "admin/video_upload_field.html" with field=form.fecha_estreno only %}
           </div>
         </details>
       </section>
@@ -66,8 +68,8 @@
     {% include "partials/upload_progress.html" %}
 
     <div class="video-upload__actions">
-      <p>El video aparecerá en el catálogo al publicarlo.</p>
-      <button class="button button--primary button--lg" type="submit" name="_publish" value="1">Publicar video</button>
+      <p>La revisión de derechos habilita la publicación del video.</p>
+      <button class="button button--primary button--lg" type="submit" name="_publish" value="1">Guardar para revisión</button>
     </div>
   </form>
 </div>

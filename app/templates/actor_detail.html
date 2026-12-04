@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ actor.nombre }} · SoplaX{% endblock %}
+{% block description %}{% if actor.biografia %}{{ actor.biografia|truncatechars:155 }}{% else %}Videos de {{ actor.nombre }} en SoplaX.{% endif %}{% endblock %}
+{% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'css/pages/actor.css' %}">{% endblock %}
+
+{% block content %}
+<div class="container actor-page">
+  <a class="button button--sm actor-page__back" href="{% url 'home' %}"><span aria-hidden="true">←</span> Catálogo</a>
+  <header class="actor-hero" aria-labelledby="actor-name">
+    <div class="actor-hero__photo" aria-hidden="true">
+      {% if portrait %}
+        <img src="{{ portrait.url }}" width="320" height="320" alt="" decoding="async" referrerpolicy="no-referrer">
+      {% else %}
+        <span>{{ actor.nombre|slice:":1" }}</span>
+      {% endif %}
+    </div>
+    <div class="actor-hero__details">
+      <h1 id="actor-name">{{ actor.nombre }}</h1>
+      <p class="actor-hero__count">{{ page.paginator.count }} {{ page.paginator.count|pluralize:"video,videos" }}</p>
+      {% if actor.biografia %}<p class="actor-hero__bio">{{ actor.biografia|linebreaksbr }}</p>{% endif %}
+    </div>
+  </header>
+
+  <section aria-labelledby="actor-videos">
+    <header class="catalog__head"><h2 class="catalog__title" id="actor-videos">Videos</h2></header>
+    {% if page.object_list %}
+      <ul class="video-grid" role="list">
+        {% for video in page.object_list %}
+          <li>{% include "partials/video_card.html" with video=video lazy_thumbnail=True sfw_active=sfw_active only %}</li>
+        {% endfor %}
+      </ul>
+      {% include "partials/pagination.html" %}
+    {% else %}
+      <p class="actor-page__empty">Aún no hay videos en este perfil.</p>
+    {% endif %}
+  </section>
+
+  {% if gallery %}
+  <section aria-labelledby="actor-gallery">
+    <header class="catalog__head"><h2 class="catalog__title" id="actor-gallery">Galería</h2></header>
+    <ul class="actor-gallery" role="list">
+      {% for image in gallery %}
+        <li><img src="{{ image.url }}" width="240" height="300" alt="{{ actor.nombre }} · Foto {{ forloop.counter }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

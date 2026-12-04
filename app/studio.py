@@ -25,7 +25,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_safe
 
 from .forms import AccountSetPasswordForm
-from .models import Actor, Categoria, Idioma, Postura, ReproduccionesDiarias, Usuario, Videos, normalize_account_email
+from .models import (
+    Actor, AliasActor, Categoria, DerechosVideo, EstadoRevision, Estudio, HuellaVideo, Idioma, MarcadorVideo,
+    Postura, RecursoMetadato, ReferenciaMetadatos, ReproduccionesDiarias, Usuario, Videos, normalize_account_email,
+)
 from .seo.rules import PERMISSIONS as SEO_PERMISSIONS
 
 
@@ -299,7 +302,7 @@ def dashboard(request):
     context = {"stats": stats, "actions": actions}
 
     if has_model_perm(user, "view", Videos):
-        totals = Videos.objects.aggregate(
+        totals = Videos.objects.publicos().aggregate(
             total=Count("pk"), visits=Sum("visitas"), premium=Count("pk", filter=Q(es_premium=True))
         )
         stats.append({
@@ -357,6 +360,31 @@ def dashboard(request):
         })
         actions.append({"label": "Nuevo usuario", "url": reverse("studio_user_add")})
 
+    panels = [
+        (Actor, "Perfiles por revisar", Actor.objects.filter(estado=EstadoRevision.PENDIENTE), "?estado__exact=pendiente"),
+        (Estudio, "Productoras y redes", Estudio.objects.all(), ""),
+        (ReferenciaMetadatos, "Videos con fuente", ReferenciaMetadatos.objects.filter(tipo="video").values("video_id").distinct(),
+         "?tipo__exact=video"),
+        (ReferenciaMetadatos, "Etiquetas por revisar", ReferenciaMetadatos.objects.filter(tipo="etiqueta", estado=EstadoRevision.PENDIENTE),
+         "?tipo__exact=etiqueta&estado__exact=pendiente"),
+        (AliasActor, "Alias profesionales", None, ""),
+        (MarcadorVideo, "Marcadores pendientes", MarcadorVideo.objects.filter(estado=EstadoRevision.PENDIENTE),
+         "?estado__exact=pendiente"),
+        (RecursoMetadato, "Recursos pendientes", RecursoMetadato.objects.filter(estado=EstadoRevision.PENDIENTE),
+         "?estado__exact=pendiente"),
+        (HuellaVideo, "Coincidencias de archivo", None, "?coincidencia=si"),
+        (DerechosVideo, "Revisiones de derechos", DerechosVideo.objects.filter(estado=EstadoRevision.PENDIENTE),
+         "?estado__exact=pendiente"),
+    ]
+    context["metadata_panels"] = [
+        {"label": label, "value": query.count() if query is not None else None,
+         "url": reverse(f"admin:app_{model._meta.model_name}_changelist") + parameters}
+        for model, label, query, parameters in panels if has_model_perm(user, "view", model)
+    ]
+    if has_model_perm(user, "change", ReferenciaMetadatos) and has_model_perm(user, "change", Videos):
+        context["metadata_panels"].insert(0, {
+            "label": "Importar desde ThePornDB", "value": None, "url": reverse("admin:app_referenciametadatos_importar"),
+        })
     return render(request, "studio/dashboard.html", context)
 
 
@@ -535,6 +563,13 @@ ROLE_MODELS = (
     (Actor, "Actores"),
     (Idioma, "Idiomas"),
     (Postura, "Posturas"),
+    (Estudio, "Estudios"),
+    (AliasActor, "Alias profesionales"),
+    (ReferenciaMetadatos, "Referencias de metadatos"),
+    (MarcadorVideo, "Marcadores"),
+    (HuellaVideo, "Huellas de video"),
+    (RecursoMetadato, "Recursos de metadatos"),
+    (DerechosVideo, "Derechos"),
 )
 ROLE_ACTIONS = (("view", "Ver"), ("add", "Crear"), ("change", "Editar"), ("delete", "Eliminar"))
 

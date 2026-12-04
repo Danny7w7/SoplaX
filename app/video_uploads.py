@@ -8,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 from django.http import JsonResponse
 from PIL import Image, ImageOps
 
-from .models import Videos
+from .models import DerechosVideo, EstadoRevision, Videos
 from .video_durations import VideoDurationError, read_uploaded_video_duration
 
 
@@ -23,6 +23,13 @@ THUMBNAIL_ACCEPT = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
 THUMBNAIL_HELP = f"JPG, PNG o WebP · hasta {THUMBNAIL_LIMIT_MIB} MiB · se optimiza a WebP, hasta 960 × 540 px."
 THUMBNAIL_SIZE = (960, 540)
 WEBP_QUALITY = 82
+
+
+def iniciar_revision_derechos(video, *, using):
+    DerechosVideo.objects.using(using).update_or_create(video=video, defaults={
+        "estado": EstadoRevision.PENDIENTE, "distribucion": False,
+        "mayoria_edad": False, "consentimiento": False,
+    })
 
 
 def wants_upload_json(request):
@@ -115,6 +122,8 @@ class VideoUploadForm(VideoFileForm):
             "categorias",
             "actores",
             "posturas",
+            "estudio",
+            "fecha_estreno",
         )
         labels = {"nombre": "Título", "descripcion": "Descripción", "es_premium": "Contenido premium"}
         help_texts = {
@@ -127,6 +136,8 @@ class VideoUploadForm(VideoFileForm):
             "categorias": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
             "actores": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
             "posturas": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
+            "estudio": forms.Select(attrs={"class": "input"}),
+            "fecha_estreno": forms.DateInput(attrs={"class": "input", "type": "date"}, format="%Y-%m-%d"),
         }
 
 

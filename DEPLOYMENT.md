@@ -36,6 +36,33 @@ El servicio de Compose guarda los datos de PostgreSQL 18 en el volumen `postgres
 
 Ejecuta las migraciones y `createsuperuser` únicamente contra la instancia PostgreSQL destinada a SoplaX.
 
+## Metadatos y revisión del catálogo
+
+Los videos, actores, estudios, alias y archivos propios se editan en SoplaX. Las referencias externas guardan su proveedor y su identificador junto a los valores de origen. La migración `0014` traslada las referencias, galerías y marcadores del piloto anterior a este esquema.
+
+En Studio, abre **Metadatos y revisión**. Las fichas de Django Admin gestionan permisos, historial y estados. Los recursos importados llegan como referencias pendientes. Para usar una foto en un perfil, adjunta un archivo propio, registra su autorización y aprueba el recurso y el perfil. Los marcadores se revisan contra la duración medida del video en la administración.
+
+Las nuevas cargas y los reemplazos de MP4 requieren revisión antes de aparecer en el catálogo. Revisa distribución, mayoría de edad, consentimiento, restricciones y vigencia en **Derechos**. El expediente puede identificarse mediante una referencia interna o un PDF. Los PDF se descargan con permiso de edición de derechos y cada descarga queda en el historial. En S3/R2, conserva privado el prefijo `derechos-privados/` y concede al backend acceso a ese prefijo. Los videos históricos ingresan al control al abrir una revisión o reemplazar su archivo.
+
+### Simular el piloto
+
+Transfiere `seeds/theporndb-piloto.json` a `seeds/` mediante WinSCP, junto al archivo de Compose. Confirma que el destino de la migración es PostgreSQL de SoplaX. Sustituye el ID, el título y el UUID del ejemplo por los del video que vas a revisar.
+
+```sh
+docker compose --env-file .env.production build web
+docker compose --env-file .env.production run --rm --no-deps web python manage.py migrate --noinput
+docker compose --env-file .env.production run --rm --no-deps \
+  -v "$(pwd)/seeds/theporndb-piloto.json:/run/soplax-seed/theporndb-piloto.json:ro" \
+  web python manage.py importar_theporndb --dry-run \
+  --video 123 --titulo-esperado "Video de ejemplo" \
+  --escena 00000000-0000-4000-8000-000000000001 \
+  --archivo /run/soplax-seed/theporndb-piloto.json
+```
+
+Revisa la salida de la simulación antes de aplicar datos. El modo `--completar-vacios` incluye texto, estreno y clasificaciones locales vacías cuando correspondan. Las equivalencias se aprueban desde las referencias de etiquetas. Para firmar una aplicación en el historial del video, indica `--usuario` con el usuario administrador autorizado.
+
+El token `THEPORNDB_API_TOKEN` es opcional y se configura en el entorno privado del servicio. Con el token, **Importar desde ThePornDB** en Studio permite simular y confirmar el mismo plan. En la CLI consulta la API al omitir `--archivo` y su volumen. Antes de activar el acceso remoto, revisa los términos aplicables a tu cuenta y el uso previsto de los datos. [Contrato oficial de la API](https://api.theporndb.net/specs?openapi.json=)
+
 ## Copiar los medios de S3 a Cloudflare R2
 
 El cambio conserva las claves de los objetos (`upload/videos/`, `upload/Miniaturas/`, `upload/previews/` y las rutas heredadas dentro de `upload/`). No reescribe referencias del catálogo ni agrega migraciones de base de datos. S3 sigue siendo el proveedor predeterminado hasta seleccionar R2 explícitamente.

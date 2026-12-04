@@ -91,7 +91,7 @@ class VideoUploadTests(TestCase):
         self.assert_no_publication()
         self.assertEqual(self.saved_files(), [])
 
-    def test_staff_can_publish_with_catalog_metadata(self):
+    def test_staff_can_stage_video_with_catalog_metadata(self):
         self.client.force_login(self.publisher)
         category = Categoria.objects.create(nombre="Categoría de prueba")
         actor = Actor.objects.create(nombre="Intérprete de prueba")
@@ -128,8 +128,9 @@ class VideoUploadTests(TestCase):
         self.assertEqual(entry.user_id, self.publisher.pk)
         self.assertEqual(entry.action_flag, ADDITION)
         self.assertEqual(entry.object_id, str(video.pk))
-        self.assertContains(response, "Ver video")
-        self.assertContains(response, video.get_absolute_url())
+        self.assertContains(response, "para revisión")
+        self.assertEqual(video.derechos.estado, "pendiente")
+        self.assertEqual(self.client.get(video.get_absolute_url()).status_code, 404)
 
     def test_staff_can_publish_nonpremium_thumbnail_to_its_folder(self):
         self.client.force_login(self.publisher)
@@ -490,7 +491,7 @@ class VideoUploadTests(TestCase):
         self.assertTrue(self.storage.exists(video.video.name))
         self.assertTrue(self.storage.exists(video.miniatura.name))
         self.assertEqual(LogEntry.objects.get().object_id, str(video.pk))
-        self.assertContains(self.client.get(response.json()["redirect_url"]), "Se publicó")
+        self.assertContains(self.client.get(response.json()["redirect_url"]), "para revisión")
 
     def test_studio_progress_upload_confirms_saved_video(self):
         self.client.force_login(self.publisher)

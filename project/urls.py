@@ -59,6 +59,7 @@ urlpatterns = [
         name="password_reset_complete",
     ),
     path("videos/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
+    path("actores/<slug:slug>-<int:id>/", views.actor_detail, name="actor_detail"),
     path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
     path("videos/<slug:slug>-<int:id>", views.play_),
     path("play/<int:id>/", views.play_, name="play"),

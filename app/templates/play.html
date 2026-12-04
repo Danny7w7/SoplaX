@@ -124,6 +124,8 @@
         <ul class="watch__meta" role="list">
           <li>{{ video.reproducciones|reproducciones }}</li>
           {% if video.idioma %}<li>{{ video.idioma }}</li>{% endif %}
+          {% if video.estudio.estado == "aprobado" %}<li>{{ video.estudio }}{% if video.estudio.red.estado == "aprobado" %} · {{ video.estudio.red }}{% endif %}</li>{% endif %}
+          {% if video.fecha_estreno %}<li><time datetime="{{ video.fecha_estreno|date:'Y-m-d' }}">{{ video.fecha_estreno|date:"j F Y" }}</time></li>{% endif %}
         </ul>
         <a class="button button--sm" href="{% url 'home' %}">
           <span aria-hidden="true">←</span> Volver al catálogo
@@ -143,7 +145,12 @@
           {% if actores %}
             <div class="tag-group">
               <dt>Actores</dt>
-              <dd><ul class="chips" role="list">{% for item in actores %}<li class="chip">{{ item }}</li>{% endfor %}</ul></dd>
+              <dd><ul class="chips" role="list">
+                {% for item in actores %}
+                  {% if item.estado == "aprobado" %}<li><a class="chip watch__actor-link" href="{{ item.get_absolute_url }}">{{ item }}</a></li>
+                  {% else %}<li class="chip">{{ item }}</li>{% endif %}
+                {% endfor %}
+              </ul></dd>
             </div>
           {% endif %}
           {% if posturas %}

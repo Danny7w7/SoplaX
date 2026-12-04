@@ -12,7 +12,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import InvalidPage, Paginator
 from django.db import DatabaseError, IntegrityError, router, transaction
-from django.db.models import Count, F, Q, Sum, Value
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Sum, Value
 from django.db.models.functions import Replace
 from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -27,7 +27,9 @@ from redis.exceptions import RedisError
 from .account_mail import queue_account_email, send_password_reset_email, send_registration_email, token_digest
 from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
 from .middleware import auth_service_unavailable
-from .models import RegistroPendiente, ReproduccionesDiarias, Usuario, Videos
+from .models import (
+    Actor, DerechosVideo, EstadoRevision, RecursoMetadato, RegistroPendiente, ReproduccionesDiarias, Usuario, Videos,
+)
 from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
 from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
@@ -37,7 +39,7 @@ from .video_previews import queue_video_preview
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.rules import PageType
 from .video_uploads import (
-    VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content,
+    VideoManagementForm, VideoUploadForm, iniciar_revision_derechos, store_video_uploads, thumbnail_webp_content,
     upload_error_response, upload_success_response, wants_upload_json,
 )
 
@@ -70,7 +72,7 @@ def index(request):
         query = request.POST.get("search", "").strip()[:100]
         return redirect(_catalog_url(query=query))
     query = request.GET.get("search", "").strip()[:100]
-    results = con_reproducciones(Videos.objects.order_by("pk"))
+    results = con_reproducciones(Videos.objects.publicos().order_by("pk"))
     if query:
         searchable_title = F("nombre")
         for char, replacement in TITLE_SEARCH_REPLACEMENTS.items():
@@ -184,7 +186,10 @@ def delete_unreferenced_video_assets(assets, *, using=None):
 @video_permission("view")
 def video_manager(request):
     query = request.GET.get("q", "").strip()[:100]
-    videos = con_reproducciones(Videos.objects.select_related("idioma").prefetch_related("categorias").order_by("-pk"))
+    base = Videos.objects.select_related("idioma").prefetch_related("categorias").order_by("-pk")
+    videos = con_reproducciones(base.annotate(
+        es_publico=Exists(Videos.objects.publicos().exclude(video="").filter(pk=OuterRef("pk"))),
+    ))
     if query:
         videos = videos.filter(
             Q(nombre__icontains=query)
@@ -228,6 +233,7 @@ def video_manager_add(request):
                 with transaction.atomic(using=using):
                     video.save(using=using)
                     form.save_m2m()
+                    iniciar_revision_derechos(video, using=using)
                     queue_video_preview(video, using=using)
         except (DatabaseError, OSError, BotoCoreError, ClientError):
             logger.exception("No se pudo crear un video desde el panel propio.")
@@ -308,6 +314,7 @@ def video_manager_edit(request, video_id):
                         save_record(seo_form.instance, seo_form.cleaned_data, actor=request.user,
                                     expected_revision=seo_form.cleaned_data["revision"], source="video-editor")
                     if "video" in uploaded_fields:
+                        iniciar_revision_derechos(video, using=using)
                         queue_video_preview(video, using=using)
         except ValidationError as error:
             form.add_error(None, " ".join(error.messages))
@@ -332,12 +339,21 @@ def video_manager_edit(request, video_id):
     if request.method == "POST" and wants_upload_json(request):
         return upload_error_response(form, additional_forms=(seo_form,) if seo_submitted else ())
 
+    managed_video = get_object_or_404(Videos.objects.using(using), pk=video_id)
+    rights = DerechosVideo.objects.using(using).filter(video_id=video_id).first()
+    rights_url = ""
+    if rights and (request.user.has_perm("app.view_derechosvideo") or request.user.has_perm("app.change_derechosvideo")):
+        rights_url = reverse("admin:app_derechosvideo_change", args=[rights.pk])
+    elif not rights and request.user.has_perm("app.add_derechosvideo"):
+        rights_url = f"{reverse('admin:app_derechosvideo_add')}?video={video_id}"
     return render(
         request,
         "video_manager_form.html",
         {
             "form": form,
-            "managed_video": get_object_or_404(Videos.objects.using(using), pk=video_id),
+            "managed_video": managed_video,
+            "es_publico": Videos.objects.using(using).publicos().exclude(video="").filter(pk=video_id).exists(),
+            "rights_url": rights_url,
             "is_editing": True,
             "seo_form": seo_form,
             "can_view_videos": can_view_video_manager(request.user),
@@ -519,7 +535,7 @@ class AccountPasswordResetConfirmView(PasswordResetConfirmView):
 
 def video_recommendations(video):
     limit = 12
-    candidates = con_reproducciones(Videos.objects.exclude(pk=video.pk).exclude(video="").order_by("-visitas", "pk"))
+    candidates = con_reproducciones(Videos.objects.publicos().exclude(pk=video.pk).exclude(video="").order_by("-visitas", "pk"))
     recommendations = list(
         candidates.filter(categorias__in=video.categorias.all())
         .alias(shared_categories=Count("categorias"))
@@ -534,7 +550,11 @@ def video_recommendations(video):
 
 @require_safe
 def play_(request, id, slug=None):
-    video = get_object_or_404(con_reproducciones(Videos.objects.exclude(video="").select_related("seo_override")), pk=id)
+    cast = Actor.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO))
+    videos = Videos.objects.publicos().exclude(video="").select_related("seo_override", "estudio__red").prefetch_related(
+        Prefetch("actores", queryset=cast),
+    )
+    video = get_object_or_404(con_reproducciones(videos), pk=id)
     canonical_path = video.get_absolute_url()
     if slug is None or request.path != canonical_path:
         query = request.GET.urlencode()
@@ -561,6 +581,46 @@ def play_(request, id, slug=None):
             "reproduccion_token": token_reproduccion(video.pk),
         },
     )
+
+
+@require_safe
+def actor_detail(request, id, slug):
+    actor = get_object_or_404(Actor, pk=id, estado=EstadoRevision.APROBADO)
+    path = actor.get_absolute_url()
+    if request.path != path:
+        query = request.GET.urlencode()
+        return HttpResponsePermanentRedirect(f"{path}?{query}" if query else path)
+
+    videos = con_reproducciones(actor.videos.publicos().exclude(video="").order_by("pk"))
+    try:
+        page = Paginator(videos, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))
+    except InvalidPage as exc:
+        raise Http404("Esta página del perfil no existe.") from exc
+
+    previous_url = ""
+    if page.has_previous():
+        previous = page.previous_page_number()
+        previous_url = f"{path}?page={previous}" if previous > 1 else path
+    canonical_path = f"{path}?page={page.number}" if page.number > 1 else path
+    portrait, gallery = None, []
+    if not request.sfw_active:
+        assets = actor.recursos_metadatos.filter(
+            estado=EstadoRevision.APROBADO, tipo__in=("retrato", "galeria"),
+        ).exclude(archivo="").exclude(autorizacion="")
+        for asset in assets:
+            if asset.tipo == RecursoMetadato.Tipo.RETRATO and portrait is None:
+                portrait = asset.archivo
+            elif asset.tipo == RecursoMetadato.Tipo.GALERIA:
+                gallery.append(asset.archivo)
+    return render(request, "actor_detail.html", {
+        "actor": actor,
+        "portrait": portrait,
+        "gallery": gallery,
+        "page": page,
+        "canonical_url": f"{settings.PUBLIC_BASE_URL}{canonical_path}",
+        "previous_page_url": previous_url,
+        "next_page_url": f"{path}?page={page.next_page_number()}" if page.has_next() else "",
+    })
 
 
 @require_safe

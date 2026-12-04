@@ -18,7 +18,7 @@ def _public_url(path):
 
 
 def _video_paginator():
-    videos = Videos.objects.exclude(video="").only("pk", "nombre").order_by("pk")
+    videos = Videos.objects.publicos().exclude(video="").only("pk", "nombre").order_by("pk")
     return Paginator(videos, VIDEOS_PER_SITEMAP)
 
 

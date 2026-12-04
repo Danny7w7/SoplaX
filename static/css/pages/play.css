@@ -54,6 +54,11 @@
     gap: var(--space-5);
   }
 
+  .watch__actor-link:hover {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
   /* Reproductor: controles superpuestos sobre el video, con los nativos como respaldo. */
   .player {
     --seek-height: var(--space-1);

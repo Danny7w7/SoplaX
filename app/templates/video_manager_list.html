@@ -37,7 +37,9 @@
   <div class="video-manager__list">
     {% for managed_video in videos %}
     <article class="video-manager__row">
+      {% if managed_video.es_publico %}
       <a class="video-manager__thumb" href="{{ managed_video.get_absolute_url }}" aria-label="Ver {{ managed_video.nombre }}">
+      {% else %}<div class="video-manager__thumb">{% endif %}
         {% if managed_video.miniatura %}
         <img src="{{ managed_video.miniatura.url }}" alt="" loading="lazy">
         {% else %}
@@ -46,7 +48,7 @@
         {% if managed_video.duracion_segundos %}
         <span class="video-manager__duration">{{ managed_video.duracion_segundos|duracion_video }}</span>
         {% endif %}
-      </a>
+      {% if managed_video.es_publico %}</a>{% else %}</div>{% endif %}
       <div class="video-manager__details">
         <div class="video-manager__copy">
           <div class="video-manager__title-line">
@@ -67,7 +69,9 @@
           </ul>
         </div>
         <div class="video-manager__actions" aria-label="Acciones para {{ managed_video.nombre }}">
+          {% if managed_video.es_publico %}
           <a class="button button--ghost button--sm" href="{{ managed_video.get_absolute_url }}">{% studio_icon "external" %}Ver</a>
+          {% else %}<span class="studio-badge studio-badge--warning">Fuera del catálogo</span>{% endif %}
           {% if can_change %}
           <a class="button button--secondary button--sm" href="{% url 'video_manager_edit' managed_video.pk %}">{% studio_icon "edit" %}Editar</a>
           {% endif %}

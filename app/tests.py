@@ -485,15 +485,15 @@ class CatalogSeedTests(TestCase):
 
 class LegacyMigrationTests(TransactionTestCase):
     initial = ("app", "0001_initial")
-    latest = ("app", "0010_videos_preview")
 
     def setUp(self):
         executor = MigrationExecutor(connection)
+        self.latest = executor.loader.graph.leaf_nodes("app")
         executor.migrate([self.initial])
         self.legacy = executor.loader.project_state([self.initial]).apps
 
     def tearDown(self):
-        MigrationExecutor(connection).migrate([self.latest])
+        MigrationExecutor(connection).migrate(self.latest)
 
     def test_preserves_account_state_and_video_references(self):
         old_user = self.legacy.get_model("app", "Usuario").objects.create(
@@ -510,7 +510,7 @@ class LegacyMigrationTests(TransactionTestCase):
             video="upload/videos/legacy.mp4",
             visitas=3,
         )
-        MigrationExecutor(connection).migrate([self.latest])
+        MigrationExecutor(connection).migrate(self.latest)
         user = Usuario.objects.get(pk=old_user.pk)
         self.assertEqual(user.email, "historic@example.net")
         self.assertEqual(user.password, "historical-hash")
@@ -533,7 +533,7 @@ class LegacyMigrationTests(TransactionTestCase):
         duplicate = accounts.create(username="two", email="same@example.net")
         try:
             with self.assertRaisesMessage(RuntimeError, "Hay correos duplicados"):
-                MigrationExecutor(connection).migrate([self.latest])
+                MigrationExecutor(connection).migrate(self.latest)
             first.refresh_from_db()
             self.assertEqual(first.email, "SAME@example.net")
         finally:

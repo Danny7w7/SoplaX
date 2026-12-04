@@ -10,14 +10,13 @@ from django.db import DatabaseError, router, transaction
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.utils.decorators import method_decorator
-from django.utils.html import format_html
 from django.views.decorators.http import require_http_methods
 
-from .models import Actor, Categoria, Idioma, Postura, Usuario, Videos
+from .models import Categoria, Idioma, Postura, Usuario, Videos
 from .sfw import sfw_active
 from .video_previews import discard_preview_file, queue_video_preview
 from .video_uploads import (
-    VideoFileForm, VideoUploadForm, store_video_uploads,
+    VideoFileForm, VideoUploadForm, iniciar_revision_derechos, store_video_uploads,
     upload_error_response, upload_success_response, wants_upload_json,
 )
 
@@ -51,7 +50,7 @@ class SoplaXGroupAdmin(SuperuserOnlyAdmin, GroupAdmin):
     pass
 
 
-@admin.register(Categoria, Actor, Idioma, Postura)
+@admin.register(Categoria, Idioma, Postura)
 class CatalogoVideoAdmin(admin.ModelAdmin):
     list_display = ("nombre",)
     search_fields = ("nombre",)
@@ -95,6 +94,7 @@ class VideosAdmin(admin.ModelAdmin):
             super().save_model(request, obj, form, change)
         if not change or "video" in form.changed_data:
             using = router.db_for_write(self.model)
+            iniciar_revision_derechos(obj, using=using)
             queue_video_preview(obj, using=using)
             replaced_preview = getattr(form, "replaced_preview_name", "")
             if change and replaced_preview:
@@ -128,21 +128,13 @@ class VideosAdmin(admin.ModelAdmin):
                         self.save_related(request, form, [], change=False)
                         self.log_addition(request, video, self.construct_change_message(request, form, [], add=True))
                 except (DatabaseError, OSError, BotoCoreError, ClientError):
-                    logger.exception("No se pudo publicar un video.")
-                    form.add_error(None, "No se pudo publicar el video. Vuelve a intentarlo.")
+                    logger.exception("No se pudo guardar un video.")
+                    form.add_error(None, "No se pudo guardar el video. Vuelve a intentarlo.")
                 else:
                     if "_publish" not in request.POST:
                         response = self.response_add(request, video)
                         return upload_success_response(response.url) if wants_upload_json(request) else response
-                    self.message_user(
-                        request,
-                        format_html(
-                            'Se publicó «{}». <a href="{}">Ver video</a>.',
-                            video.nombre,
-                            video.get_absolute_url(),
-                        ),
-                        level="success",
-                    )
+                    self.message_user(request, f"Se guardó «{video.nombre}» para revisión.", level="success")
                     response = redirect("admin:app_videos_add")
                     if wants_upload_json(request):
                         return upload_success_response(response.url)
@@ -167,3 +159,5 @@ class VideosAdmin(admin.ModelAdmin):
 
 admin.site.unregister(Group)
 admin.site.register(Group, SoplaXGroupAdmin)
+
+from . import metadata_admin  # noqa: E402,F401

@@ -62,7 +62,7 @@ def registrar_reproduccion(request, id):
             return HttpResponse(status=429)
     except RedisError:
         return HttpResponse(status=503)
-    if not Videos.objects.filter(pk=id).exclude(video="").exists():
+    if not Videos.objects.publicos().filter(pk=id).exclude(video="").exists():
         return HttpResponse(status=404)
     ahora = timezone.now()
     # Retain receipts at least as long as the signed token could still be retried.

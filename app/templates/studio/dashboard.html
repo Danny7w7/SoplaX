@@ -37,6 +37,20 @@
 </section>
 {% endif %}
 
+{% if metadata_panels %}
+<section class="studio-section" aria-labelledby="metadata-title">
+  <h2 class="studio-section__title" id="metadata-title">Metadatos y revisión</h2>
+  <div class="studio-stats">
+    {% for item in metadata_panels %}
+    <a class="studio-stat" href="{{ item.url }}">
+      <span class="studio-stat__label">{{ item.label }}</span>
+      {% if item.value != None %}<strong class="studio-stat__value">{{ item.value|miles }}</strong>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 {% if can_view_videos %}
 <div class="studio-columns">
   <section class="studio-card" aria-labelledby="top-title">

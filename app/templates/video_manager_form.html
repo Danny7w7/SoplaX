@@ -22,11 +22,12 @@
     <a class="back-link" href="{% url 'studio_dashboard' %}"><span aria-hidden="true">←</span> Resumen</a>
     {% endif %}
     <h1 class="studio-head__title">{% if is_editing %}Editar video{% else %}Subir video{% endif %}</h1>
-    <p class="studio-head__lead">{% if is_editing %}Actualiza los detalles, la clasificación o los archivos.{% else %}Completa los detalles y selecciona los archivos para publicar.{% endif %}</p>
+    <p class="studio-head__lead">{% if is_editing %}Actualiza los detalles, la clasificación o los archivos.{% else %}Completa los detalles y selecciona los archivos. La revisión de derechos habilita la publicación.{% endif %}</p>
   </div>
   {% if is_editing %}
   <div class="studio-head__actions">
-    <a class="button button--secondary" href="{{ managed_video.get_absolute_url }}">{% studio_icon "external" %}Ver video</a>
+    {% if rights_url %}<a class="button button--secondary" href="{{ rights_url }}">Derechos</a>{% endif %}
+    {% if es_publico %}<a class="button button--secondary" href="{{ managed_video.get_absolute_url }}">{% studio_icon "external" %}Ver video</a>{% endif %}
   </div>
   {% endif %}
 </header>
@@ -48,7 +49,7 @@
         {% include "admin/video_upload_field.html" with field=form.es_premium only %}
       </div>
 
-      <details class="video-manager__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or not is_editing %} open{% endif %}>
+      <details class="video-manager__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or form.estudio.errors or form.fecha_estreno.errors or not is_editing %} open{% endif %}>
         <summary>Clasificación</summary>
         <div class="video-manager__classification-fields">
           <p class="field__help">
@@ -63,6 +64,8 @@
           {% include "admin/video_upload_field.html" with field=form.categorias only %}
           {% include "admin/video_upload_field.html" with field=form.actores only %}
           {% include "admin/video_upload_field.html" with field=form.posturas only %}
+          {% include "admin/video_upload_field.html" with field=form.estudio only %}
+          {% include "admin/video_upload_field.html" with field=form.fecha_estreno only %}
         </div>
       </details>
     </section>
@@ -112,7 +115,7 @@
     {% else %}
     <a class="button button--ghost" href="{% url 'studio_dashboard' %}">Cancelar</a>
     {% endif %}
-    <button class="button button--primary" type="submit">{% if is_editing %}Guardar cambios{% else %}Publicar video{% endif %}</button>
+    <button class="button button--primary" type="submit">{% if is_editing %}Guardar cambios{% else %}Guardar para revisión{% endif %}</button>
   </div>
 </form>
 {% endblock %}
