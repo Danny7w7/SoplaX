@@ -53,13 +53,13 @@ docker compose --env-file .env.production build web
 docker compose --env-file .env.production run --rm --no-deps web python manage.py migrate --noinput
 docker compose --env-file .env.production run --rm --no-deps \
   -v "$(pwd)/seeds/theporndb-piloto.json:/run/soplax-seed/theporndb-piloto.json:ro" \
-  web python manage.py importar_theporndb --dry-run \
+  web python manage.py importar_theporndb --dry-run --completar-vacios \
   --video 123 --titulo-esperado "Video de ejemplo" \
   --escena 00000000-0000-4000-8000-000000000001 \
   --archivo /run/soplax-seed/theporndb-piloto.json
 ```
 
-Revisa la salida de la simulación antes de aplicar datos. El modo `--completar-vacios` incluye texto, estreno y clasificaciones locales vacías cuando correspondan. Las equivalencias se aprueban desde las referencias de etiquetas. Para firmar una aplicación en el historial del video, indica `--usuario` con el usuario administrador autorizado.
+Revisa la salida de la simulación antes de aplicar datos. El modo `--completar-vacios` incorpora el título y la duración originales a los campos de estreno de SoplaX, además de completar la descripción, la fecha y las clasificaciones vacías cuando correspondan. Puedes editar los campos de estreno en Studio. El nombre del catálogo y la duración medida del archivo se gestionan por separado. Las equivalencias se aprueban desde las referencias de etiquetas. Para firmar una aplicación en el historial del video, indica `--usuario` con el usuario administrador autorizado.
 
 El token `THEPORNDB_API_TOKEN` es opcional y se configura en el entorno privado del servicio. Con el token, **Importar desde ThePornDB** en Studio permite simular y confirmar el mismo plan. En la CLI consulta la API al omitir `--archivo` y su volumen. Antes de activar el acceso remoto, revisa los términos aplicables a tu cuenta y el uso previsto de los datos. [Contrato oficial de la API](https://api.theporndb.net/specs?openapi.json=)
 

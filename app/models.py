@@ -1,6 +1,7 @@
 from pathlib import PurePosixPath
 
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.urls import reverse
@@ -103,11 +104,19 @@ class VideosQuerySet(models.QuerySet):
 
 class Videos(models.Model):
     nombre = models.CharField(max_length=100, null=False)
+    titulo_original = models.CharField(
+        "título original", max_length=255, null=True, blank=True,
+        help_text="Título con el que se publicó originalmente.",
+    )
     descripcion = models.CharField(max_length=1000, null=False)
     es_premium = models.BooleanField(default=True, verbose_name="contenido premium")
     miniatura = models.FileField(upload_to=miniatura_upload_to)
     video = models.FileField(upload_to='upload/videos')
     duracion_segundos = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    duracion_original_segundos = models.PositiveIntegerField(
+        "duración original (segundos)", null=True, blank=True, validators=[MinValueValidator(1)],
+        help_text="Duración declarada para el lanzamiento original.",
+    )
     preview = models.FileField(upload_to="upload/previews", blank=True, editable=False, verbose_name="vista previa")
     visitas = models.IntegerField("aperturas históricas")
     categorias = models.ManyToManyField(Categoria, blank=True, related_name="videos", verbose_name="categorías")

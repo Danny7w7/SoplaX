@@ -252,6 +252,10 @@ def tag_catalog(plan, scene, refs):
 def fill_blanks(plan, video, scene, actors, studio, categories, positions):
     data = scene["datos"]
     fields = {}
+    if not video.titulo_original and data.get("titulo_original"):
+        fields["titulo_original"] = data["titulo_original"]
+    if video.duracion_original_segundos is None and data.get("duracion_segundos"):
+        fields["duracion_original_segundos"] = data["duracion_segundos"]
     if not video.descripcion.strip() and data["descripcion_original"]:
         fields["descripcion"] = Truncator(data["descripcion_original"]).chars(1000)
     if video.fecha_estreno is None and data["fecha_estreno"]:

@@ -77,6 +77,8 @@ class ImportacionMetadatosTests(TestCase):
         self.assertEqual(self.video.descripcion, "")
         self.assertEqual(self.actor.biografia, "Texto local.")
         self.assertEqual(self.video.nombre, "Título local")
+        self.assertIsNone(self.video.titulo_original)
+        self.assertIsNone(self.video.duracion_original_segundos)
         self.assertEqual(list(self.video.actores.all()), [self.actor])
         self.assertIsNone(self.video.estudio)
         self.assertFalse(Categoria.objects.exists())
@@ -100,6 +102,45 @@ class ImportacionMetadatosTests(TestCase):
             result = self.run_import("--aplicar")
         self.assertIn("Altas: 0. Cambios: 0. Bajas: 0.", result)
         self.assertFalse(any(q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")) for q in queries))
+
+    def test_adopts_original_release_details_only_into_empty_local_fields(self):
+        self.video.duracion_segundos = 125
+        self.video.save(update_fields=["duracion_segundos"])
+        self.run_import("--aplicar")
+
+        with CaptureQueriesContext(connection) as queries:
+            preview = self.run_import("--dry-run", "--completar-vacios")
+        self.assertTrue(all(query["sql"].lstrip().upper().startswith("SELECT") for query in queries))
+        self.assertIn("titulo_original", preview)
+        self.assertIn("duracion_original_segundos", preview)
+        self.video.refresh_from_db()
+        self.assertIsNone(self.video.titulo_original)
+        self.assertIsNone(self.video.duracion_original_segundos)
+
+        self.run_import("--aplicar", "--completar-vacios")
+        self.video.refresh_from_db()
+        self.assertEqual(self.video.nombre, "Título local")
+        self.assertEqual(self.video.titulo_original, "Título externo")
+        self.assertEqual(self.video.duracion_original_segundos, 120)
+        self.assertEqual(self.video.duracion_segundos, 125)
+
+        self.payload["data"].update(title="Otro título en la fuente", duration=130)
+        self.run_import("--aplicar", "--completar-vacios")
+        self.video.refresh_from_db()
+        self.assertEqual(self.video.titulo_original, "Título externo")
+        self.assertEqual(self.video.duracion_original_segundos, 120)
+        self.assertEqual(self.video.duracion_segundos, 125)
+        source = self.video.referencias_metadatos.get()
+        self.assertEqual(source.datos["titulo_original"], "Otro título en la fuente")
+        self.assertEqual(source.datos["duracion_segundos"], 130)
+        self.assertIn("Altas: 0. Cambios: 0. Bajas: 0.", self.run_import("--aplicar", "--completar-vacios"))
+
+    def test_unknown_release_duration_stays_empty(self):
+        del self.payload["data"]["duration"]
+        self.run_import("--aplicar", "--completar-vacios")
+        self.video.refresh_from_db()
+        self.assertEqual(self.video.titulo_original, "Título externo")
+        self.assertIsNone(self.video.duracion_original_segundos)
 
     def test_external_refresh_preserves_reviewed_marker_and_local_text(self):
         self.run_import("--aplicar")
