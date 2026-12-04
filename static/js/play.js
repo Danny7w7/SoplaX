@@ -125,6 +125,8 @@ function initializePlayer(video, player, controls) {
   const muteLabel = mute.title || "Mute";
   const fullscreenLabel = fullscreen.title || "Full screen";
   const seekFeedback = player.querySelector("[data-player-seek-feedback]");
+  const volumeFeedback = player.querySelector("[data-player-volume-feedback]");
+  const volumePercent = volumeFeedback.querySelector("[data-player-volume-percent]");
   const isIPhone = /\biPhone\b|\biPod\b/.test(navigator.userAgent);
   const useContainerFullscreen = !isIPhone && document.fullscreenEnabled &&
     typeof player.requestFullscreen === "function";
@@ -147,11 +149,17 @@ function initializePlayer(video, player, controls) {
     pendingTap = null;
   }
 
-  function clearTouchFeedback() {
+  function resetPlayerInteraction() {
     cancelTouchGesture();
     controlsPointer = null;
     window.clearTimeout(feedbackTimer);
-    delete player.dataset.seekVisible;
+    delete player.dataset.feedback;
+  }
+
+  function showFeedback(kind) {
+    player.dataset.feedback = kind;
+    window.clearTimeout(feedbackTimer);
+    feedbackTimer = window.setTimeout(() => { delete player.dataset.feedback; }, 700);
   }
 
   // Visibilidad de los controles: se ocultan durante la reproducción tras un tiempo sin actividad.
@@ -218,6 +226,11 @@ function initializePlayer(video, player, controls) {
   controls.addEventListener("focusin", showControls);
   controls.addEventListener("focusout", showControls);
   controls.addEventListener("keydown", showControls);
+  controls.addEventListener("click", (event) => {
+    if (event.detail > 0 && event.target.closest("button")) {
+      player.focus({ preventScroll: true });
+    }
+  });
 
   function updateSeek(time) {
     const fraction = seek.disabled ? 0 : time / video.duration;
@@ -247,6 +260,16 @@ function initializePlayer(video, player, controls) {
       updateSeek(video.currentTime);
     }
     updateBuffered();
+  }
+
+  function seekBy(seconds) {
+    preview.hide();
+    video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + seconds));
+    updateTime();
+    const forward = seconds > 0;
+    seekFeedback.textContent = `${forward ? "+" : "−"}${Math.abs(seconds)} s`;
+    player.dataset.seekSide = forward ? "right" : "left";
+    showFeedback("seek");
   }
 
   function pointerFraction(event) {
@@ -323,27 +346,13 @@ function initializePlayer(video, player, controls) {
       updateTime();
     }
   });
-  seek.addEventListener("keydown", (event) => {
-    if (dragPointer !== null || seek.disabled) {
-      return;
-    }
-    const backwards = event.key === "ArrowLeft" || event.key === "ArrowDown";
-    const forwards = event.key === "ArrowRight" || event.key === "ArrowUp";
-    if (backwards || forwards) {
-      event.preventDefault();
-      preview.hide();
-      const time = video.currentTime + (backwards ? -5 : 5);
-      video.currentTime = Math.min(video.duration, Math.max(0, time));
-      updateTime();
-    }
-  });
   video.addEventListener("loadedmetadata", updateTime);
   video.addEventListener("durationchange", updateTime);
   video.addEventListener("timeupdate", updateTime);
   video.addEventListener("progress", updateBuffered);
 
   function restoreNativeControls() {
-    clearTouchFeedback();
+    resetPlayerInteraction();
     preview.hide();
     window.clearTimeout(idleTimer);
     window.clearTimeout(controlsFadeTimer);
@@ -385,15 +394,7 @@ function initializePlayer(video, player, controls) {
     if (pendingTap?.direction === direction) {
       cancelTouchGesture();
       if (Number.isFinite(video.duration) && video.duration > 0) {
-        const offset = direction === "backward" ? -10 : 10;
-        video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + offset));
-        preview.hide();
-        updateTime();
-        seekFeedback.textContent = direction === "backward" ? "−10 s" : "+10 s";
-        player.dataset.seekDirection = direction;
-        player.dataset.seekVisible = "";
-        window.clearTimeout(feedbackTimer);
-        feedbackTimer = window.setTimeout(() => { delete player.dataset.seekVisible; }, 700);
+        seekBy(direction === "forward" ? 10 : -10);
       }
       showControls();
       return;
@@ -451,6 +452,7 @@ function initializePlayer(video, player, controls) {
       showControls();
       return;
     }
+    if (event.detail > 0) player.focus({ preventScroll: true });
     togglePlayback();
   });
   for (const event of ["play", "pause", "ended"]) {
@@ -459,12 +461,24 @@ function initializePlayer(video, player, controls) {
   video.addEventListener("error", restoreNativeControls);
   video.querySelector("source")?.addEventListener("error", restoreNativeControls);
 
+  let previousVolumePercent;
   function updateVolume() {
-    const muted = video.muted || video.volume === 0;
-    volume.value = video.muted ? 0 : video.volume;
+    const level = video.muted ? 0 : video.volume;
+    const muted = level === 0;
+    volume.value = level;
     volume.style.setProperty("--volume-level", `${volume.valueAsNumber * 100}%`);
     mute.dataset.muted = String(muted);
     setPlayerLabel(mute, muted ? mute.dataset.unmuteLabel || "Unmute" : muteLabel);
+    volumeFeedback.dataset.muted = String(muted);
+
+    const percent = Math.round(level * 100);
+    if (percent === previousVolumePercent) return;
+    volumePercent.textContent = `${percent}%`;
+    volumeFeedback.style.setProperty("--volume-indicator-level", `${percent}%`);
+    if (previousVolumePercent !== undefined && !video.controls && !controls.hidden && !controls.inert) {
+      showFeedback("volume");
+    }
+    previousVolumePercent = percent;
   }
 
   mute.addEventListener("click", () => {
@@ -475,13 +489,60 @@ function initializePlayer(video, player, controls) {
     video.muted = !muted;
   });
   volume.hidden = isIPhone || (CSS.supports("selector(video:volume-locked)") && video.matches(":volume-locked"));
-  volume.addEventListener("input", () => {
+  function applySliderVolume() {
     video.volume = volume.valueAsNumber;
     video.muted = false;
-  });
+  }
+  volume.addEventListener("input", applySliderVolume);
   video.addEventListener("volumechange", updateVolume);
   rate.addEventListener("change", () => { video.playbackRate = Number(rate.value); });
   video.addEventListener("ratechange", () => { rate.value = String(video.playbackRate); });
+
+  document.addEventListener("keydown", (event) => {
+    const { key, target } = event;
+    const playbackKey = key === " ";
+    const seekKey = key === "ArrowLeft" || key === "ArrowRight";
+    const volumeKey = key === "ArrowUp" || key === "ArrowDown";
+    if ((!playbackKey && !seekKey && !volumeKey) || event.defaultPrevented || event.altKey || event.ctrlKey ||
+        event.metaKey || event.shiftKey || video.controls || controls.hidden || controls.inert ||
+        document.documentElement.dataset.accessBlocked === "true") {
+      return;
+    }
+    if (target instanceof Element) {
+      const field = target.closest("input, select, textarea");
+      if (target.isContentEditable || (field && field !== seek && field !== volume)) return;
+      if (playbackKey && target.closest("button, summary, [role='button']")) return;
+    }
+    if (document.querySelector("dialog[open]")) return;
+
+    if (playbackKey) {
+      event.preventDefault();
+      if (!event.repeat) {
+        cancelTouchGesture();
+        togglePlayback();
+        showControls();
+      }
+      return;
+    }
+
+    if (seekKey) {
+      if (seek.disabled || dragPointer !== null) return;
+      seekBy(key === "ArrowLeft" ? -5 : 5);
+    } else {
+      if (volume.hidden) return;
+      if (!video.muted || key === "ArrowUp") {
+        volume.value = video.muted ? 0 : video.volume;
+        if (key === "ArrowUp") {
+          volume.stepUp();
+        } else {
+          volume.stepDown();
+        }
+        applySliderVolume();
+      }
+    }
+    event.preventDefault();
+    showControls();
+  });
 
   if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === "function") {
     pictureInPicture.hidden = false;
@@ -500,7 +561,7 @@ function initializePlayer(video, player, controls) {
 
   fullscreen.hidden = !useContainerFullscreen && !useNativeFullscreen;
   fullscreen.addEventListener("click", async () => {
-    clearTouchFeedback();
+    resetPlayerInteraction();
     preview.hide();
     try {
       if (document.fullscreenElement === player) {
@@ -516,7 +577,7 @@ function initializePlayer(video, player, controls) {
     }
   });
   document.addEventListener("fullscreenchange", () => {
-    clearTouchFeedback();
+    resetPlayerInteraction();
     const active = document.fullscreenElement === player;
     preview.hide();
     fullscreen.dataset.active = String(active);
@@ -525,7 +586,7 @@ function initializePlayer(video, player, controls) {
   });
   // iPhone: pantalla completa nativa de iOS; la miniatura queda disponible en la vista normal.
   video.addEventListener("webkitbeginfullscreen", () => {
-    clearTouchFeedback();
+    resetPlayerInteraction();
     preview.hide();
     controls.hidden = true;
   });
@@ -538,7 +599,7 @@ function initializePlayer(video, player, controls) {
     }
   });
   window.addEventListener("pagehide", preview.hide);
-  window.addEventListener("pagehide", clearTouchFeedback);
+  window.addEventListener("pagehide", resetPlayerInteraction);
   window.addEventListener("pagehide", () => { window.clearTimeout(controlsFadeTimer); });
   window.addEventListener("pageshow", showControls);
   window.addEventListener("blur", cancelTouchGesture);

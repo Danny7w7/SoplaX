@@ -139,7 +139,8 @@
   }
 
   .player[data-preroll-active] > .player__controls,
-  .player[data-preroll-active] .player__big-play {
+  .player[data-preroll-active] .player__big-play,
+  .player[data-preroll-active] .player__feedback {
     visibility: hidden;
   }
 
@@ -183,8 +184,21 @@
     opacity: 1;
   }
 
-  .player__seek-feedback {
+  .player__feedback {
     position: absolute;
+    z-index: 3;
+    border-radius: var(--radius-lg);
+    background: var(--player-scrim);
+    color: var(--color-text);
+    font-weight: var(--font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-base) var(--ease-standard);
+  }
+
+  .player__seek-feedback {
     inset: 50% auto auto 25%;
     display: grid;
     place-items: center;
@@ -192,23 +206,60 @@
     min-height: var(--space-12);
     padding: var(--space-2) var(--space-3);
     transform: translate(-50%, -50%);
-    border-radius: var(--radius-lg);
-    background: var(--player-scrim);
-    color: var(--color-text);
     font-size: var(--text-lg);
-    font-weight: var(--font-weight-semibold);
-    font-variant-numeric: tabular-nums;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--duration-base) var(--ease-standard);
   }
 
-  .player[data-seek-direction="forward"] .player__seek-feedback {
+  .player[data-seek-side="right"] .player__seek-feedback {
     left: 75%;
   }
 
-  .player[data-seek-visible] .player__seek-feedback {
+  .player__volume-feedback {
+    inset: clamp(var(--space-3), 7cqh, var(--space-6)) auto auto 50%;
+    display: grid;
+    grid-template-columns: var(--space-5) var(--space-16) var(--space-10);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    transform: translate(-50%, calc(-1 * var(--space-1)));
+    border: 1px solid var(--color-border);
+    font-size: var(--text-sm);
+    transition: opacity var(--duration-base) var(--ease-standard),
+      transform var(--duration-base) var(--ease-standard);
+  }
+
+  .player__volume-feedback .player__icon {
+    width: var(--space-5);
+    height: var(--space-5);
+    color: var(--color-accent);
+  }
+
+  .player__volume-meter {
+    height: var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--player-track);
+  }
+
+  .player__volume-meter::before {
+    display: block;
+    width: var(--volume-indicator-level, 0%);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-accent);
+    content: "";
+    transition: width var(--duration-fast) var(--ease-standard);
+  }
+
+  .player__volume-percent {
+    text-align: end;
+  }
+
+  .player[data-feedback="seek"] .player__seek-feedback,
+  .player[data-feedback="volume"] .player__volume-feedback {
     opacity: 1;
+  }
+
+  .player[data-feedback="volume"] .player__volume-feedback {
+    transform: translate(-50%, 0);
   }
 
   .player__controls {

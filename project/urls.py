@@ -10,6 +10,8 @@ from django.views.generic import RedirectView
 from app import pause_ad, preroll, privacy, reproducciones, sfw, studio, video_sitemaps, views
 from app.forms import EmailLoginForm
 
+from .local_media import serve_local_media
+
 
 account_routes = [
     ("register/", views.register, "register"),
@@ -64,7 +66,9 @@ urlpatterns = [
     path("sitemap.xml", video_sitemaps.sitemap_index, name="sitemap_index"),
     path("sitemap-videos-<int:page>.xml", video_sitemaps.sitemap_videos, name="sitemap_videos"),
     path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
-    # Preserve old links to specific videos and performers, including stale slugs.
+    # Send unprefixed and old links to the canonical page in the default language.
+    path("watch/<slug:slug>-<int:id>/", views.play_),
+    path("watch/<slug:slug>-<int:id>", views.play_),
     path("videos/<slug:slug>-<int:id>/", views.play_),
     path("videos/<slug:slug>-<int:id>", views.play_),
     path("actores/<slug:slug>-<int:id>/", views.actor_detail),
@@ -80,7 +84,9 @@ urlpatterns += i18n_patterns(
     path("", views.index, name="home"),
     path(_("privacy/"), privacy.privacy_policy, name="privacy"),
     path(_("actors/<slug:slug>-<int:id>/"), views.actor_detail, name="actor_detail"),
-    path("videos/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
+    path("watch/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
+    path("watch/<slug:slug>-<int:id>", views.play_),
+    path("videos/<slug:slug>-<int:id>/", views.play_),
     path("videos/<slug:slug>-<int:id>", views.play_),
     path("play/<int:id>/", views.play_, name="play"),
     path("play/<int:id>", views.play_),
@@ -92,4 +98,4 @@ urlpatterns += i18n_patterns(
 )
 
 if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    urlpatterns += static(settings.MEDIA_URL, view=serve_local_media, document_root=settings.MEDIA_ROOT)

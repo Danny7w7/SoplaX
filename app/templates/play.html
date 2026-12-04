@@ -44,7 +44,7 @@
       <p class="sfw-player__message"><strong>{% translate "SFW mode is on" %}</strong>{% translate "Turn off SFW in the header to play this video." %}</p>
     </div>
     {% else %}
-    <div class="player"
+    <div class="player" tabindex="-1"
          {% if preroll_enabled %}data-preroll-frame="{% url 'preroll_ad' %}" data-preroll-title="{% translate 'Advertisement before the video' %}"{% endif %}
          {% if pause_ad_enabled %}data-pause-ad-frame="{% url 'pause_ad' %}" data-pause-ad-title="{% translate 'Advertisement during pause' %}"{% endif %}>
       <div class="player__frame">
@@ -60,7 +60,16 @@
         <span class="player__big-play" aria-hidden="true">
           <svg class="player__icon" viewBox="0 0 24 24" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>
         </span>
-        <span class="player__seek-feedback" data-player-seek-feedback aria-hidden="true"></span>
+        <span class="player__feedback player__seek-feedback" data-player-seek-feedback aria-hidden="true"></span>
+        <div class="player__feedback player__volume-feedback" data-player-volume-feedback aria-hidden="true">
+          <svg class="player__icon" viewBox="0 0 24 24" focusable="false">
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
+            <path class="player__icon-stroke" data-icon="sound" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
+            <path class="player__icon-stroke" data-icon="muted" d="m16 9.5 5 5m0-5-5 5"/>
+          </svg>
+          <span class="player__volume-meter"></span>
+          <span class="player__volume-percent" data-player-volume-percent></span>
+        </div>
         {% if preroll_enabled %}
           <div class="player__preroll" data-preroll hidden>
             <p class="player__preroll-status" role="status" data-preroll-status>{% translate "Loading advertisement…" %}</p>
@@ -69,7 +78,8 @@
       </div>
       <div class="player__controls" role="group" aria-label="{% translate "Video controls" %}" hidden>
         <div class="player__timeline">
-          <input class="player__seek" type="range" min="0" max="1000" value="0" aria-label="{% translate "Video position" %}" disabled>
+          <input class="player__seek" type="range" min="0" max="1000" value="0" aria-label="{% translate "Video position" %}"
+                 aria-keyshortcuts="ArrowLeft ArrowRight" disabled>
           <div class="player__preview" aria-hidden="true" hidden>
             <div class="player__preview-frame">
               <video class="player__preview-video" muted playsinline preload="none" disablepictureinpicture disableremoteplayback></video>
@@ -79,7 +89,7 @@
         </div>
         <div class="player__actions">
           <button class="player__button" type="button" data-player-play data-pause-label="{% translate 'Pause' %}"
-                  aria-label="{% translate 'Play' %}" title="{% translate 'Play' %}">
+                  aria-label="{% translate 'Play' %}" title="{% translate 'Play' %}" aria-keyshortcuts="Space">
             <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="play"><path d="M8 5.5v13l10.5-6.5z"/></svg>
             <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="pause" hidden><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
           </button>
@@ -93,7 +103,8 @@
                 <path class="player__icon-stroke" data-icon="muted" d="m16 9.5 5 5m0-5-5 5"/>
               </svg>
             </button>
-            <input class="player__volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="{% translate "Volume" %}">
+            <input class="player__volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="{% translate "Volume" %}"
+                   aria-keyshortcuts="ArrowUp ArrowDown">
           </div>
           <select class="player__rate" aria-label="{% translate "Playback speed" %}" title="{% translate "Playback speed" %}">
             <option value="0.25">0.25×</option>

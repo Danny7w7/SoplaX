@@ -49,14 +49,14 @@
     cursor: default;
   }
 
-  [data-player-mute] [data-icon="muted"],
-  [data-player-mute][data-muted="true"] [data-icon="sound"],
+  :is([data-player-mute], [data-player-volume-feedback]) [data-icon="muted"],
+  :is([data-player-mute], [data-player-volume-feedback])[data-muted="true"] [data-icon="sound"],
   [data-player-fullscreen] [data-icon="exit"],
   [data-player-fullscreen][data-active="true"] [data-icon="enter"] {
     display: none;
   }
 
-  [data-player-mute][data-muted="true"] [data-icon="muted"],
+  :is([data-player-mute], [data-player-volume-feedback])[data-muted="true"] [data-icon="muted"],
   [data-player-fullscreen][data-active="true"] [data-icon="exit"] {
     display: inline;
   }

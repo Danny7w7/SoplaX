@@ -12,8 +12,8 @@ class VideoURLTests(TestCase):
     def test_descriptive_urls_distinguish_duplicate_titles_and_are_used_by_cards(self):
         first = self.create_video("Acción en Bogotá_2026")
         second = self.create_video(first.nombre)
-        first_path = f"/en/videos/accion-en-bogota-2026-{first.pk}/"
-        second_path = f"/en/videos/accion-en-bogota-2026-{second.pk}/"
+        first_path = f"/en/watch/accion-en-bogota-2026-{first.pk}/"
+        second_path = f"/en/watch/accion-en-bogota-2026-{second.pk}/"
         self.assertEqual(first.get_absolute_url(), first_path)
         self.assertEqual(second.get_absolute_url(), second_path)
 
@@ -21,6 +21,7 @@ class VideoURLTests(TestCase):
         for path in (first_path, second_path):
             self.assertContains(catalog, f'href="{path}"')
         self.assertNotContains(catalog, 'href="/en/play/')
+        self.assertNotContains(catalog, 'href="/en/videos/')
 
         playback = self.client.get(first_path)
         self.assertContains(playback, f'href="{second_path}"')
@@ -28,7 +29,7 @@ class VideoURLTests(TestCase):
 
     def test_title_with_no_slug_uses_the_video_id(self):
         video = self.create_video("🎬")
-        self.assertEqual(video.get_absolute_url(), f"/en/videos/video-{video.pk}/")
+        self.assertEqual(video.get_absolute_url(), f"/en/watch/video-{video.pk}/")
         self.assertEqual(self.client.get(video.get_absolute_url()).status_code, 200)
 
     def test_title_changes_and_url_variants_redirect_directly_without_counting_visits(self):
@@ -41,10 +42,13 @@ class VideoURLTests(TestCase):
         variants = (
             reverse("play", args=[video.pk]),
             f"/play/{video.pk}",
+            f"/en/play/{video.pk}",
             old_path,
             old_path.rstrip("/"),
             canonical.rstrip("/"),
             canonical.removeprefix("/en"),
+            f"/en/videos/titulo-corregido-{video.pk}/",
+            f"/en/videos/titulo-corregido-{video.pk}",
             f"/videos/TITULO_Corregido-{video.pk}/",
             f"/videos/titulo-corregido-0{video.pk}/",
         )
@@ -59,9 +63,15 @@ class VideoURLTests(TestCase):
         video = self.create_video("Ejemplo")
         canonical = video.get_absolute_url()
         query = "utm_source=catalogo&utm_campaign=uno&utm_campaign=dos"
-        response = self.client.get(f"/play/{video.pk}?{query}", follow=True)
-        self.assertEqual(response.redirect_chain, [(f"{canonical}?{query}", 301)])
-        self.assertContains(response, f'<link rel="canonical" href="https://soplax.example{canonical}">', count=1)
+        for old_path, new_path in (
+            (f"/play/{video.pk}", canonical),
+            (f"/es/videos/ejemplo-{video.pk}/", f"/es/watch/ejemplo-{video.pk}/"),
+            (f"/es/videos/ejemplo-{video.pk}", f"/es/watch/ejemplo-{video.pk}/"),
+        ):
+            with self.subTest(path=old_path):
+                response = self.client.get(f"{old_path}?{query}", follow=True)
+                self.assertEqual(response.redirect_chain, [(f"{new_path}?{query}", 301)])
+                self.assertContains(response, f'<link rel="canonical" href="https://soplax.example{new_path}">', count=1)
         video.refresh_from_db()
         self.assertEqual(video.visitas, 0)
 

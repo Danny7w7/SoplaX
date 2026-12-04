@@ -375,7 +375,7 @@ docker compose --env-file .env.production exec -T web python manage.py limpiar_i
 
 ## Indexación de páginas de video
 
-La raíz redirige con `301` a `/en/`. Las fichas de video usan rutas como `/en/videos/titulo-del-video-5/` y `/es/videos/titulo-del-video-5/`. Los enlaces sin prefijo y los títulos antiguos siguen redirigiendo con `301` a la ficha canónica. Los enlaces canónicos, las alternativas `hreflang`, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.
+La raíz redirige con `301` a `/en/`. Las fichas de video usan rutas como `/en/watch/titulo-del-video-5/` y `/es/watch/titulo-del-video-5/`. Las antiguas fichas `/videos/`, los enlaces `/play/<id>/` y las variantes sin prefijo de idioma o con títulos anteriores redirigen con `301` a la ficha canónica. Los enlaces canónicos, las alternativas `hreflang`, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.
 
 El catálogo sirve hasta 24 videos por página. Cada idioma usa su propia canónica, por ejemplo `/en/` y `/en/?page=2`. Los resultados de búsqueda interna llevan `noindex`. El sitemap incluye ambas versiones del catálogo y de las fichas.
 

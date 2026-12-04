@@ -58,7 +58,7 @@ class PublicLanguageTests(TestCase):
         paths = [
             ("/en/", "/es/"),
             ("/en/privacy/", "/es/privacidad/"),
-            (f"/en/videos/clip-{video.pk}/", f"/es/videos/clip-{video.pk}/"),
+            (f"/en/watch/clip-{video.pk}/", f"/es/watch/clip-{video.pk}/"),
             (f"/en/actors/perfil-{actor.pk}/", f"/es/actores/perfil-{actor.pk}/"),
         ]
         for en, es in paths:
