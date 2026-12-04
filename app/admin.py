@@ -63,7 +63,6 @@ class VideosAdmin(admin.ModelAdmin):
     list_filter = ("es_premium", "categorias", "idioma", "posturas")
     search_fields = (
         "nombre",
-        "titulo_original",
         "descripcion",
         "categorias__nombre",
         "actores__nombre",

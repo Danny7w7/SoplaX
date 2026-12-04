@@ -40,6 +40,8 @@ Ejecuta las migraciones y `createsuperuser` únicamente contra la instancia Post
 
 Los videos, actores, estudios, alias y archivos propios se editan en SoplaX. Las referencias externas guardan su proveedor y su identificador junto a los valores de origen. La migración `0014` traslada las referencias, galerías y marcadores del piloto anterior a este esquema.
 
+La migración `0016` conserva los títulos del catálogo y retira la columna adicional introducida en `0015`. Los valores que hubiera en esa columna quedan en el historial de referencias para poder recuperarlos si se revierte la migración.
+
 En Studio, abre **Metadatos y revisión**. Las fichas de Django Admin gestionan permisos, historial y estados. Los recursos importados llegan como referencias pendientes. Para usar una foto en un perfil, adjunta un archivo propio, registra su autorización y aprueba el recurso y el perfil. Los marcadores se revisan contra la duración medida del video en la administración.
 
 Las nuevas cargas y los reemplazos de MP4 requieren revisión antes de aparecer en el catálogo. Revisa distribución, mayoría de edad, consentimiento, restricciones y vigencia en **Derechos**. El expediente puede identificarse mediante una referencia interna o un PDF. Los PDF se descargan con permiso de edición de derechos y cada descarga queda en el historial. En S3/R2, conserva privado el prefijo `derechos-privados/` y concede al backend acceso a ese prefijo. Los videos históricos ingresan al control al abrir una revisión o reemplazar su archivo.
@@ -59,7 +61,7 @@ docker compose --env-file .env.production run --rm --no-deps \
   --archivo /run/soplax-seed/theporndb-piloto.json
 ```
 
-Revisa la salida de la simulación antes de aplicar datos. El modo `--completar-vacios` incorpora el título y la duración originales a los campos de estreno de SoplaX, además de completar la descripción, la fecha y las clasificaciones vacías cuando correspondan. Puedes editar los campos de estreno en Studio. El nombre del catálogo y la duración medida del archivo se gestionan por separado. Las equivalencias se aprueban desde las referencias de etiquetas. Para firmar una aplicación en el historial del video, indica `--usuario` con el usuario administrador autorizado.
+Revisa la salida de la simulación antes de aplicar datos. El modo `--completar-vacios` incorpora la duración original y completa la descripción, la fecha de estreno y las clasificaciones vacías cuando correspondan. Cada video usa el título de SoplaX que se edita en Studio. Las referencias de origen sirven para consultar la información importada. Las equivalencias se aprueban desde las referencias de etiquetas. Para firmar una aplicación en el historial del video, indica `--usuario` con el usuario administrador autorizado.
 
 El token `THEPORNDB_API_TOKEN` es opcional y se configura en el entorno privado del servicio. Con el token, **Importar desde ThePornDB** en Studio permite simular y confirmar el mismo plan. En la CLI consulta la API al omitir `--archivo` y su volumen. Antes de activar el acceso remoto, revisa los términos aplicables a tu cuenta y el uso previsto de los datos. [Contrato oficial de la API](https://api.theporndb.net/specs?openapi.json=)
 

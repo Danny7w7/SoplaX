@@ -13,7 +13,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, connection
-from django.test import TestCase, override_settings
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -77,7 +78,7 @@ class ImportacionMetadatosTests(TestCase):
         self.assertEqual(self.video.descripcion, "")
         self.assertEqual(self.actor.biografia, "Texto local.")
         self.assertEqual(self.video.nombre, "Título local")
-        self.assertIsNone(self.video.titulo_original)
+        self.assertFalse(hasattr(self.video, "titulo_original"))
         self.assertIsNone(self.video.duracion_original_segundos)
         self.assertEqual(list(self.video.actores.all()), [self.actor])
         self.assertIsNone(self.video.estudio)
@@ -103,7 +104,7 @@ class ImportacionMetadatosTests(TestCase):
         self.assertIn("Altas: 0. Cambios: 0. Bajas: 0.", result)
         self.assertFalse(any(q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")) for q in queries))
 
-    def test_adopts_original_release_details_only_into_empty_local_fields(self):
+    def test_adopts_release_duration_without_changing_the_catalog_title(self):
         self.video.duracion_segundos = 125
         self.video.save(update_fields=["duracion_segundos"])
         self.run_import("--aplicar")
@@ -111,23 +112,23 @@ class ImportacionMetadatosTests(TestCase):
         with CaptureQueriesContext(connection) as queries:
             preview = self.run_import("--dry-run", "--completar-vacios")
         self.assertTrue(all(query["sql"].lstrip().upper().startswith("SELECT") for query in queries))
-        self.assertIn("titulo_original", preview)
+        self.assertNotIn("titulo_original", preview)
         self.assertIn("duracion_original_segundos", preview)
         self.video.refresh_from_db()
-        self.assertIsNone(self.video.titulo_original)
         self.assertIsNone(self.video.duracion_original_segundos)
 
         self.run_import("--aplicar", "--completar-vacios")
         self.video.refresh_from_db()
         self.assertEqual(self.video.nombre, "Título local")
-        self.assertEqual(self.video.titulo_original, "Título externo")
+        canonical = self.video.get_absolute_url()
         self.assertEqual(self.video.duracion_original_segundos, 120)
         self.assertEqual(self.video.duracion_segundos, 125)
 
         self.payload["data"].update(title="Otro título en la fuente", duration=130)
         self.run_import("--aplicar", "--completar-vacios")
         self.video.refresh_from_db()
-        self.assertEqual(self.video.titulo_original, "Título externo")
+        self.assertEqual(self.video.nombre, "Título local")
+        self.assertEqual(self.video.get_absolute_url(), canonical)
         self.assertEqual(self.video.duracion_original_segundos, 120)
         self.assertEqual(self.video.duracion_segundos, 125)
         source = self.video.referencias_metadatos.get()
@@ -139,7 +140,6 @@ class ImportacionMetadatosTests(TestCase):
         del self.payload["data"]["duration"]
         self.run_import("--aplicar", "--completar-vacios")
         self.video.refresh_from_db()
-        self.assertEqual(self.video.titulo_original, "Título externo")
         self.assertIsNone(self.video.duracion_original_segundos)
 
     def test_external_refresh_preserves_reviewed_marker_and_local_text(self):
@@ -227,6 +227,42 @@ class ImportacionMetadatosTests(TestCase):
         self.assertRedirects(applied, reverse("admin:app_referenciametadatos_changelist"))
         self.assertTrue(ReferenciaMetadatos.objects.filter(video=self.video).exists())
         self.assertEqual(LogEntry.objects.get().user_id, operator.pk)
+
+
+class TituloUnicoMigrationTests(TransactionTestCase):
+    def test_uses_the_catalog_title_and_preserves_previous_values_for_a_rollback(self):
+        previous = [("app", "0015_metadatos_estreno_video")]
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes("app")
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        executor.migrate(previous)
+        old_apps = executor.loader.project_state(previous).apps
+        old_videos = old_apps.get_model("app", "Videos")
+        original = old_videos.objects.create(
+            nombre="Título vigente", titulo_original="Título anterior editado", visitas=7,
+            video="upload/videos/historico.mp4", duracion_segundos=60, duracion_original_segundos=65,
+        )
+        old_apps.get_model("app", "ReferenciaMetadatos").objects.create(
+            video_id=original.pk, tipo="video", proveedor="theporndb", identificador=SCENE_ID,
+            datos={"titulo_original": "Título de la fuente"},
+        )
+        executor = MigrationExecutor(connection)
+        executor.migrate(latest)
+
+        video = Videos.objects.get(pk=original.pk)
+        self.assertEqual(video.nombre, "Título vigente")
+        self.assertEqual((video.duracion_segundos, video.duracion_original_segundos), (60, 65))
+        self.assertEqual(video.video.name, original.video.name)
+        self.assertEqual(video.visitas, 7)
+        self.assertFalse(hasattr(video, "titulo_original"))
+        retired = video.referencias_metadatos.get(estado=EstadoRevision.RETIRADO)
+        self.assertEqual(retired.datos["titulo_archivado"], "Título anterior editado")
+        self.assertEqual(video.referencias_metadatos.get(proveedor="theporndb").datos["titulo_original"], "Título de la fuente")
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(previous)
+        self.assertEqual(old_videos.objects.get(pk=original.pk).titulo_original, "Título anterior editado")
+        self.assertEqual(old_apps.get_model("app", "ReferenciaMetadatos").objects.count(), 1)
 
 
 class PerfilThePornDBTests(TestCase):

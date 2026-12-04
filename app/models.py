@@ -104,10 +104,6 @@ class VideosQuerySet(models.QuerySet):
 
 class Videos(models.Model):
     nombre = models.CharField(max_length=100, null=False)
-    titulo_original = models.CharField(
-        "título original", max_length=255, null=True, blank=True,
-        help_text="Título con el que se publicó originalmente.",
-    )
     descripcion = models.CharField(max_length=1000, null=False)
     es_premium = models.BooleanField(default=True, verbose_name="contenido premium")
     miniatura = models.FileField(upload_to=miniatura_upload_to)

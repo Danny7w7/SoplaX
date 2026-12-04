@@ -67,9 +67,6 @@ def upload_widget(accept, limit_mib):
     )
 
 
-RELEASE_FIELDS = ("titulo_original", "duracion_original_segundos")
-
-
 class VideoFileForm(forms.ModelForm):
     class Meta:
         model = Videos
@@ -79,10 +76,9 @@ class VideoFileForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.is_bound and self.instance.pk:
-            for name in RELEASE_FIELDS:
-                if name in self.fields and self.add_prefix(name) not in self.data:
-                    self.fields[name].disabled = True
+        name = "duracion_original_segundos"
+        if self.is_bound and self.instance.pk and name in self.fields and self.add_prefix(name) not in self.data:
+            self.fields[name].disabled = True
 
     def clean_video(self):
         video = self.cleaned_data["video"]
@@ -134,7 +130,7 @@ class VideoUploadForm(VideoFileForm):
             "posturas",
             "estudio",
             "fecha_estreno",
-            *RELEASE_FIELDS,
+            "duracion_original_segundos",
         )
         labels = {"nombre": "Título", "descripcion": "Descripción", "es_premium": "Contenido premium"}
         help_texts = {
@@ -149,7 +145,6 @@ class VideoUploadForm(VideoFileForm):
             "posturas": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
             "estudio": forms.Select(attrs={"class": "input"}),
             "fecha_estreno": forms.DateInput(attrs={"class": "input", "type": "date"}, format="%Y-%m-%d"),
-            "titulo_original": forms.TextInput(attrs={"class": "input"}),
             "duracion_original_segundos": forms.NumberInput(attrs={"class": "input"}),
         }
 

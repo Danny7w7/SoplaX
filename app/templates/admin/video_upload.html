@@ -38,7 +38,7 @@
           {% include "admin/video_upload_field.html" with field=form.es_premium only %}
         </div>
 
-        <details class="video-upload__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or form.estudio.errors or form.fecha_estreno.errors or form.titulo_original.errors or form.duracion_original_segundos.errors %} open{% endif %}>
+        <details class="video-upload__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or form.estudio.errors or form.fecha_estreno.errors or form.duracion_original_segundos.errors %} open{% endif %}>
           <summary>Clasificación y estreno (opcional)</summary>
           <div class="video-upload__classification-fields">
             {% include "admin/video_upload_field.html" with field=form.idioma only %}
@@ -47,7 +47,6 @@
             {% include "admin/video_upload_field.html" with field=form.posturas only %}
             {% include "admin/video_upload_field.html" with field=form.estudio only %}
             {% include "admin/video_upload_field.html" with field=form.fecha_estreno only %}
-            {% include "admin/video_upload_field.html" with field=form.titulo_original only %}
             {% include "admin/video_upload_field.html" with field=form.duracion_original_segundos only %}
           </div>
         </details>

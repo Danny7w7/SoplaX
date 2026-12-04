@@ -576,32 +576,36 @@ class VideoUploadTests(TestCase):
                 self.assertNotEqual(video.video.name, "upload/videos/old.mp4")
                 self.assertTrue(self.storage.exists(video.video.name))
 
-    def test_release_details_can_be_edited_and_survive_an_older_form_submission(self):
+    def test_editors_use_one_title_and_preserve_an_omitted_release_duration(self):
         self.client.force_login(self.publisher)
         for route in ("video_manager_edit", "admin:app_videos_change"):
             with self.subTest(route=route):
                 video = Videos.objects.create(
                     nombre="Video existente", descripcion="Descripción del catálogo", visitas=0,
                     video="upload/videos/old.mp4", miniatura="upload/Miniaturas/Premium/old.webp",
-                    duracion_segundos=25, titulo_original="Primer título", duracion_original_segundos=24,
+                    duracion_segundos=25, duracion_original_segundos=24,
                 )
                 url = reverse(route, args=[video.pk])
-                self.assertContains(self.client.get(url), 'name="titulo_original"')
+                edit = self.client.get(url)
+                self.assertContains(edit, 'name="nombre"', count=1)
+                self.assertNotContains(edit, 'name="titulo_original"')
                 payload = {
                     "nombre": video.nombre, "descripcion": "Versión editada", "es_premium": "on",
                     "visitas": "0", "_save": "1",
                 }
                 self.assertEqual(self.client.post(url, payload).status_code, 302)
                 video.refresh_from_db()
-                self.assertEqual(video.titulo_original, "Primer título")
+                self.assertEqual(video.nombre, "Video existente")
                 self.assertEqual(video.duracion_original_segundos, 24)
                 self.assertEqual(video.descripcion, "Versión editada")
 
-                response = self.client.post(url, {**payload, "titulo_original": "Título revisado",
-                                                  "duracion_original_segundos": "28"})
+                response = self.client.post(url, {
+                    **payload, "nombre": "Título revisado", "titulo_original": "Campo de una versión anterior",
+                    "duracion_original_segundos": "28",
+                })
                 self.assertEqual(response.status_code, 302)
                 video.refresh_from_db()
-                self.assertEqual(video.titulo_original, "Título revisado")
+                self.assertEqual(video.nombre, "Título revisado")
                 self.assertEqual(video.duracion_original_segundos, 28)
                 self.assertEqual(video.duracion_segundos, 25)
 
