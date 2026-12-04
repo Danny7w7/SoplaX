@@ -64,8 +64,8 @@ class CookieConsentPageTests(TestCase):
             self.assertIn("https://ads.example", response["Content-Security-Policy"])
         self.assertContains(home, "data-popunder-zone=")
         self.assertIn("https://s.pemsrv.com", home["Content-Security-Policy"])
-        self.assertContains(video, 'data-preroll-frame="/ads/preroll/"')
-        self.assertContains(video, 'data-pause-ad-frame="/ads/pause/"')
+        self.assertContains(video, f'data-preroll-frame="{reverse("preroll_ad")}"')
+        self.assertContains(video, f'data-pause-ad-frame="{reverse("pause_ad")}"')
         return home, video
 
     def test_first_visit_and_necessary_only_choice_keep_ads_without_analytics(self):
@@ -104,10 +104,10 @@ class CookieConsentPageTests(TestCase):
 
     def test_notice_preferences_and_policy_are_available_without_optional_tags(self):
         home = self.client.get(reverse("home"))
-        for value in ('data-cookie-reject', 'data-cookie-accept', 'data-cookie-settings', 'name="analytics"', 'Aceptar solo necesarias'):
+        for value in ('data-cookie-reject', 'data-cookie-accept', 'data-cookie-settings', 'name="analytics"', 'Accept essential only'):
             self.assertContains(home, value)
         self.assertNotContains(home, 'name="advertising"')
-        self.assertContains(home, "Los anuncios se muestran independientemente")
+        self.assertContains(home, "Ads appear regardless of your choice")
         policy = self.client.get(reverse("privacy"))
         self.assertContains(policy, "contact@soplax.com")
         self.assertNotContains(policy, 'id="age-gate"')

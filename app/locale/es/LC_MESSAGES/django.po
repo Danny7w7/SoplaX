@@ -1,0 +1,830 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: SoplaX\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#, python-format
+msgid "%(name)s · Photo %(number)s"
+msgstr "%(name)s · Foto %(number)s"
+
+msgid "A small favor"
+msgstr "Un pequeño favor"
+
+msgid "Accept all"
+msgstr "Aceptar todas"
+
+msgid "Accept essential only"
+msgstr "Aceptar solo necesarias"
+
+msgid "Access restricted"
+msgstr "Acceso restringido"
+
+msgid "Account options"
+msgstr "Opciones de cuenta"
+
+msgid "Account services are temporarily unavailable"
+msgstr "El servicio de cuentas no está disponible temporalmente"
+
+msgid "Account services temporarily unavailable"
+msgstr "Cuentas temporalmente fuera de servicio"
+
+msgid "actors/<slug:slug>-<int:id>/"
+msgstr "actores/<slug:slug>-<int:id>/"
+
+msgid "Admin dashboard"
+msgstr "Panel de administración"
+
+msgid "Adult content"
+msgstr "Contenido para adultos"
+
+msgid "Adults only (18+)"
+msgstr "Solo para mayores de 18 años"
+
+msgid "Advertisement"
+msgstr "Publicidad"
+
+msgid "Advertisement before the video"
+msgstr "Publicidad antes del video"
+
+msgid "Advertisement controls"
+msgstr "Controles del anuncio"
+
+msgid "Advertisement during pause"
+msgstr "Publicidad durante la pausa"
+
+msgid "Advertisement progress"
+msgstr "Progreso del anuncio"
+
+msgid "Advertisement volume"
+msgstr "Volumen del anuncio"
+
+msgid "Advertisement: playing the video may open an advertiser's tab."
+msgstr "Publicidad: al reproducir puede abrirse una pestaña del anunciante."
+
+msgid "Advertisements below recommended videos"
+msgstr "Publicidad debajo de los recomendados"
+
+msgid ""
+"Advertising from ExoClick helps fund SoplaX. Its providers may use cookies and similar "
+"technologies, which are managed outside these settings. Some ads may open another tab."
+msgstr ""
+"La publicidad de ExoClick ayuda a mantener SoplaX. Sus proveedores pueden usar cookies y "
+"tecnologías similares; este panel no controla esas cookies. Algunos anuncios pueden abrir otra "
+"pestaña."
+
+msgid ""
+"Advertising funds SoplaX. We use essential cookies to make the site work, and you can choose "
+"whether to enable Google Analytics. Ads appear regardless of your choice, and their providers "
+"may use cookies."
+msgstr ""
+"SoplaX se financia con publicidad. Usamos cookies necesarias para que el sitio funcione; tú "
+"decides si activar Google Analytics. Los anuncios se muestran independientemente de esta "
+"elección y sus proveedores pueden usar cookies."
+
+msgid "Advertising helps cover the server and domain costs that keep SoplaX available."
+msgstr ""
+"La publicidad nos ayuda a pagar los servidores y el dominio para que SoplaX siga disponible "
+"para ti."
+
+msgid ""
+"Advertising helps fund SoplaX. ExoClick and the providers that serve its ads may use cookies "
+"and similar technologies to show and measure ads and limit how often they appear. Ads load "
+"regardless of your Google Analytics choice. Advertising providers manage their own cookies. "
+"The site uses local storage to limit repeat ads. Third-party cookies have their own retention "
+"periods and policies."
+msgstr ""
+"La publicidad ayuda a financiar SoplaX. ExoClick y los proveedores que sirven sus anuncios "
+"pueden usar cookies y tecnologías similares para mostrar y medir publicidad y limitar su "
+"frecuencia. Los anuncios se cargan independientemente del permiso de Google Analytics. Este "
+"panel no controla las cookies de los proveedores publicitarios. El sitio utiliza "
+"almacenamiento local para limitar la repetición de anuncios. Las cookies de terceros tienen "
+"sus propios plazos y políticas."
+
+msgid "Allow ads on SoplaX to continue."
+msgstr "Permite los anuncios solo en SoplaX y seguimos."
+
+msgid "Always on"
+msgstr "Siempre activas"
+
+msgid "Analytics"
+msgstr "Analítica"
+
+msgid "And it keeps my cat fed."
+msgstr "Y a que a mi gato no le falte su comidita."
+
+msgid "Back to catalog"
+msgstr "Volver al catálogo"
+
+msgid "Back to sign in"
+msgstr "Volver al inicio de sesión"
+
+msgid "Can you lend us a paw?"
+msgstr "¿Nos echas una patita?"
+
+msgid "Catalog"
+msgstr "Catálogo"
+
+#, python-format
+msgid "Catalog · Page %(page)s"
+msgstr "Catálogo · Página %(page)s"
+
+msgid "Categories"
+msgstr "Categorías"
+
+msgid "Change your password"
+msgstr "Cambiar contraseña"
+
+msgid "Changing SFW reloads the page and discards unsaved changes. Continue?"
+msgstr "Cambiar SFW recarga la página y perderás los cambios sin guardar. ¿Continuar?"
+
+msgid "Check again"
+msgstr "Volver a comprobar"
+
+msgid "Check the address and try again."
+msgstr "Revisa la dirección e inténtalo de nuevo."
+
+msgid "Check your email"
+msgstr "Revisa tu correo"
+
+msgid "Checking access"
+msgstr "Comprobando el acceso"
+
+msgid "Choose enabled=0 or enabled=1."
+msgstr "Elige enabled=0 o enabled=1."
+
+msgid ""
+"Choose whether to enable Google Analytics cookies. Ads appear regardless of your choice. You "
+"can change your analytics preference at any time."
+msgstr ""
+"Aquí eliges si activar las cookies de Google Analytics. Los anuncios se muestran "
+"independientemente de esta elección. Puedes cambiar tu permiso de analítica cuando quieras."
+
+msgid "Clear search"
+msgstr "Limpiar búsqueda"
+
+msgid "Close advertisement"
+msgstr "Cerrar anuncio"
+
+msgid "Close preferences"
+msgstr "Cerrar preferencias"
+
+msgid "Come back here and select the button below."
+msgstr "Vuelve aquí y pulsa el botón de abajo."
+
+msgid "Complete your registration"
+msgstr "Completar registro"
+
+msgid "Confirm your email to complete your registration. This link expires in 30 minutes."
+msgstr "Confirma tu correo y completa el registro. El enlace vence en 30 minutos."
+
+msgid "Contact"
+msgstr "Contacto"
+
+msgid ""
+"Contact SoplaX about your data or to request access, correction, deletion or withdrawal of "
+"consent."
+msgstr ""
+"Para consultas sobre tus datos, acceso, corrección, eliminación o retirada de una "
+"autorización, escribe a la administración de SoplaX."
+
+msgid "Contents of this policy"
+msgstr "Contenido de esta política"
+
+msgid "Cookie preferences"
+msgstr "Preferencias de cookies"
+
+msgid "Cookies and storage we use"
+msgstr "Qué cookies y almacenamiento usamos"
+
+msgid "Copy link"
+msgstr "Copiar enlace"
+
+msgid "Create an account"
+msgstr "Crear cuenta"
+
+msgid "Customize"
+msgstr "Configurar"
+
+msgid "Data the site uses"
+msgstr "Datos que utiliza el sitio"
+
+msgid "Description"
+msgstr "Descripción"
+
+msgid "Dismiss notification"
+msgstr "Cerrar notificación"
+
+msgid "Duration"
+msgstr "Duración"
+
+msgid "Email address"
+msgstr "Correo electrónico"
+
+msgid "Enable JavaScript to check access to SoplaX."
+msgstr "Activa JavaScript para comprobar el acceso a SoplaX."
+
+msgid "Enter the email address associated with your account."
+msgstr "Ingresa el correo asociado a tu cuenta."
+
+msgid "Enter your email address. We'll send you a link to complete your registration."
+msgstr "Ingresa tu correo. Recibirás un enlace para completar el registro."
+
+msgid "Essential"
+msgstr "Necesarias"
+
+msgid "Exit"
+msgstr "Salir"
+
+msgid "Exit full screen"
+msgstr "Salir de pantalla completa"
+
+msgid "ExoClick privacy policy"
+msgstr "Privacidad de ExoClick"
+
+msgid "Explore"
+msgstr "Explorar"
+
+msgid "External service"
+msgstr "Servicio externo"
+
+msgid "External services"
+msgstr "Servicios externos"
+
+msgid "Featured"
+msgstr "Destacado"
+
+msgid "First name"
+msgstr "Nombre"
+
+msgid "Forgot your password?"
+msgstr "¿Olvidaste tu contraseña?"
+
+msgid "Full screen"
+msgstr "Pantalla completa"
+
+msgid "Gallery"
+msgstr "Galería"
+
+msgid "Go to catalog"
+msgstr "Ir al catálogo"
+
+msgid ""
+"Google Analytics 4 measures visits and interactions, such as searches and scrolling, according "
+"to the enabled settings. It may receive the page address and title, browser information and "
+"usage events. The <code>_ga</code> and <code>_ga_*</code> cookies last up to two years by "
+"default, subject to browser limits and Google's settings."
+msgstr ""
+"Google Analytics 4 mide visitas e interacciones, como búsquedas y desplazamientos, según las "
+"opciones habilitadas. Puede recibir la dirección y el título de la página, información del "
+"navegador y los eventos de uso. Las cookies <code>_ga</code> y <code>_ga_*</code> tienen una "
+"duración predeterminada de hasta dos años, sujeta a los límites del navegador y de la "
+"configuración de Google."
+
+msgid "Google Analytics helps us understand visits, searches and how people use the site."
+msgstr "Google Analytics nos ayuda a entender las visitas, las búsquedas y el uso del sitio."
+
+msgid ""
+"Google Analytics runs only with your permission. You can change your analytics preference at "
+"any time."
+msgstr ""
+"Google Analytics solo se activa con tu permiso. Puedes cambiar tu elección de analítica cuando "
+"quieras."
+
+msgid ""
+"Google Analytics stays off until you consent. “Accept essential only” keeps Google Analytics "
+"off, and “Accept all” enables it. Advertising and advertising providers’ cookies operate "
+"independently of this choice. Age confirmation is separate from Google Analytics consent."
+msgstr ""
+"Google Analytics está desactivado hasta que lo aceptes. En este panel, «Aceptar solo "
+"necesarias» mantiene Google Analytics apagado; «Aceptar todas» lo activa. Estas opciones no "
+"desactivan los anuncios ni controlan las cookies de los proveedores publicitarios. Confirmar "
+"que eres mayor de edad no autoriza Google Analytics."
+
+msgid ""
+"Google Analytics stays off when JavaScript is disabled. Enable JavaScript to change your "
+"choice from this page."
+msgstr ""
+"Sin JavaScript no cargamos Google Analytics. Para modificar la elección desde esta página "
+"necesitas activar JavaScript."
+
+msgid "Google privacy policy"
+msgstr "Privacidad de Google"
+
+msgid "Hide"
+msgstr "Ocultar"
+
+msgid "Hide password"
+msgstr "Ocultar contraseña"
+
+msgid "How do I allow ads?"
+msgstr "¿Cómo permito los anuncios?"
+
+msgid "How we use data and what you can control."
+msgstr "Información clara para que decidas con tranquilidad."
+
+msgid "I am of legal age, enter"
+msgstr "Soy mayor de edad, entrar"
+
+msgid "I have allowed ads"
+msgstr "Ya permití los anuncios"
+
+msgid "If the address can receive a link for this request, we'll send it shortly."
+msgstr "Si la dirección puede recibir un enlace para esta solicitud, te lo enviaremos en breve."
+
+msgid ""
+"If you create an account, we process your email and the details you provide to manage account "
+"access, verification and recovery. We store passwords as cryptographic hashes. We keep account "
+"data as long as needed to manage your account, respond to requests and meet applicable "
+"obligations."
+msgstr ""
+"Si creas una cuenta, tratamos el correo y los datos que proporcionas para gestionar el acceso, "
+"la verificación y la recuperación de la cuenta. Las contraseñas se almacenan mediante un "
+"resumen criptográfico. Conservamos los datos de la cuenta mientras sean necesarios para "
+"gestionarla, atender solicitudes y cumplir las obligaciones aplicables."
+
+msgid "If you didn't make this request, you can ignore this message."
+msgstr "Si no hiciste esta solicitud, puedes ignorar este mensaje."
+
+msgid "If you use a DNS filter that blocks ads, allow the advertising service too."
+msgstr "Si usas un filtro DNS que bloquea publicidad, permite también el servicio de anuncios."
+
+msgid "Incorrect email address or password."
+msgstr "Correo o contraseña incorrectos."
+
+msgid ""
+"Infrastructure providers host and deliver videos. ExoClick and its providers serve "
+"advertisements. Google provides analytics when you authorize it. These services may process "
+"information outside your country."
+msgstr ""
+"El alojamiento y la entrega de videos utilizan proveedores de infraestructura. ExoClick y sus "
+"proveedores intervienen al servir publicidad. Google interviene cuando autorizas la analítica. "
+"Estos servicios pueden procesar información fuera de tu país."
+
+msgid "Invalid request"
+msgstr "Solicitud no válida"
+
+msgid "Last name"
+msgstr "Apellido"
+
+msgid "Learn how SoplaX uses data and cookies and how to manage your preferences."
+msgstr "Cómo usamos los datos y las cookies en SoplaX y cómo puedes gestionar tus preferencias."
+
+msgid "Learn how we use data"
+msgstr "Conocer cómo usamos los datos"
+
+msgid "Link copied."
+msgstr "Enlace copiado."
+
+msgid "Link ready."
+msgstr "Enlace listo."
+
+msgid "Loading advertisement…"
+msgstr "Cargando publicidad…"
+
+msgid "Log out"
+msgstr "Cerrar sesión"
+
+msgid "Manage my cookies"
+msgstr "Gestionar mis cookies"
+
+msgid "Manage your privacy"
+msgstr "Gestiona tu privacidad"
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Next"
+msgstr "Siguiente"
+
+msgid "No videos found."
+msgstr "No se encontraron videos."
+
+msgid "off"
+msgstr "desactivado"
+
+msgid "on"
+msgstr "activado"
+
+msgid "On this page"
+msgstr "En esta página"
+
+msgid "One moment while we get things ready."
+msgstr "Un momento, estamos preparando tu visita."
+
+msgid "Open advertiser's site"
+msgstr "Abrir sitio del anunciante"
+
+msgid "Open advertiser's site in a new tab"
+msgstr "Abrir sitio del anunciante en una pestaña nueva"
+
+msgid "Open SoplaX from TikTok"
+msgstr "Acceso desde TikTok"
+
+msgid "Open your ad blocker or browser privacy shield."
+msgstr "Abre el bloqueador o el escudo de privacidad de tu navegador."
+
+msgid "Optional"
+msgstr "Opcional"
+
+msgid "Our cookies"
+msgstr "Nuestras cookies"
+
+#, python-format
+msgid "Page <strong>%(number)s</strong> of %(total)s"
+msgstr "Página <strong>%(number)s</strong> de %(total)s"
+
+msgid "Page not found"
+msgstr "Página no encontrada"
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Password updated"
+msgstr "Contraseña actualizada"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Pause ad"
+msgstr "Pausar anuncio"
+
+msgid "Performers"
+msgstr "Actores"
+
+msgid "Picture-in-picture"
+msgstr "Video flotante"
+
+msgid "Play"
+msgstr "Reproducir"
+
+#, python-format
+msgid "Play %(title)s"
+msgstr "Reproducir %(title)s"
+
+msgid "Play advertisement"
+msgstr "Reproducir anuncio"
+
+msgid "Playback speed"
+msgstr "Velocidad de reproducción"
+
+msgid "Positions"
+msgstr "Posturas"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "Privacy"
+msgstr "Privacidad"
+
+msgid "Privacy <span>and cookies.</span>"
+msgstr "Privacidad <span>y cookies.</span>"
+
+msgid "Privacy and cookie policy"
+msgstr "Política de privacidad y cookies"
+
+msgid "Privacy and cookies"
+msgstr "Privacidad y cookies"
+
+msgid "Privacy and cookies · SoplaX"
+msgstr "Privacidad y cookies · SoplaX"
+
+msgid "Privacy contact"
+msgstr "Contacto de privacidad"
+
+msgid "privacy/"
+msgstr "privacidad/"
+
+msgid "Read the privacy and cookie policy"
+msgstr "Leer la política de privacidad y cookies"
+
+msgid "Recommended videos"
+msgstr "Videos recomendados"
+
+msgid "Reload the form page and try again."
+msgstr "Vuelve a cargar la página del formulario e inténtalo de nuevo."
+
+msgid "Request a new link"
+msgstr "Solicitar un enlace nuevo"
+
+msgid "Reset your password"
+msgstr "Recuperar contraseña"
+
+#, python-format
+msgid "Results for <span class=\"catalog__query\">“%(query)s”</span>"
+msgstr "Resultados para <span class=\"catalog__query\">«%(query)s»</span>"
+
+msgid "Resume ad"
+msgstr "Reanudar anuncio"
+
+msgid "Reveal and copy the SoplaX link to open it in your device's browser."
+msgstr "Muestra el enlace de SoplaX y cópialo para abrirlo en el navegador de tu dispositivo."
+
+msgid "Save password"
+msgstr "Guardar contraseña"
+
+msgid "Save preferences"
+msgstr "Guardar preferencias"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Search by title"
+msgstr "Buscar por título"
+
+msgid "Search by title…"
+msgstr "Buscar por título…"
+
+msgid "Search results"
+msgstr "Resultados de búsqueda"
+
+msgid ""
+"See how we use your data and choose whether to enable Google Analytics. Advertising appears "
+"regardless of your choice."
+msgstr ""
+"Conoce cómo usamos tus datos y elige si activar Google Analytics. La publicidad del sitio se "
+"muestra independientemente de esa elección."
+
+msgid "Send"
+msgstr "Enviar"
+
+msgid "Server error"
+msgstr "Error del servidor"
+
+msgid ""
+"Session and form protection keep your account secure. <code>soplax_age_ok</code> remembers "
+"your age confirmation for one year. <code>soplax_consent</code> remembers your cookie choice "
+"for 180 days. Local storage syncs that choice across tabs. <code>soplax_sfw</code> remembers "
+"the visual protection preference selected by administrators or in local development for one "
+"year."
+msgstr ""
+"La sesión y la protección de formularios permiten usar la cuenta con seguridad. "
+"<code>soplax_age_ok</code> recuerda durante un año la confirmación de mayoría de edad. "
+"<code>soplax_consent</code> recuerda tu elección de cookies durante 180 días. Un valor local "
+"sincroniza esa elección entre pestañas. <code>soplax_sfw</code> recuerda durante un año la "
+"protección visual elegida por administradores o en desarrollo local."
+
+msgid "Session, security, age confirmation and your cookie preferences."
+msgstr "Sesión, seguridad, verificación de edad y tu elección de cookies."
+
+msgid "SFW mode is on"
+msgstr "Modo SFW activado"
+
+msgid "SFW mode is unavailable."
+msgstr "El modo SFW no está disponible."
+
+msgid "Show"
+msgstr "Mostrar"
+
+msgid "Show less"
+msgstr "Mostrar menos"
+
+msgid "Show link"
+msgstr "Mostrar enlace"
+
+msgid "Show more"
+msgstr "Mostrar más"
+
+msgid "Show password"
+msgstr "Mostrar contraseña"
+
+msgid "Sidebar advertisement"
+msgstr "Publicidad lateral"
+
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+msgid "Sign in to SoplaX"
+msgstr "Entrar"
+
+msgid "Skip ad"
+msgstr "Omitir anuncio"
+
+#, python-brace-format
+msgid "Skip in {seconds} s"
+msgstr "Omitir en {seconds} s"
+
+msgid "Skip to content"
+msgstr "Saltar al contenido"
+
+msgid "Something went wrong"
+msgstr "Algo salió mal"
+
+msgid "SoplaX catalog"
+msgstr "Catálogo de SoplaX"
+
+msgid ""
+"SoplaX contains sexually explicit material. By entering, you confirm that you are at least 18 "
+"years old or the legal age of majority in your country, and that you agree to view this "
+"content."
+msgstr ""
+"SoplaX contiene material sexual explícito. Al entrar confirmas que tienes al menos 18 años, o "
+"la mayoría de edad legal en tu país, y que aceptas ver este tipo de contenido."
+
+msgid "SoplaX home"
+msgstr "SoplaX, ir al inicio"
+
+msgid "SoplaX link"
+msgstr "Enlace de SoplaX"
+
+msgid "SoplaX — Confirm your email"
+msgstr "SoplaX — Confirma tu correo"
+
+msgid "SoplaX — Reset your password"
+msgstr "SoplaX — Restablece tu contraseña"
+
+msgid "Sponsored advertisement"
+msgstr "Anuncio de un patrocinador"
+
+msgid "Stream adult entertainment on SoplaX."
+msgstr "SoplaX: entretenimiento para adultos en streaming."
+
+msgid "Thanks for supporting both of us ❤️"
+msgstr "Gracias por apoyar a los dos ❤️"
+
+msgid "Thanks for supporting SoplaX."
+msgstr "Gracias por apoyar a SoplaX."
+
+msgid "The form could not be submitted"
+msgstr "No se pudo enviar el formulario"
+
+msgid "The link is selected. Copy it manually."
+msgstr "El enlace está seleccionado. Cópialo manualmente."
+
+msgid "The link may have changed, or the video may no longer be available."
+msgstr "Es posible que el enlace haya cambiado o que el video ya no esté disponible."
+
+#, python-brace-format
+msgid "The link will appear in {seconds} seconds."
+msgstr "El enlace aparecerá en {seconds} segundos."
+
+msgid "The password reset link is unavailable."
+msgstr "El enlace de recuperación no está disponible."
+
+msgid "The registration link is unavailable."
+msgstr "El enlace de registro no está disponible."
+
+msgid ""
+"The site also records technical information needed to operate and protect the service and "
+"counts video views. This is separate from optional Google Analytics."
+msgstr ""
+"El sitio también registra información técnica necesaria para operar y proteger el servicio, y "
+"contabiliza las reproducciones de los videos. Esto es independiente de la analítica opcional "
+"de Google."
+
+msgid "There are no videos on this profile yet."
+msgstr "Aún no hay videos en este perfil."
+
+msgid "This catalog page does not exist."
+msgstr "Esta página del catálogo no existe."
+
+msgid "This profile page does not exist."
+msgstr "Esta página del perfil no existe."
+
+msgid "Time remaining until the link appears"
+msgstr "Tiempo restante para mostrar el enlace"
+
+msgid "Too many requests"
+msgstr "Demasiadas solicitudes"
+
+msgid "Top advertisements"
+msgstr "Publicidad superior"
+
+msgid "Try again in a few minutes."
+msgstr "Inténtalo de nuevo en unos minutos."
+
+msgid "Try again later."
+msgstr "Inténtalo más tarde."
+
+msgid "Try another word or part of the title."
+msgstr "Prueba con otra palabra o con una parte del título."
+
+msgid "Turn off ad blocking for this site."
+msgstr "Desactiva el bloqueo de anuncios solo para este sitio."
+
+msgid "Turn off SFW in the header to play this video."
+msgstr "Desactiva SFW en la cabecera para reproducir este video."
+
+msgid "Turn off visual protection"
+msgstr "Desactivar protección visual"
+
+msgid "Turn on visual protection"
+msgstr "Activar protección visual"
+
+msgid "Unmute"
+msgstr "Activar sonido"
+
+msgid "Use this link to change your password. This link expires in 30 minutes."
+msgstr "Usa este enlace para cambiar tu contraseña. El enlace vence en 30 minutos."
+
+msgid ""
+"Use “Cookie preferences” in the footer to change your choice. Saving reloads the page to apply "
+"the new permissions. If you withdraw consent for analytics, we stop loading Google Analytics "
+"and delete the first-party analytics cookies we can manage. Advertising and its frequency "
+"controls operate independently of that permission."
+msgstr ""
+"Usa «Preferencias de cookies» en el pie de página para cambiar tu elección. Al guardarla se "
+"recarga la página para aplicar los nuevos permisos. Si retiras la analítica, dejamos de cargar "
+"Google y eliminamos las cookies analíticas propias que podemos gestionar. La publicidad y su "
+"control de frecuencia siguen funcionando independientemente de ese permiso."
+
+msgid "Video advertisement"
+msgstr "Anuncio de video"
+
+msgid "Video controls"
+msgstr "Controles de video"
+
+msgid "Video pages"
+msgstr "Páginas de videos"
+
+msgid "Video position"
+msgstr "Posición del video"
+
+#, python-format
+msgid "Videos featuring %(name)s on SoplaX."
+msgstr "Videos de %(name)s en SoplaX."
+
+msgid "view"
+msgstr "reproducción"
+
+msgid "View the full catalog"
+msgstr "Ver todo el catálogo"
+
+msgid "views"
+msgstr "reproducciones"
+
+msgid "Visit advertiser"
+msgstr "Ver anunciante"
+
+msgid "Volume"
+msgstr "Volumen"
+
+msgid ""
+"We could not save your choice. Google Analytics has stopped on this page. Check the essential "
+"cookies for this site and try again."
+msgstr ""
+"No pudimos guardar tu elección. Google Analytics se ha detenido en esta página. Revisa las "
+"cookies necesarias del sitio y vuelve a intentarlo."
+
+msgid "We couldn't find this page"
+msgstr "No encontramos esta página"
+
+msgid "We had trouble loading this page. Try again in a few minutes."
+msgstr "Tuvimos un problema al cargar esta página. Inténtalo de nuevo en unos minutos."
+
+msgid "We may need to verify that the request relates to your account."
+msgstr "Podemos necesitar verificar que la solicitud corresponde a tu cuenta."
+
+msgid "You can change your mind at any time."
+msgstr "Puedes cambiar de opinión cuando quieras."
+
+msgid ""
+"You can delete cookies stored by other domains through your browser settings. Withdrawing "
+"consent affects future use. For requests about data already collected, use the privacy contact "
+"above."
+msgstr ""
+"No podemos eliminar desde SoplaX las cookies almacenadas por otros dominios. Puedes borrarlas "
+"desde los ajustes de tu navegador. La retirada afecta a usos posteriores; para solicitudes "
+"sobre datos ya recogidos, utiliza el contacto de privacidad."
+
+msgid "You can now sign in with your new password."
+msgstr "Ya puedes iniciar sesión con tu nueva contraseña."
+
+msgid "You choose your cookies"
+msgstr "Tú eliges tus cookies"
+
+msgid "Your account"
+msgstr "Tu cuenta"
+
+msgid "Your account does not have permission to access this page."
+msgstr "Tu cuenta no tiene permiso para acceder a esta página."
+
+msgid "Your browser cannot play this video."
+msgstr "Tu navegador no puede reproducir este video."
+
+msgid "Your choice"
+msgstr "Tu elección"
+
+msgid "Your choice and how to withdraw it"
+msgstr "Tu elección y cómo retirarla"
+
+msgid "Your data"
+msgstr "Tus datos"
+
+msgid "Your privacy"
+msgstr "Tu privacidad"
+
+msgid "Your privacy hub"
+msgstr "Tu espacio de privacidad"
+
+msgid "You’re in control"
+msgstr "El control lo tienes tú"
+
+#, python-format
+msgid "%(total)s video available"
+msgid_plural "%(total)s videos available"
+msgstr[0] "%(total)s video"
+msgstr[1] "%(total)s videos"

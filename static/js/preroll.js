@@ -59,7 +59,7 @@
     overlay.hidden = false;
     status.hidden = false;
     frame = document.createElement("iframe");
-    frame.title = "Publicidad antes del video";
+    frame.title = player.dataset.prerollTitle || "Advertisement before the video";
     frame.allow = "autoplay; fullscreen";
     frame.referrerPolicy = "strict-origin-when-cross-origin";
     // This is our own document, with its own CSP forbidding remote scripts.

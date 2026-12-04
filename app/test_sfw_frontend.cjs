@@ -14,7 +14,11 @@ function browser(confirm = false) {
   const document = surface("document");
   const window = { ...surface("window"), confirm: (text) => { prompts.push(text); return confirm; }, location: { reload: () => { reloads++; } } };
   runInNewContext(source, { document, window });
-  const form = (method, sfw = false) => ({ method, hasAttribute: (name) => name === "data-sfw-toggle" && sfw });
+  const form = (method, sfw = false) => ({
+    method,
+    hasAttribute: (name) => name === "data-sfw-toggle" && sfw,
+    getAttribute: (name) => name === "data-sfw-confirm" && sfw ? "¿Cambiar SFW?" : null,
+  });
   const field = (form) => ({ closest: () => form });
   const emit = (type, target, other = {}) => {
     let prevented = false;
@@ -36,7 +40,7 @@ test("canceling a toggle preserves unsaved form changes", () => {
   const ui = browser();
   ui.emit("input", ui.field(ui.form("post")));
   assert.equal(ui.emit("submit", ui.form("post", true)), true);
-  assert.equal(ui.prompts.length, 1);
+  assert.deepEqual(ui.prompts, ["¿Cambiar SFW?"]);
 });
 
 test("accepting a toggle submits; ordinary saves never prompt", () => {

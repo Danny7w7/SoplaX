@@ -29,11 +29,13 @@ class SettingsForm(SEOFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.setup()
-        choices = [("", f"Heredar de Django ({settings.LANGUAGE_CODE})")]
+        choices = [("", "Heredar el idioma de la página")]
         choices += list(settings.LANGUAGES)
         if settings.LANGUAGE_CODE not in dict(choices):
             choices.append((settings.LANGUAGE_CODE, settings.LANGUAGE_CODE))
         self.fields["language_code"].widget = forms.Select(choices=choices, attrs={"class": "input"})
+        self.fields["language_code"].label = "Idioma del texto SEO"
+        self.fields["language_code"].help_text = "El texto guardado se aplica a las páginas de este idioma. Deja el campo vacío para usarlo en ambas versiones."
         self.fields["title_template"].help_text = "Solo variables de la lista blanca, por ejemplo {{titulo}} {{separador}} {{marca}}."
         self.fields["description_template"].help_text = "Solo variables de la lista blanca. Vacía: usar la descripción global o de la aplicación."
 

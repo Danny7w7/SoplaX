@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils.translation import override
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from .models import SEOChangeLog, SEOOverride, SEOSettings, SEOTemplate, Usuario, Videos
@@ -376,14 +377,16 @@ class RetentionTests(SEOTestCase):
 class PublicHTMLTests(SEOTestCase):
     def test_html_has_exactly_one_metadata_tag_and_existing_canonical_and_adult_rating(self):
         self.save(SEOOverride(video=self.video), title='Un título con "comillas" & símbolos')
-        response = self.client.get(self.video.get_absolute_url())
+        with override("es"):
+            url = self.video.get_absolute_url()
+        response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
         head = HeadParser(html)
         self.assertEqual(len([tag for tag, _ in head.tags if tag == "title"]), 1)
         self.assertEqual(len(head.matching("meta", "name", "description")), 1)
         self.assertEqual(head.matching("meta", "name", "rating"), [{"name": "rating", "content": "adult"}])
-        self.assertEqual(head.matching("link", "rel", "canonical"), [{"rel": "canonical", "href": "https://soplax.example" + self.video.get_absolute_url()}])
+        self.assertEqual(head.matching("link", "rel", "canonical"), [{"rel": "canonical", "href": "https://soplax.example" + url}])
         self.assertEqual(len(head.matching("meta", "property", "og:title")), 1)
         self.assertEqual(len(head.matching("meta", "name", "twitter:title")), 1)
         self.assertIn("&quot;comillas&quot; &amp; símbolos", html)
@@ -395,21 +398,23 @@ class PublicHTMLTests(SEOTestCase):
         self.assertEqual(head.matching("link", "rel", "canonical"), [])
         Videos.objects.bulk_create([Videos(nombre=f"Paginación {i}", descripcion="", video="qa.mp4", visitas=0) for i in range(26)])
         head = HeadParser(self.client.get(reverse("home"), {"page": 2}).content.decode())
-        self.assertEqual(head.matching("link", "rel", "canonical")[0]["href"], "https://soplax.example/?page=2")
+        self.assertEqual(head.matching("link", "rel", "canonical")[0]["href"], "https://soplax.example/en/?page=2")
         self.assertEqual(head.matching("meta", "name", "robots"), [])
 
     def test_visitor_search_input_is_not_copied_into_metadata(self):
         response = self.client.get(reverse("home"), {"search": "persona@example.test"})
         head = response.content.decode().split("</head>", 1)[0]
         self.assertNotIn("persona@example.test", head)
-        self.assertIn("Resultados de búsqueda", head)
+        self.assertIn("Search results", head)
 
-    def test_legacy_video_redirects_and_privacy_canonical_rules_are_unchanged(self):
+    def test_legacy_video_redirect_and_privacy_canonical_use_localized_urls(self):
         redirect = self.client.get(f"/play/{self.video.pk}/")
         self.assertEqual(redirect.status_code, 301)
         self.assertEqual(redirect["Location"], self.video.get_absolute_url())
         privacy = self.client.get(reverse("privacy"))
-        self.assertEqual(HeadParser(privacy.content.decode()).matching("link", "rel", "canonical"), [])
+        self.assertEqual(HeadParser(privacy.content.decode()).matching("link", "rel", "canonical"), [
+            {"rel": "canonical", "href": "https://soplax.example/en/privacy/"},
+        ])
 
     def test_metadata_never_enables_google_or_changes_age_verification(self):
         self.save(SEOSettings(), og_title="Marca social")

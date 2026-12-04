@@ -32,7 +32,7 @@ class VideoDurationDisplayTests(TestCase):
         self.assertContains(
             response,
             f'<time class="video-duration" id="{element_id}" datetime="PT{seconds}S">'
-            f'<span class="visually-hidden">Duración </span>{label}</time>',
+            f'<span class="visually-hidden">Duration </span>{label}</time>',
             html=True,
             count=1,
         )

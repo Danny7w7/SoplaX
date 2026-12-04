@@ -1,18 +1,42 @@
 from django.conf import settings
+from django.conf.urls.i18n import i18n_patterns
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView, PasswordResetCompleteView
 from django.urls import include, path
+from django.utils.translation import gettext_lazy as _
+from django.views.generic import RedirectView
 
 from app import pause_ad, preroll, privacy, reproducciones, sfw, studio, video_sitemaps, views
 from app.forms import EmailLoginForm
 
 
+account_routes = [
+    ("register/", views.register, "register"),
+    ("register/confirm/", views.register_confirm, "register_confirm"),
+    ("register/confirm/<str:token>/", views.register_token, "register_token"),
+    ("accounts/login/", LoginView.as_view(template_name="login.html", form_class=EmailLoginForm), "login"),
+    ("accounts/email_sent/", views.account_email_sent, "account_email_sent"),
+    ("logout/", LogoutView.as_view(), "logout"),
+    ("recover_password/", views.recover_password, "recover"),
+    (
+        "recover_password/confirm/<str:uidb64>/<str:token>/",
+        views.AccountPasswordResetConfirmView.as_view(),
+        "password_reset_confirm",
+    ),
+    (
+        "recover_password/complete/",
+        PasswordResetCompleteView.as_view(template_name="password_reset_complete.html"),
+        "password_reset_complete",
+    ),
+]
+
+
 urlpatterns = [
-    path("preferencias/sfw/", sfw.set_sfw, name="set_sfw"),
+    path("preferencias/sfw/", sfw.set_sfw, name="legacy_set_sfw"),
     path("admin/seo/", include("app.seo.urls")),
-    path("ads/preroll/", preroll.preroll_ad, name="preroll_ad"),
-    path("ads/pause/", pause_ad.pause_ad, name="pause_ad"),
+    path("ads/preroll/", preroll.preroll_ad, name="legacy_preroll_ad"),
+    path("ads/pause/", pause_ad.pause_ad, name="legacy_pause_ad"),
     path("admin/videos/", views.video_manager, name="video_manager"),
     path("admin/videos/nuevo/", views.video_manager_add, name="video_manager_add"),
     path("admin/videos/<int:video_id>/editar/", views.video_manager_edit, name="video_manager_edit"),
@@ -36,36 +60,36 @@ urlpatterns = [
     path("admin/roles/<int:pk>/editar/", studio.role_form, name="studio_role_edit"),
     path("admin/roles/<int:pk>/eliminar/", studio.role_delete, name="studio_role_delete"),
     path("admin/", admin.site.urls),
-    path("", views.index, name="home"),
-    path("privacidad/", privacy.privacy_policy, name="privacy"),
     path("robots.txt", video_sitemaps.robots_txt, name="robots_txt"),
     path("sitemap.xml", video_sitemaps.sitemap_index, name="sitemap_index"),
     path("sitemap-videos-<int:page>.xml", video_sitemaps.sitemap_videos, name="sitemap_videos"),
-    path("register/", views.register, name="register"),
-    path("register/confirm/", views.register_confirm, name="register_confirm"),
-    path("register/confirm/<str:token>/", views.register_token, name="register_token"),
-    path("accounts/login/", LoginView.as_view(template_name="login.html", form_class=EmailLoginForm), name="login"),
-    path("accounts/email_sent/", views.account_email_sent, name="account_email_sent"),
-    path("logout/", LogoutView.as_view(), name="logout"),
-    path("recover_password/", views.recover_password, name="recover"),
-    path(
-        "recover_password/confirm/<str:uidb64>/<str:token>/",
-        views.AccountPasswordResetConfirmView.as_view(),
-        name="password_reset_confirm",
-    ),
-    path(
-        "recover_password/complete/",
-        PasswordResetCompleteView.as_view(template_name="password_reset_complete.html"),
-        name="password_reset_complete",
-    ),
-    path("videos/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
-    path("actores/<slug:slug>-<int:id>/", views.actor_detail, name="actor_detail"),
     path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
+    # Preserve old links to specific videos and performers, including stale slugs.
+    path("videos/<slug:slug>-<int:id>/", views.play_),
+    path("videos/<slug:slug>-<int:id>", views.play_),
+    path("actores/<slug:slug>-<int:id>/", views.actor_detail),
+    path("play/<int:id>/", views.play_),
+    path("play/<int:id>", views.play_),
+    path("", views.legacy_home),
+    path("privacidad/", RedirectView.as_view(pattern_name="privacy", permanent=True, query_string=True)),
+    path("redirect/", RedirectView.as_view(pattern_name="redirect", permanent=True, query_string=True)),
+    *(path(route, views.legacy_account, {"destination": name}) for route, _, name in account_routes),
+]
+
+urlpatterns += i18n_patterns(
+    path("", views.index, name="home"),
+    path(_("privacy/"), privacy.privacy_policy, name="privacy"),
+    path(_("actors/<slug:slug>-<int:id>/"), views.actor_detail, name="actor_detail"),
+    path("videos/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
     path("videos/<slug:slug>-<int:id>", views.play_),
     path("play/<int:id>/", views.play_, name="play"),
     path("play/<int:id>", views.play_),
     path("redirect/", views.redirect_, name="redirect"),
-]
+    path("preferencias/sfw/", sfw.set_sfw, name="set_sfw"),
+    path("ads/preroll/", preroll.preroll_ad, name="preroll_ad"),
+    path("ads/pause/", pause_ad.pause_ad, name="pause_ad"),
+    *(path(route, view, name=name) for route, view, name in account_routes),
+)
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

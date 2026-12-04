@@ -1,3 +1,4 @@
+{% load i18n %}
 <div class="access-check__panel">
   <div class="access-check__illustration" aria-hidden="true">
     <svg viewBox="0 0 80 88" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
@@ -8,24 +9,24 @@
       <path d="M37 57h6l-3 4-3-4Z" fill="currentColor" stroke="none"/>
     </svg>
   </div>
-  <p class="access-check__eyebrow">Un pequeño favor</p>
-  <h2 class="access-check__title" id="access-check-title" data-access-title>Comprobando el acceso</h2>
-  <p class="access-check__text" id="access-check-description" data-access-message role="status" aria-live="polite">Un momento, estamos preparando tu visita.</p>
+  <p class="access-check__eyebrow">{% translate "A small favor" %}</p>
+  <h2 class="access-check__title" id="access-check-title" data-access-title>{% translate "Checking access" %}</h2>
+  <p class="access-check__text" id="access-check-description" data-access-message role="status" aria-live="polite">{% translate "One moment while we get things ready." %}</p>
   <div class="access-check__instructions" data-access-instructions hidden>
-    <p class="access-check__cat-note">Y a que a mi gato no le falte su comidita.<br><span>Gracias por apoyar a los dos ❤️</span></p>
-    <p class="access-check__request">Permite los anuncios solo en SoplaX y seguimos.</p>
+    <p class="access-check__cat-note">{% translate "And it keeps my cat fed." %}<br><span>{% translate "Thanks for supporting both of us ❤️" %}</span></p>
+    <p class="access-check__request">{% translate "Allow ads on SoplaX to continue." %}</p>
   </div>
-  <button class="button button--primary" type="button" data-access-retry hidden>Volver a comprobar</button>
-  {% if cookie_consent_ui %}<button class="button" type="button" data-cookie-settings hidden>Preferencias de cookies</button>{% endif %}
+  <button class="button button--primary" type="button" data-access-retry hidden>{% translate "Check again" %}</button>
+  {% if cookie_consent_ui %}<button class="button" type="button" data-cookie-settings hidden>{% translate "Cookie preferences" %}</button>{% endif %}
   <details class="access-check__help" data-access-help hidden>
-      <summary>¿Cómo permito los anuncios?</summary>
+      <summary>{% translate "How do I allow ads?" %}</summary>
       <ol>
-        <li>Abre el bloqueador o el escudo de privacidad de tu navegador.</li>
-        <li>Desactiva el bloqueo de anuncios solo para este sitio.</li>
-        <li>Vuelve aquí y pulsa el botón de abajo.</li>
+        <li>{% translate "Open your ad blocker or browser privacy shield." %}</li>
+        <li>{% translate "Turn off ad blocking for this site." %}</li>
+        <li>{% translate "Come back here and select the button below." %}</li>
       </ol>
-      <p>Si usas un filtro DNS que bloquea publicidad, permite también el servicio de anuncios.</p>
+      <p>{% translate "If you use a DNS filter that blocks ads, allow the advertising service too." %}</p>
   </details>
-  <p class="access-check__hint" data-access-hint>Gracias por apoyar a SoplaX.</p>
-  <noscript><p class="access-check__text">Activa JavaScript para comprobar el acceso a SoplaX.</p></noscript>
+  <p class="access-check__hint" data-access-hint>{% translate "Thanks for supporting SoplaX." %}</p>
+  <noscript><p class="access-check__text">{% translate "Enable JavaScript to check access to SoplaX." %}</p></noscript>
 </div>

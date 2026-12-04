@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+from django.utils.translation import get_language, gettext_lazy as _, override
 
 from .models import RegistroPendiente, Usuario
 
@@ -33,6 +34,7 @@ def queue_account_email(task, email):
     queue.enqueue(
         task,
         email,
+        language=get_language(),
         description=task.__name__,
         ttl=300,
         result_ttl=0,
@@ -40,9 +42,12 @@ def queue_account_email(task, email):
     )
 
 
-def deliver_link(email, subject, explanation, route, **kwargs):
-    link = settings.PUBLIC_BASE_URL + reverse(route, kwargs=kwargs)
-    body = f"{explanation}\n\n{link}\n\nSi no hiciste esta solicitud, puedes ignorar este mensaje.\n"
+def deliver_link(email, subject, explanation, route, *, language=None, **kwargs):
+    with override(language or get_language()):
+        link = settings.PUBLIC_BASE_URL + reverse(route, kwargs=kwargs)
+        notice = _("If you didn't make this request, you can ignore this message.")
+        body = f"{explanation}\n\n{link}\n\n{notice}\n"
+        subject = str(subject)
     try:
         send_mail(subject, body, None, [email])
     except (SMTPException, OSError):
@@ -51,7 +56,7 @@ def deliver_link(email, subject, explanation, route, **kwargs):
     return True
 
 
-def send_registration_email(email):
+def send_registration_email(email, language=None):
     if Usuario.objects.filter(email=email).exists():
         return
 
@@ -63,24 +68,26 @@ def send_registration_email(email):
     )
     delivered = deliver_link(
         email,
-        "SoplaX — Confirma tu correo",
-        "Confirma tu correo y completa el registro. El enlace vence en 30 minutos.",
+        _("SoplaX — Confirm your email"),
+        _("Confirm your email to complete your registration. This link expires in 30 minutes."),
         "register_token",
+        language=language,
         token=token,
     )
     if not delivered:
         registration.delete()
 
 
-def send_password_reset_email(email):
+def send_password_reset_email(email, language=None):
     user = next(PasswordResetForm().get_users(email), None)
     if user is None or user.email != email:
         return
     deliver_link(
         user.email,
-        "SoplaX — Restablece tu contraseña",
-        "Usa este enlace para cambiar tu contraseña. El enlace vence en 30 minutos.",
+        _("SoplaX — Reset your password"),
+        _("Use this link to change your password. This link expires in 30 minutes."),
         "password_reset_confirm",
+        language=language,
         uidb64=urlsafe_base64_encode(force_bytes(user.pk)),
         token=default_token_generator.make_token(user),
     )

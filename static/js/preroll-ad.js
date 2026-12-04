@@ -14,6 +14,11 @@ const volume = document.querySelector("[data-ad-volume]");
 const currentLabel = document.querySelector("[data-ad-current]");
 const durationLabel = document.querySelector("[data-ad-duration]");
 const progress = document.querySelector("[data-ad-progress]");
+const pauseLabel = pause.title || "Pause ad";
+const muteLabel = mute.title || "Mute";
+const fullscreenLabel = fullscreen.title || "Full screen";
+const skipText = skipLabel.textContent || "Skip ad";
+const skipCountdown = document.body.dataset.skipCountdown || "Skip in {seconds} s";
 let tracker;
 let skipDelay = null;
 let initialized = false;
@@ -37,7 +42,7 @@ function updatePlaybackControls() {
   const playing = !video.paused && !video.ended;
   pause.querySelector('[data-icon="play"]').toggleAttribute("hidden", playing);
   pause.querySelector('[data-icon="pause"]').toggleAttribute("hidden", !playing);
-  setLabel(pause, playing ? "Pausar anuncio" : "Reanudar anuncio");
+  setLabel(pause, playing ? pauseLabel : pause.dataset.resumeLabel || "Resume ad");
 }
 
 function updateVolume() {
@@ -45,7 +50,7 @@ function updateVolume() {
   volume.value = video.muted ? 0 : video.volume;
   volume.style.setProperty("--volume-level", `${Number(volume.value) * 100}%`);
   mute.dataset.muted = String(muted);
-  setLabel(mute, muted ? "Activar sonido" : "Silenciar");
+  setLabel(mute, muted ? mute.dataset.unmuteLabel || "Unmute" : muteLabel);
   tracker?.setMuted(muted);
 }
 
@@ -104,7 +109,7 @@ function updateProgress() {
   progress.setAttribute("aria-valuetext", `${formatTime(current)} de ${formatTime(video.duration)}`);
   if (skipDelay !== null) {
     skip.disabled = current < skipDelay;
-    skipLabel.textContent = skip.disabled ? `Omitir en ${Math.ceil(skipDelay - current)} s` : "Omitir anuncio";
+    skipLabel.textContent = skip.disabled ? skipCountdown.replace("{seconds}", Math.ceil(skipDelay - current)) : skipText;
   }
 }
 
@@ -176,7 +181,7 @@ fullscreen.addEventListener("click", async () => {
 document.addEventListener("fullscreenchange", () => {
   const active = Boolean(document.fullscreenElement);
   fullscreen.dataset.active = String(active);
-  setLabel(fullscreen, active ? "Salir de pantalla completa" : "Pantalla completa");
+  setLabel(fullscreen, active ? fullscreen.dataset.exitLabel || "Exit full screen" : fullscreenLabel);
   tracker?.setFullscreen(active);
 });
 window.addEventListener("pagehide", () => { if (started && !finished) tracker?.close(); });

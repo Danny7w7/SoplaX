@@ -4,19 +4,20 @@ from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.forms import SetPasswordForm, UserCreationForm
 from django.core.validators import MaxLengthValidator
+from django.utils.translation import gettext_lazy as _
 
 from .models import Usuario, normalize_account_email
 
 
 class AccountEmailForm(forms.Form):
-    email = forms.EmailField(label="Correo electrónico", max_length=254)
+    email = forms.EmailField(label=_("Email address"), max_length=254)
 
     def clean_email(self):
         return normalize_account_email(self.cleaned_data["email"])
 
 
 class EmailLoginForm(AccountEmailForm):
-    password = forms.CharField(label="Contraseña", strip=False, max_length=4096, widget=forms.PasswordInput)
+    password = forms.CharField(label=_("Password"), strip=False, max_length=4096, widget=forms.PasswordInput)
 
     def __init__(self, request=None, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -38,7 +39,7 @@ class EmailLoginForm(AccountEmailForm):
             # Match the work done for an incorrect password on a known account.
             Usuario().set_password(password)
         if self.user is None:
-            raise forms.ValidationError("Correo o contraseña incorrectos.", code="invalid_login")
+            raise forms.ValidationError(_("Incorrect email address or password."), code="invalid_login")
         return cleaned_data
 
     def get_user(self):
@@ -46,8 +47,8 @@ class EmailLoginForm(AccountEmailForm):
 
 
 class RegistrationForm(UserCreationForm):
-    first_name = forms.CharField(label="Nombre", max_length=150)
-    last_name = forms.CharField(label="Apellido", max_length=150)
+    first_name = forms.CharField(label=_("First name"), max_length=150)
+    last_name = forms.CharField(label=_("Last name"), max_length=150)
 
     class Meta:
         model = Usuario

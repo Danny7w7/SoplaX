@@ -15,7 +15,7 @@ class PauseAdTests(TestCase):
 
     def test_playback_page_embeds_only_the_local_frame(self):
         page = self.client.get(self.video.get_absolute_url())
-        self.assertContains(page, 'data-pause-ad-frame="/ads/pause/"')
+        self.assertContains(page, f'data-pause-ad-frame="{reverse("pause_ad")}"')
         self.assertContains(page, "js/pause-ad.js")
         self.assertNotContains(page, VAST_URL)
         self.assertIn("frame-src 'self'", page["Content-Security-Policy"].split("; "))
@@ -35,7 +35,7 @@ class PauseAdTests(TestCase):
         page = self.client.get(self.video.get_absolute_url())
         self.assertTemplateUsed(page, "play.html")
         self.assertContains(page, 'data-access-state="pending"')
-        self.assertContains(page, 'data-pause-ad-frame="/ads/pause/"')
+        self.assertContains(page, f'data-pause-ad-frame="{reverse("pause_ad")}"')
         self.assertContains(page, "js/pause-ad.js")
         self.assertNotContains(page, VAST_URL)
 

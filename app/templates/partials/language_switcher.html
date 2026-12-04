@@ -1,0 +1,6 @@
+{% for link in locale_links %}
+  {% if not link.current %}
+  <a class="button button--ghost button--sm language-switcher" href="{{ link.url }}"
+     lang="{{ link.code }}" hreflang="{{ link.code }}" aria-label="{{ link.name }}" title="{{ link.name }}">{% if full_name %}{{ link.name }}{% else %}{{ link.code|upper }}{% endif %}</a>
+  {% endif %}
+{% endfor %}

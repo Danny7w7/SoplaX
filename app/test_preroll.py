@@ -44,7 +44,7 @@ class PrerollPageTests(TestCase):
 
     def test_only_playback_page_allows_the_local_frame_and_loads_the_controller(self):
         response = self.client.get(self.video.get_absolute_url())
-        self.assertContains(response, 'data-preroll-frame="/ads/preroll/"')
+        self.assertContains(response, f'data-preroll-frame="{reverse("preroll_ad")}"')
         self.assertContains(response, "js/preroll.js")
         self.assertNotContains(response, VAST_URL)
         policy = response["Content-Security-Policy"].split("; ")
@@ -69,7 +69,7 @@ class PrerollPageTests(TestCase):
         response = self.client.get(self.video.get_absolute_url())
         self.assertTemplateUsed(response, "play.html")
         self.assertContains(response, 'data-access-state="pending"')
-        self.assertContains(response, 'data-preroll-frame="/ads/preroll/"')
+        self.assertContains(response, f'data-preroll-frame="{reverse("preroll_ad")}"')
         self.assertContains(response, "js/preroll.js")
         self.assertNotContains(response, VAST_URL)
         self.assertIn("frame-src 'self'", response["Content-Security-Policy"].split("; "))

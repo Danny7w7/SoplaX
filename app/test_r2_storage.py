@@ -10,6 +10,7 @@ from botocore.exceptions import ClientError
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command, CommandError
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from storages.backends.s3 import S3Storage
 
 from project.media_storage import media_origin, r2_storage_options, s3_storage_options
@@ -106,7 +107,7 @@ class R2RenderedMediaTests(TestCase):
         with override_settings(STORAGES=storages, MEDIA_ORIGIN=ENDPOINT), patch(
             "botocore.client.BaseClient._make_api_call", side_effect=AssertionError("Acceso externo"),
         ):
-            for path in ("/", video.get_absolute_url()):
+            for path in (reverse("home"), video.get_absolute_url()):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, ENDPOINT + "/soplax-test/upload/")

@@ -1,19 +1,20 @@
 {% extends "panel_base.html" %}
+{% load i18n %}
 
-{% block page_title %}Iniciar sesión{% endblock %}
+{% block page_title %}{% translate "Sign in" %}{% endblock %}
 {% block panel %}
   <header class="panel__header">
-    <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>Tu cuenta</p>
-    <h1 class="panel__title" id="panel-title">Iniciar sesión</h1>
+    <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{% translate "Your account" %}</p>
+    <h1 class="panel__title" id="panel-title">{% translate "Sign in" %}</h1>
   </header>
   <form class="form" method="post" data-loading>
     {% csrf_token %}
     {% include "partials/form_fields.html" %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-    <button class="button button--primary button--block button--lg" type="submit">Entrar</button>
+    <button class="button button--primary button--block button--lg" type="submit">{% translate "Sign in to SoplaX" %}</button>
   </form>
-  <nav class="panel__links" aria-label="Opciones de cuenta">
-    <a href="{% url 'recover' %}">¿Olvidaste tu contraseña?</a>
-    <a href="{% url 'register' %}">Crear cuenta</a>
+  <nav class="panel__links" aria-label="{% translate "Account options" %}">
+    <a href="{% url 'recover' %}">{% translate "Forgot your password?" %}</a>
+    <a href="{% url 'register' %}">{% translate "Create an account" %}</a>
   </nav>
 {% endblock %}

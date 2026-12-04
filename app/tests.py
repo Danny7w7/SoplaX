@@ -67,7 +67,7 @@ class AccountTests(TestCase):
             self.client.post(url, {"email": self.inactive.email, "password": PASSWORD}),
         ]
         for response in responses:
-            self.assertContains(response, "Correo o contraseña incorrectos.")
+            self.assertContains(response, "Incorrect email address or password.")
             self.assertNotIn("_auth_user_id", self.client.session)
 
         response = self.client.post(url, {"email": "A@EXAMPLE.NET", "password": PASSWORD})
@@ -119,14 +119,14 @@ class AccountTests(TestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(NEW_PASSWORD))
         self.assertNotIn("_auth_user_id", self.client.session)
-        self.assertContains(self.submit_reset(second_browser, form_path), "El enlace de recuperación no está disponible.")
+        self.assertContains(self.submit_reset(second_browser, form_path), "The password reset link is unavailable.")
 
     def test_expired_reset_link_cannot_change_password(self):
         past = default_token_generator._now() - timedelta(minutes=31)
         with patch.object(default_token_generator, "_now", return_value=past):
             self.client.post(reverse("recover"), {"email": self.user.email})
         link = urlsplit(self.email_link()).path
-        self.assertContains(self.client.get(link), "El enlace de recuperación no está disponible.")
+        self.assertContains(self.client.get(link), "The password reset link is unavailable.")
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(PASSWORD))
 
@@ -134,7 +134,7 @@ class AccountTests(TestCase):
         self.client.post(reverse("recover"), {"email": self.user.email})
         form_path = self.client.get(urlsplit(self.email_link()).path)["Location"]
         Usuario.objects.filter(pk=self.user.pk).update(is_active=False)
-        self.assertContains(self.submit_reset(self.client, form_path), "El enlace de recuperación no está disponible.")
+        self.assertContains(self.submit_reset(self.client, form_path), "The password reset link is unavailable.")
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
         self.assertTrue(self.user.check_password(PASSWORD))
@@ -156,7 +156,7 @@ class AccountTests(TestCase):
         self.assertTrue(user.check_password(NEW_PASSWORD))
         self.assertFalse(user.is_staff)
         self.assertFalse(RegistroPendiente.objects.exists())
-        self.assertContains(Client().get(link, follow=True), "El enlace de registro no está disponible.")
+        self.assertContains(Client().get(link, follow=True), "The registration link is unavailable.")
 
     def test_two_links_for_same_email_create_one_account(self):
         email = "new@example.net"
@@ -166,7 +166,7 @@ class AccountTests(TestCase):
             browser.post(reverse("register"), {"email": email})
             browser.get(urlsplit(self.email_link()).path)
         self.assertRedirects(self.submit_registration(first), reverse("home"))
-        self.assertContains(self.submit_registration(second), "El enlace de registro no está disponible.")
+        self.assertContains(self.submit_registration(second), "The registration link is unavailable.")
         self.assertEqual(Usuario.objects.filter(email=email).count(), 1)
 
     def test_expired_registration_links_are_unusable_and_can_be_removed(self):
@@ -174,7 +174,7 @@ class AccountTests(TestCase):
         RegistroPendiente.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
         self.assertContains(
             self.client.get(urlsplit(self.email_link()).path, follow=True),
-            "El enlace de registro no está disponible.",
+            "The registration link is unavailable.",
         )
         call_command("clear_expired_registrations", stdout=StringIO())
         self.assertFalse(RegistroPendiente.objects.exists())
@@ -297,14 +297,14 @@ class FrontendTests(TestCase):
                 html = response.content.decode()
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "css/site.min.css")
-                self.assertContains(response, "Hecho por un aprendiz SENA")
+                self.assertContains(response, "Hecho por un aprendiz del SENA")
                 self.assertNotIn("bootstrap", html.lower())
                 self.assertNotIn("data-bs-", html)
                 self.assertNotIn('style="', html)
                 self.assertNotIn("bootstrap", response["Content-Security-Policy"])
 
         home = self.client.get(reverse("home"))
-        self.assertContains(home, "0 reproducciones", count=2)
+        self.assertContains(home, "0 views", count=2)
         self.assertNotContains(home, "12,4 k vistas")
         playback = self.client.get(video.get_absolute_url())
         self.assertContains(playback, "Categoría visible")
@@ -315,8 +315,8 @@ class FrontendTests(TestCase):
         self.client.force_login(staff)
         response = self.client.get(reverse("home"))
         self.assertContains(response, 'popovertarget="account-menu"')
-        self.assertContains(response, "Panel de administración")
-        self.assertContains(response, "Cerrar sesión")
+        self.assertContains(response, "Admin dashboard")
+        self.assertContains(response, "Log out")
 
     def test_age_gate_shows_until_accepted(self):
         for url in (reverse("home"), reverse("login"), reverse("redirect")):
@@ -324,7 +324,7 @@ class FrontendTests(TestCase):
                 response = self.client.get(url)
                 self.assertContains(response, 'id="age-gate"')
                 self.assertContains(response, 'method="dialog"')
-                self.assertContains(response, "Solo para mayores de 18 años")
+                self.assertContains(response, "Adults only (18+)")
 
         self.client.cookies["soplax_age_ok"] = "1"
         self.assertNotContains(self.client.get(reverse("home")), 'id="age-gate"')
@@ -332,8 +332,8 @@ class FrontendTests(TestCase):
     @override_settings(DEBUG=False)
     def test_missing_page_uses_branded_template(self):
         response = self.client.get("/no-existe/")
-        self.assertContains(response, "No encontramos esta página", status_code=404)
-        self.assertContains(response, "Hecho por un aprendiz SENA", status_code=404)
+        self.assertContains(response, "We couldn't find this page", status_code=404)
+        self.assertContains(response, "Hecho por un aprendiz del SENA", status_code=404)
 
     def test_view_counts_are_compact(self):
         from .templatetags.soplax import vistas

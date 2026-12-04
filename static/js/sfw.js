@@ -14,7 +14,7 @@
   document.addEventListener("reset", (event) => dirtyForms.delete(event.target));
   document.addEventListener("submit", (event) => {
     if (event.target.hasAttribute("data-sfw-toggle") && dirtyForms.size &&
-        !window.confirm("Cambiar SFW recarga la página y perderás los cambios sin guardar. ¿Continuar?")) {
+        !window.confirm(event.target.getAttribute("data-sfw-confirm") || "Changing SFW reloads the page and discards unsaved changes. Continue?")) {
       event.preventDefault();
     }
   });

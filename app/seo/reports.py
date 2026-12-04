@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.urls import reverse
+from django.utils.translation import gettext_lazy as _
 
 from app.models import SEOOverride, Videos
 from .metadata import CACHE_ERRORS, FIELD_LABELS, ORIGIN_LABELS, SEOContext, cache_epoch, load_bundle, resolve
@@ -21,13 +22,16 @@ def video_context(video):
     return SEOContext(PageType.VIDEO, video.nombre, video.descripcion, video.nombre, canonical=url, public_url=url)
 
 
-def page_context(key):
+def page_context(key, *, language=""):
     label, route, kind = PAGE_REGISTRY[key]
     url = f"{settings.PUBLIC_BASE_URL}{reverse(route)}"
-    # Privacy has no existing canonical; keep that rule.
+    description = ""
+    if key == "privacy":
+        label = _("Privacy and cookies")
+        description = _("Learn how SoplaX uses data and cookies and how to manage your preferences.")
     return SEOContext(kind, title="" if key == "home" else label,
-                      description="Cómo usamos los datos y las cookies en SoplaX y cómo puedes gestionar tus preferencias." if key == "privacy" else "",
-                      page_name=label, page_key=key, canonical=url if key == "home" else "", public_url=url)
+                      description=description, page_name=label, page_key=key,
+                      canonical=url, public_url=url, language=language)
 
 
 def video_queryset():

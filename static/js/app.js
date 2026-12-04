@@ -302,22 +302,22 @@ window.addEventListener("pageshow", (event) => {
 // Contraseñas: botón para mostrar u ocultar el texto.
 document.querySelectorAll('.field__control input[type="password"]').forEach((input) => {
   const control = input.parentElement;
+  const labels = control.dataset;
   const toggle = document.createElement("button");
-  const label = document.createElement("span");
-  const context = document.createElement("span");
 
   toggle.type = "button";
   toggle.className = "field__toggle";
   toggle.setAttribute("aria-controls", input.id);
-  label.textContent = "Mostrar";
-  context.className = "visually-hidden";
-  context.textContent = " contraseña";
-  toggle.append(label, context);
+  function setLabel(reveal) {
+    toggle.textContent = reveal ? labels.hide || "Hide" : labels.show || "Show";
+    toggle.setAttribute("aria-label", reveal ? labels.hidePassword || "Hide password" : labels.showPassword || "Show password");
+  }
+  setLabel(false);
 
   toggle.addEventListener("click", () => {
     const reveal = input.type === "password";
     input.type = reveal ? "text" : "password";
-    label.textContent = reveal ? "Ocultar" : "Mostrar";
+    setLabel(reveal);
   });
 
   control.classList.add("field__control--password");

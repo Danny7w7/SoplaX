@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.paginator import EmptyPage, Paginator
 from django.http import Http404, HttpResponse
 from django.urls import reverse
+from django.utils.translation import override
 from django.views.decorators.http import require_safe
 
 from .models import Videos
@@ -49,8 +50,12 @@ def sitemap_videos(request, page):
     except EmptyPage as exc:
         raise Http404 from exc
 
-    locations = [_public_url(reverse("home"))] if page == 1 else []
-    locations.extend(_public_url(video.get_absolute_url()) for video in video_page)
+    locations = []
+    for language, _ in settings.PUBLIC_LANGUAGES:
+        with override(language):
+            if page == 1:
+                locations.append(_public_url(reverse("home")))
+            locations.extend(_public_url(video.get_absolute_url()) for video in video_page)
     return _xml_response("urlset", "url", locations)
 
 

@@ -12,15 +12,15 @@ class VideoURLTests(TestCase):
     def test_descriptive_urls_distinguish_duplicate_titles_and_are_used_by_cards(self):
         first = self.create_video("Acción en Bogotá_2026")
         second = self.create_video(first.nombre)
-        first_path = f"/videos/accion-en-bogota-2026-{first.pk}/"
-        second_path = f"/videos/accion-en-bogota-2026-{second.pk}/"
+        first_path = f"/en/videos/accion-en-bogota-2026-{first.pk}/"
+        second_path = f"/en/videos/accion-en-bogota-2026-{second.pk}/"
         self.assertEqual(first.get_absolute_url(), first_path)
         self.assertEqual(second.get_absolute_url(), second_path)
 
         catalog = self.client.get(reverse("home"))
         for path in (first_path, second_path):
             self.assertContains(catalog, f'href="{path}"')
-        self.assertNotContains(catalog, 'href="/play/')
+        self.assertNotContains(catalog, 'href="/en/play/')
 
         playback = self.client.get(first_path)
         self.assertContains(playback, f'href="{second_path}"')
@@ -28,7 +28,7 @@ class VideoURLTests(TestCase):
 
     def test_title_with_no_slug_uses_the_video_id(self):
         video = self.create_video("🎬")
-        self.assertEqual(video.get_absolute_url(), f"/videos/video-{video.pk}/")
+        self.assertEqual(video.get_absolute_url(), f"/en/videos/video-{video.pk}/")
         self.assertEqual(self.client.get(video.get_absolute_url()).status_code, 200)
 
     def test_title_changes_and_url_variants_redirect_directly_without_counting_visits(self):
@@ -44,6 +44,7 @@ class VideoURLTests(TestCase):
             old_path,
             old_path.rstrip("/"),
             canonical.rstrip("/"),
+            canonical.removeprefix("/en"),
             f"/videos/TITULO_Corregido-{video.pk}/",
             f"/videos/titulo-corregido-0{video.pk}/",
         )

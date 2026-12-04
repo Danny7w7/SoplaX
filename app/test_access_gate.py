@@ -95,9 +95,10 @@ class BrowserAccessTests(TestCase):
 
     def test_missing_video_and_invalid_pages_keep_404_search_keeps_noindex(self):
         self.assertEqual(self.check_page("/videos/no-existe-999999/").status_code, 404)
+        home = reverse("home")
         for page in ("2", "0", "bad"):
-            self.assertEqual(self.check_page(f"/?page={page}").status_code, 404)
-        search = self.check_page("/?search=Video")
+            self.assertEqual(self.check_page(f"{home}?page={page}").status_code, 404)
+        search = self.check_page(f"{home}?search=Video")
         self.assertContains(search, '<meta name="robots" content="noindex, follow">')
         self.assertNotContains(search, 'rel="canonical"')
         self.assertContains(search, self.video.nombre)
@@ -105,9 +106,10 @@ class BrowserAccessTests(TestCase):
     @patch("app.views.CATALOG_PAGE_SIZE", 1)
     def test_pagination_links_and_canonical_are_server_rendered(self):
         Videos.objects.create(nombre="Segundo video", descripcion="Segundo", video="second.mp4", visitas=0)
-        response = self.check_page("/?page=2")
-        self.assertContains(response, 'rel="canonical" href="http://testserver/?page=2"')
-        self.assertContains(response, 'aria-label="Páginas de videos"')
+        url = reverse("home", query={"page": 2})
+        response = self.check_page(url)
+        self.assertContains(response, f'rel="canonical" href="http://testserver{url}"')
+        self.assertContains(response, 'aria-label="Video pages"')
 
     def test_unsafe_methods_keep_public_views_method_restrictions(self):
         for path in (reverse("home"), self.video.get_absolute_url()):

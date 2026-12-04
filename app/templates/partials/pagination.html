@@ -1,19 +1,20 @@
+{% load i18n %}
 {% if page.has_other_pages %}
-<nav class="pagination" aria-label="Páginas de videos">
+<nav class="pagination" aria-label="{% translate "Video pages" %}">
   {% if previous_page_url %}
   <a class="button" href="{{ previous_page_url }}" rel="prev">
-    <span aria-hidden="true">←</span> Anterior
+    <span aria-hidden="true">←</span> {% translate "Previous" %}
   </a>
   {% else %}
-  <span class="button is-disabled" aria-hidden="true">← Anterior</span>
+  <span class="button is-disabled" aria-hidden="true">← {% translate "Previous" %}</span>
   {% endif %}
-  <span class="pagination__status">Página <strong>{{ page.number }}</strong> de {{ page.paginator.num_pages }}</span>
+  <span class="pagination__status">{% blocktranslate with number=page.number total=page.paginator.num_pages %}Page <strong>{{ number }}</strong> of {{ total }}{% endblocktranslate %}</span>
   {% if next_page_url %}
   <a class="button" href="{{ next_page_url }}" rel="next">
-    Siguiente <span aria-hidden="true">→</span>
+    {% translate "Next" %} <span aria-hidden="true">→</span>
   </a>
   {% else %}
-  <span class="button is-disabled" aria-hidden="true">Siguiente →</span>
+  <span class="button is-disabled" aria-hidden="true">{% translate "Next" %} →</span>
   {% endif %}
 </nav>
 {% endif %}

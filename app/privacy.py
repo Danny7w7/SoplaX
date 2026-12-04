@@ -7,4 +7,7 @@ from .seo.reports import page_context
 
 @require_safe
 def privacy_policy(request):
-    return render(request, "privacy.html", {"privacy_contact_email": settings.PRIVACY_CONTACT_EMAIL, "seo": resolve(page_context("privacy"))})
+    return render(request, "privacy.html", {
+        "privacy_contact_email": settings.PRIVACY_CONTACT_EMAIL,
+        "seo": resolve(page_context("privacy", language=request.LANGUAGE_CODE)),
+    })

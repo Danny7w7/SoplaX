@@ -114,7 +114,7 @@ class SfwPageTests(TestCase):
 
     def test_protected_playback_has_no_video_sources_counting_or_recommended_previews(self):
         response = self.client.get(self.video.get_absolute_url())
-        self.assertContains(response, "Modo SFW activado")
+        self.assertContains(response, "SFW mode is on")
         self.assertContains(response, self.video.descripcion)
         for value in ("<video", "<source", "qa/video.mp4", "data-preview-src", "data-ad-url", "js/play.js", "js/reproducciones.js", "data-reproduccion"):
             self.assertNotContains(response, value)

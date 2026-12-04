@@ -55,13 +55,16 @@ SEO. Las demás páginas conservan sus bloques y reglas existentes. Se generan
 en el HTML inicial título, descripción, canonical cuando ya corresponde, robots,
 Open Graph y Twitter Cards. Se escapan mediante el autoescape normal de Django.
 La etiqueta literal `rating=adult` permanece fuera de los campos editables y se
-emite una sola vez. La búsqueda conserva `noindex, follow` y ausencia de canonical;
-la paginación conserva su canonical propio. Privacidad conserva su ausencia previa
-de canonical. Los redirects 301 y los sitemaps no cambian.
+emite una sola vez. Los resultados de búsqueda llevan `noindex, follow`. Inicio,
+la paginación, los videos y Privacidad usan una canónica por idioma y enlazan sus
+versiones mediante `hreflang`. El sitemap de videos incluye `/en/` y `/es/`.
 
-El idioma predeterminado conserva `es`, como el HTML anterior. El campo permite
-los idiomas configurados por Django; si se guarda vacío, hereda el idioma activo
-o `LANGUAGE_CODE`. No se modifica la configuración de traducción de Django.
+El idioma de la URL determina el idioma de la interfaz pública. El campo de
+Studio indica a qué idioma pertenece el texto SEO guardado. Su valor inicial es
+`es`. Una versión en otro idioma usa los textos predeterminados de la aplicación
+y los datos del catálogo. La marca, las imágenes autorizadas y las opciones
+sociales se aplican a ambas versiones. Si el campo se guarda vacío, el texto
+guardado puede aplicarse en ambas versiones.
 
 Los términos de búsqueda de visitantes no se interpolan como variables SEO: el
 título de búsqueda utiliza «Resultados de búsqueda». Tampoco se incorpora usuario,

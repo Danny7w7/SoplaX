@@ -30,7 +30,7 @@ if (player) {
     if (frame || !canShow() || surface.clientHeight < 128) return;
     frame = document.createElement("iframe");
     frame.className = "player__pause-ad";
-    frame.title = "Publicidad durante la pausa";
+    frame.title = player.dataset.pauseAdTitle || "Advertisement during pause";
     frame.hidden = true;
     frame.src = player.dataset.pauseAdFrame;
     surface.append(frame);

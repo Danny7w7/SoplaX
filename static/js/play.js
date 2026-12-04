@@ -121,6 +121,9 @@ function initializePlayer(video, player, controls) {
   const rate = controls.querySelector(".player__rate");
   const pictureInPicture = controls.querySelector("[data-player-pip]");
   const fullscreen = controls.querySelector("[data-player-fullscreen]");
+  const playLabel = play.title || "Play";
+  const muteLabel = mute.title || "Mute";
+  const fullscreenLabel = fullscreen.title || "Full screen";
   const seekFeedback = player.querySelector("[data-player-seek-feedback]");
   const isIPhone = /\biPhone\b|\biPod\b/.test(navigator.userAgent);
   const useContainerFullscreen = !isIPhone && document.fullscreenEnabled &&
@@ -357,7 +360,7 @@ function initializePlayer(video, player, controls) {
     play.querySelector('[data-icon="play"]').toggleAttribute("hidden", playing);
     play.querySelector('[data-icon="pause"]').toggleAttribute("hidden", !playing);
     player.dataset.state = playing ? "playing" : "paused";
-    setPlayerLabel(play, playing ? "Pausar" : "Reproducir");
+    setPlayerLabel(play, playing ? play.dataset.pauseLabel || "Pause" : playLabel);
     showControls();
   }
 
@@ -461,7 +464,7 @@ function initializePlayer(video, player, controls) {
     volume.value = video.muted ? 0 : video.volume;
     volume.style.setProperty("--volume-level", `${volume.valueAsNumber * 100}%`);
     mute.dataset.muted = String(muted);
-    setPlayerLabel(mute, muted ? "Activar sonido" : "Silenciar");
+    setPlayerLabel(mute, muted ? mute.dataset.unmuteLabel || "Unmute" : muteLabel);
   }
 
   mute.addEventListener("click", () => {
@@ -517,7 +520,7 @@ function initializePlayer(video, player, controls) {
     const active = document.fullscreenElement === player;
     preview.hide();
     fullscreen.dataset.active = String(active);
-    setPlayerLabel(fullscreen, active ? "Salir de pantalla completa" : "Pantalla completa");
+    setPlayerLabel(fullscreen, active ? fullscreen.dataset.exitLabel || "Exit full screen" : fullscreenLabel);
     showControls();
   });
   // iPhone: pantalla completa nativa de iOS; la miniatura queda disponible en la vista normal.
@@ -567,6 +570,7 @@ if (playerControls && "PointerEvent" in window && !video.error) {
 const description = document.querySelector("[data-clamp]");
 const descriptionToggle = document.querySelector("[data-clamp-toggle]");
 if (description && descriptionToggle) {
+  const showMore = descriptionToggle.textContent;
   description.classList.add("is-clamped");
 
   const updateToggle = () => {
@@ -582,7 +586,7 @@ if (description && descriptionToggle) {
   descriptionToggle.addEventListener("click", () => {
     const expanded = !description.classList.toggle("is-clamped");
     descriptionToggle.setAttribute("aria-expanded", String(expanded));
-    descriptionToggle.textContent = expanded ? "Mostrar menos" : "Mostrar más";
+    descriptionToggle.textContent = expanded ? descriptionToggle.dataset.showLess : showMore;
     updateToggle();
   });
 }

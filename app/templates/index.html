@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static soplax %}
+{% load i18n static soplax %}
 
 {% block title %}{% if query %}{{ query }} · {% endif %}SoplaX{% endblock %}
 {% block canonical %}
@@ -23,7 +23,7 @@
 
 {% block content %}
 {% if not query %}
-<h1 class="visually-hidden">Catálogo de SoplaX</h1>
+<h1 class="visually-hidden">{% translate "SoplaX catalog" %}</h1>
 {% endif %}
 
 {% if not query and page.number == 1 and videos %}
@@ -31,23 +31,23 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="container hero__inner">
     <div class="hero__content">
-      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>Destacado</p>
+      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{% translate "Featured" %}</p>
       <h2 class="hero__title" id="hero-title">{{ featured.nombre }}</h2>
       {% if featured.descripcion %}
       <p class="hero__description">{{ featured.descripcion }}</p>
       {% endif %}
       {% if popunder %}
-      <p class="hero__ad-note" data-popunder-notice hidden>Publicidad: al reproducir puede abrirse una pestaña del anunciante.</p>
+      <p class="hero__ad-note" data-popunder-notice hidden>{% translate "Advertisement: playing the video may open an advertiser's tab." %}</p>
       {% endif %}
       <div class="hero__actions">
         <a class="button button--primary button--lg" href="{{ featured.get_absolute_url }}"{% if popunder %} data-popunder-trigger{% endif %}>
-          <span class="icon-play" aria-hidden="true"></span>Reproducir
+          <span class="icon-play" aria-hidden="true"></span>{% translate "Play" %}
         </a>
         <span class="hero__meta">{{ featured.reproducciones|reproducciones }}</span>
       </div>
     </div>
     <a class="hero__poster{% if not featured_thumbnail %} hero__poster--placeholder{% endif %}"
-       href="{{ featured.get_absolute_url }}" aria-label="Reproducir {{ featured.nombre }}"
+       href="{{ featured.get_absolute_url }}" aria-label="{% blocktranslate with title=featured.nombre %}Play {{ title }}{% endblocktranslate %}"
        {% if popunder %}data-popunder-trigger{% endif %}
        {% if featured.duracion_segundos %}aria-describedby="featured-video-duration-{{ featured.pk }}"{% endif %}
        {% if featured.preview and not sfw_active %}data-preview-src="{{ featured.preview.url }}"{% endif %}>
@@ -67,7 +67,7 @@
 {% endif %}
 
 {% if ads.top_slots %}
-<section class="container home-top-ads" aria-label="Publicidad superior">
+<section class="container home-top-ads" aria-label="{% translate "Top advertisements" %}">
   {% for slot in ads.top_slots %}
     {% include "partials/ad_slot.html" with slot=slot only %}
   {% endfor %}
@@ -78,11 +78,11 @@
          {% if popunder %}data-popunder-zone="{{ popunder.zone_id }}" data-popunder-period="{{ popunder.period_minutes }}" data-popunder-class="{{ popunder.trigger_class }}"{% endif %}>
   <header class="catalog__head">
     {% if query %}
-    <h1 class="catalog__title" id="catalog-title">Resultados para <span class="catalog__query">«{{ query }}»</span></h1>
+    <h1 class="catalog__title" id="catalog-title">{% blocktranslate %}Results for <span class="catalog__query">“{{ query }}”</span>{% endblocktranslate %}</h1>
     {% else %}
-    <h2 class="catalog__title" id="catalog-title">Explorar</h2>
+    <h2 class="catalog__title" id="catalog-title">{% translate "Explore" %}</h2>
     {% endif %}
-    <p class="catalog__count">{{ page.paginator.count }} video{{ page.paginator.count|pluralize }}</p>
+    <p class="catalog__count">{% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}</p>
   </header>
 
   {% if videos %}
@@ -97,10 +97,10 @@
   {% else %}
   <div class="empty-state">
     <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
-    <p class="empty-state__title">No se encontraron videos.</p>
+    <p class="empty-state__title">{% translate "No videos found." %}</p>
     {% if query %}
-    <p>Prueba con otra palabra o con una parte del título.</p>
-    <a class="button" href="{% url 'home' %}">Ver todo el catálogo</a>
+    <p>{% translate "Try another word or part of the title." %}</p>
+    <a class="button" href="{% url 'home' %}">{% translate "View the full catalog" %}</a>
     {% endif %}
   </div>
   {% endif %}

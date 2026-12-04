@@ -1,11 +1,11 @@
-{% load static %}<!doctype html>
-<html lang="es">
+{% load i18n static %}<!doctype html>
+{% get_current_language as current_language %}<html lang="{{ current_language }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="dark">
-  <title>Publicidad · SoplaX</title>
+  <title>{% translate "Advertisement" %} · SoplaX</title>
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/base.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/buttons.css' %}">
@@ -13,40 +13,41 @@
   <link rel="stylesheet" href="{% static 'css/components/preroll.css' %}">
   <script type="module" src="{% static 'js/preroll-ad.js' %}"></script>
 </head>
-<body class="preroll" data-vast-url="{{ vast_url }}">
-  <video class="preroll__video" playsinline preload="none" disablepictureinpicture disableremoteplayback aria-label="Anuncio de video"></video>
+<body class="preroll" data-vast-url="{{ vast_url }}"
+      data-skip-countdown="{% translate 'Skip in {seconds} s' %}">
+  <video class="preroll__video" playsinline preload="none" disablepictureinpicture disableremoteplayback aria-label="{% translate "Video advertisement" %}"></video>
   <a class="preroll__creative-link" data-ad-creative-link target="_blank" rel="noopener sponsored"
-     aria-label="Abrir sitio del anunciante en una pestaña nueva" title="Abrir sitio del anunciante" hidden></a>
+     aria-label="{% translate "Open advertiser's site in a new tab" %}" title="{% translate "Open advertiser's site" %}" hidden></a>
   <div class="preroll__heading">
-    <span class="preroll__badge">Publicidad</span>
-    <a class="button button--sm" data-ad-link target="_blank" rel="noopener sponsored" hidden>Ver anunciante ↗</a>
+    <span class="preroll__badge">{% translate "Advertisement" %}</span>
+    <a class="button button--sm" data-ad-link target="_blank" rel="noopener sponsored" hidden>{% translate "Visit advertiser" %} ↗</a>
   </div>
-  <button class="preroll__resume" data-ad-resume type="button" aria-label="Reproducir anuncio" title="Reproducir anuncio" hidden>
+  <button class="preroll__resume" data-ad-resume type="button" aria-label="{% translate "Play advertisement" %}" title="{% translate "Play advertisement" %}" hidden>
     <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>
   </button>
   <button class="button button--sm preroll__skip" data-ad-skip type="button" disabled hidden>
-    <span data-ad-skip-label>Omitir anuncio</span>
+    <span data-ad-skip-label>{% translate "Skip ad" %}</span>
     <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5v14l10-7zm12 0h2v14h-2z"/></svg>
   </button>
-  <div class="preroll__controls" role="group" aria-label="Controles del anuncio" hidden>
-    <progress class="preroll__progress" data-ad-progress value="0" max="1" aria-label="Progreso del anuncio"></progress>
+  <div class="preroll__controls" role="group" aria-label="{% translate "Advertisement controls" %}" hidden>
+    <progress class="preroll__progress" data-ad-progress value="0" max="1" aria-label="{% translate "Advertisement progress" %}"></progress>
     <div class="preroll__actions">
-      <button class="player__button" data-ad-pause type="button" aria-label="Pausar anuncio" title="Pausar anuncio">
+      <button class="player__button" data-ad-pause type="button" data-resume-label="{% translate 'Resume ad' %}" aria-label="{% translate "Pause ad" %}" title="{% translate "Pause ad" %}">
         <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="play" hidden><path d="M8 5.5v13l10.5-6.5z"/></svg>
         <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="pause"><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
       </button>
       <span class="player__time"><span data-ad-current>0:00</span> <span class="player__duration">/ <span data-ad-duration>0:00</span></span></span>
       <div class="preroll__sound">
-        <button class="player__button" data-ad-mute data-player-mute type="button" aria-label="Silenciar" title="Silenciar">
+        <button class="player__button" data-ad-mute data-player-mute type="button" data-unmute-label="{% translate 'Unmute' %}" aria-label="{% translate "Mute" %}" title="{% translate "Mute" %}">
           <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
             <path class="player__icon-stroke" data-icon="sound" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
             <path class="player__icon-stroke" data-icon="muted" d="m16 9.5 5 5m0-5-5 5"/>
           </svg>
         </button>
-        <input class="player__volume" data-ad-volume type="range" min="0" max="1" step="0.05" value="1" aria-label="Volumen del anuncio">
+        <input class="player__volume" data-ad-volume type="range" min="0" max="1" step="0.05" value="1" aria-label="{% translate "Advertisement volume" %}">
       </div>
-      <button class="player__button" data-ad-fullscreen data-player-fullscreen type="button" aria-label="Pantalla completa" title="Pantalla completa" hidden>
+      <button class="player__button" data-ad-fullscreen data-player-fullscreen type="button" data-exit-label="{% translate 'Exit full screen' %}" aria-label="{% translate "Full screen" %}" title="{% translate "Full screen" %}" hidden>
         <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path class="player__icon-stroke" data-icon="enter" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
           <path class="player__icon-stroke" data-icon="exit" d="M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4"/>

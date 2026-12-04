@@ -85,13 +85,13 @@
         }
       }
     }
-    title.textContent = "¿Nos echas una patita?";
-    message.textContent = "La publicidad nos ayuda a pagar los servidores y el dominio para que SoplaX siga disponible para ti.";
+    title.textContent = config.blockedTitle || "Can you lend us a paw?";
+    message.textContent = config.blockedMessage || "Advertising helps cover the server and domain costs that keep SoplaX available.";
     instructions.hidden = false;
     if (help) help.hidden = false;
     hint.hidden = true;
     retry.hidden = false;
-    retry.textContent = "Ya permití los anuncios";
+    retry.textContent = config.blockedRetry || "I have allowed ads";
     retry.focus({ preventScroll: true });
   }
 

@@ -1,4 +1,5 @@
 {% extends "panel_base.html" %}
+{% load i18n %}
 
 {% block panel %}
   <p class="error-code" aria-hidden="true">{% block error_code %}{% endblock %}</p>
@@ -7,6 +8,6 @@
     <p class="panel__lead">{% block error_description %}{% endblock %}</p>
   </header>
   <div class="panel__actions">
-    <a class="button button--primary" href="{% url 'home' %}">Volver al catálogo</a>
+    <a class="button button--primary" href="{% url 'home' %}">{% translate "Back to catalog" %}</a>
   </div>
 {% endblock %}

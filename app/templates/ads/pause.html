@@ -1,19 +1,19 @@
-{% load static %}
+{% load i18n static %}
 <!doctype html>
-<html lang="es">
+{% get_current_language as current_language %}<html lang="{{ current_language }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Publicidad</title>
+  <title>{% translate "Advertisement" %}</title>
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
   <link rel="stylesheet" href="{% static 'css/components/pause-ad.css' %}">
   <script type="module" src="{% static 'js/pause-creative.js' %}"></script>
 </head>
 <body data-vast-url="{{ vast_url }}">
   <a data-ad-link target="_blank" rel="noopener sponsored">
-    <img alt="Anuncio de un patrocinador">
+    <img alt="{% translate "Sponsored advertisement" %}">
   </a>
-  <span class="pause-ad__label">Publicidad</span>
-  <button class="pause-ad__close" type="button" aria-label="Cerrar anuncio" title="Cerrar anuncio">×</button>
+  <span class="pause-ad__label">{% translate "Advertisement" %}</span>
+  <button class="pause-ad__close" type="button" aria-label="{% translate "Close advertisement" %}" title="{% translate "Close advertisement" %}">×</button>
 </body>
 </html>

@@ -45,7 +45,7 @@ class AdLayoutsTests(SimpleTestCase):
         markup = render_to_string("partials/ad_slot.html", {"slot": slot, "card": True})
         self.assertIn("ad-slot--native", markup)
         self.assertIn("data-ad-native", markup)
-        self.assertIn("Publicidad", markup)
+        self.assertIn("Advertisement", markup)
         self.assertNotIn("<script", markup)
         self.assertNotIn("ad-provider.js", markup)
 
@@ -194,7 +194,7 @@ class AdLayoutsTests(SimpleTestCase):
         self.assertEqual([slot.device for slot in layout.feed_slots], ["mobile"])
         self.assertEqual(layout.origins, ())
         markup = render_to_string("partials/ad_slot.html", {"slot": layout.watch_banner})
-        self.assertIn("Publicidad", markup)
+        self.assertIn("Advertisement", markup)
         self.assertNotIn("data-ad-url", markup)
         self.assertNotIn("ads.example", markup)
 

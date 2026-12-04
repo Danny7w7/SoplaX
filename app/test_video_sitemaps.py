@@ -3,6 +3,7 @@ from xml.etree.ElementTree import fromstring
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils.translation import override
 
 from .models import Videos
 
@@ -30,6 +31,8 @@ class VideoSitemapTests(TestCase):
         third = Videos.objects.create(nombre="Tercer video", video="third.mp4", visitas=0)
         first_page = reverse("sitemap_videos", kwargs={"page": 1})
         second_page = reverse("sitemap_videos", kwargs={"page": 2})
+        with override("es"):
+            spanish_paths = [video.get_absolute_url() for video in (first, second, third)]
 
         with patch("app.video_sitemaps.VIDEOS_PER_SITEMAP", 2):
             with self.assertNumQueries(1):
@@ -42,12 +45,13 @@ class VideoSitemapTests(TestCase):
             )
             self.assertEqual(
                 self._locations(first_response, "urlset", "url"),
-                [f"{PUBLIC_ORIGIN}/", f"{PUBLIC_ORIGIN}{first.get_absolute_url()}",
-                 f"{PUBLIC_ORIGIN}{second.get_absolute_url()}"],
+                [f"{PUBLIC_ORIGIN}{path}" for path in (
+                    "/en/", first.get_absolute_url(), second.get_absolute_url(), "/es/", *spanish_paths[:2],
+                )],
             )
             self.assertEqual(
                 self._locations(self._get(second_page), "urlset", "url"),
-                [f"{PUBLIC_ORIGIN}{third.get_absolute_url()}"],
+                [f"{PUBLIC_ORIGIN}{third.get_absolute_url()}", f"{PUBLIC_ORIGIN}{spanish_paths[2]}"],
             )
             self.assertEqual(self._get(reverse("sitemap_videos", kwargs={"page": 3})).status_code, 404)
 
@@ -57,7 +61,7 @@ class VideoSitemapTests(TestCase):
             self._locations(self._get(reverse("sitemap_index")), "sitemapindex", "sitemap"),
             [f"{PUBLIC_ORIGIN}{first_page}"],
         )
-        self.assertEqual(self._locations(self._get(first_page), "urlset", "url"), [f"{PUBLIC_ORIGIN}/"])
+        self.assertEqual(self._locations(self._get(first_page), "urlset", "url"), [f"{PUBLIC_ORIGIN}/en/", f"{PUBLIC_ORIGIN}/es/"])
         self.assertEqual(self._get(reverse("sitemap_videos", kwargs={"page": 0})).status_code, 404)
 
     def test_robots_advertises_sitemap_and_allows_old_paths(self):

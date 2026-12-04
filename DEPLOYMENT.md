@@ -365,9 +365,9 @@ docker compose --env-file .env.production exec -T web python manage.py limpiar_i
 
 ## Indexación de páginas de video
 
-Las páginas públicas usan rutas como `/videos/titulo-del-video-5/`. Los enlaces anteriores y los títulos antiguos redirigen con `301` a la URL canónica. Los enlaces canónicos, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.
+La raíz redirige con `301` a `/en/`. Las fichas de video usan rutas como `/en/videos/titulo-del-video-5/` y `/es/videos/titulo-del-video-5/`. Los enlaces sin prefijo y los títulos antiguos siguen redirigiendo con `301` a la ficha canónica. Los enlaces canónicos, las alternativas `hreflang`, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.
 
-El catálogo sirve hasta 24 videos por página. La primera usa la canónica `/` y las siguientes `/?page=N`. Los resultados de búsqueda interna llevan `noindex`.
+El catálogo sirve hasta 24 videos por página. Cada idioma usa su propia canónica, por ejemplo `/en/` y `/en/?page=2`. Los resultados de búsqueda interna llevan `noindex`. El sitemap incluye ambas versiones del catálogo y de las fichas.
 
 Tras desplegar, abre `/robots.txt` y `/sitemap.xml` desde el dominio público. Envía el índice en Google Search Console e inspecciona una URL anterior y su destino canónico. El sitemap lista las páginas de reproducción y se actualiza con el catálogo.
 
@@ -460,7 +460,7 @@ pestañas se sincronizan mediante un evento de almacenamiento y se comprueba
 la elección al recuperar foco y al restaurar una página. Las cookies de dominios
 de terceros solo pueden eliminarse desde el navegador o por su proveedor.
 
-La política está en `/privacidad/`, accesible sin confirmar edad, con contacto
+La política está en `/en/privacy/` y `/es/privacidad/`, accesible sin confirmar edad, con contacto
 `contact@soplax.com`. Se puede cambiar mediante `SOPLAX_PRIVACY_CONTACT_EMAIL`.
 El texto describe el funcionamiento implementado; los datos legales del
 responsable y los plazos operativos de conservación deben completarse conforme

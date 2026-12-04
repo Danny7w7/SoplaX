@@ -8,7 +8,8 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import DatabaseError, connection
 from django.templatetags.static import static
-from django.utils.translation import get_language
+from django.urls import translate_url
+from django.utils.translation import get_language, gettext as _, override as use_language
 from redis.exceptions import RedisError
 
 from app.models import SEOOverride, SEOSettings, SEOTemplate
@@ -19,7 +20,6 @@ logger = logging.getLogger(__name__)
 EPOCH_KEY = "seo:v1:epoch"
 TTL = 120
 CACHE_ERRORS = (RedisError, OSError, ValueError)
-DEFAULT_DESCRIPTION = "SoplaX: entretenimiento para adultos en streaming."
 ORIGIN_LABELS = {"custom": "Personalizado", "template": "Plantilla", "global": "Configuración global", "default": "Valor predeterminado"}
 FIELD_LABELS = {"title": "Título", "description": "Descripción", "og_title": "Título Open Graph", "og_description": "Descripción Open Graph",
                 "twitter_title": "Título Twitter Card", "twitter_description": "Descripción Twitter Card", "social_image": "Imagen social"}
@@ -84,6 +84,7 @@ class SEOContext:
     public_url: str = ""
     robots: str = ""
     page_key: str = ""
+    language: str = ""
 
 
 @dataclass
@@ -134,14 +135,17 @@ def resolve(context, *, video=None, override=None, bundle=None):
     if not custom.get("active", False):
         custom = {}
     brand = plain(config.get("brand")) or "SoplaX"
-    # Preserve the existing Spanish public HTML. An explicitly empty setting inherits Django.
-    language = config.get("language_code", "es") or get_language() or settings.LANGUAGE_CODE
-    variables = {
-        "marca": brand, "titulo": plain(context.title), "descripcion": plain(context.description),
-        "nombre_pagina": plain(context.page_name), "idioma": language,
-        "numero_pagina": str(context.page_number) if context.page_type in {PageType.PAGINATED, PageType.CATALOG} else "",
-        "separador": plain(config.get("separator")) or "·",
-    }
+    configured_language = config.get("language_code", "es") or get_language() or settings.LANGUAGE_CODE
+    use_configured_text = not context.language or configured_language.split("-", 1)[0].lower() == context.language
+    language = configured_language if use_configured_text else context.language
+    with use_language(language):
+        variables = {
+            "marca": brand, "titulo": plain(context.title), "descripcion": plain(context.description),
+            "nombre_pagina": plain(context.page_name), "idioma": language,
+            "numero_pagina": str(context.page_number) if context.page_type in {PageType.PAGINATED, PageType.CATALOG} else "",
+            "separador": plain(config.get("separator")) or "·",
+        }
+        default_description = _("Stream adult entertainment on SoplaX.")
     values, origins = {}, {}
 
     def render_pattern(value, scope=None):
@@ -152,10 +156,15 @@ def resolve(context, *, video=None, override=None, bundle=None):
             return ""
 
     for name in TEXT_FIELDS:
-        candidates = [(plain(custom.get(name)), "custom"), (render_pattern(template.get(name, ""), context.page_type), "template")]
-        if name in {"title", "description"}:
-            candidates.append((render_pattern(config.get(f"{name}_template", "")), "global"))
-        candidates.append((plain(config.get(name)), "global"))
+        candidates = []
+        if use_configured_text:
+            candidates.extend([
+                (plain(custom.get(name)), "custom"),
+                (render_pattern(template.get(name, ""), context.page_type), "template"),
+            ])
+            if name in {"title", "description"}:
+                candidates.append((render_pattern(config.get(f"{name}_template", "")), "global"))
+            candidates.append((plain(config.get(name)), "global"))
         if name == "title":
             if context.page_type == PageType.HOME:
                 fallback = brand
@@ -163,7 +172,7 @@ def resolve(context, *, video=None, override=None, bundle=None):
                 fallback = substitute("{{titulo}} {{separador}} {{marca}}", variables) or brand
             candidates.append((fallback, "default"))
         elif name == "description":
-            candidates.append((plain(context.description) or DEFAULT_DESCRIPTION, "default"))
+            candidates.append((variables["descripcion"] or default_description, "default"))
         else:
             base = "title" if name.endswith("title") else "description"
             candidates.append((values[base], origins[base]))
@@ -194,5 +203,10 @@ def resolve(context, *, video=None, override=None, bundle=None):
     public = settings.PUBLIC_BASE_URL
     canonical = context.canonical if context.canonical.startswith(public + "/") else ""
     url = context.public_url if context.public_url.startswith(public + "/") else canonical
+    public_language = language.split("-", 1)[0].lower()
+    if not context.language and public_language in dict(settings.PUBLIC_LANGUAGES):
+        # Studio previews and reports open the locale where the configured copy appears.
+        canonical = translate_url(canonical, public_language) if canonical else ""
+        url = translate_url(url, public_language) if url else ""
     return Metadata(values, origins, canonical, url, context.robots, language,
                     bool(config.get("og_enabled", True)), bool(config.get("twitter_enabled", True)), warnings)

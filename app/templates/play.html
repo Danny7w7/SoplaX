@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static soplax %}
+{% load i18n static soplax %}
 
 {% block title %}{{ video.nombre }} · SoplaX{% endblock %}
 {% block description %}{{ video.descripcion|truncatechars:155 }}{% endblock %}
@@ -25,13 +25,13 @@
 {% if video.miniatura %}{% firstof video.miniatura.url as poster_url %}{% endif %}
 
 {% if ads.watch_banner %}
-  <section class="container play-top-ad ad-device--desktop" aria-label="Publicidad superior">
+  <section class="container play-top-ad ad-device--desktop" aria-label="{% translate "Top advertisements" %}">
     {% include "partials/ad_slot.html" with slot=ads.watch_banner only %}
   </section>
 {% endif %}
 
 {% for slot in ads.top_slots %}
-  <section class="container play-top-ad ad-device--{{ slot.device }}" aria-label="Publicidad superior">
+  <section class="container play-top-ad ad-device--{{ slot.device }}" aria-label="{% translate "Top advertisements" %}">
     {% include "partials/ad_slot.html" with slot=slot only %}
   </section>
 {% endfor %}
@@ -41,10 +41,12 @@
     {% if sfw_active %}
     <div class="sfw-player">
       {% if poster_url %}<img class="sfw-player__poster" src="{{ poster_url }}" alt="" width="1280" height="720">{% endif %}
-      <p class="sfw-player__message"><strong>Modo SFW activado</strong>Desactiva SFW en la cabecera para reproducir este video.</p>
+      <p class="sfw-player__message"><strong>{% translate "SFW mode is on" %}</strong>{% translate "Turn off SFW in the header to play this video." %}</p>
     </div>
     {% else %}
-    <div class="player"{% if preroll_enabled %} data-preroll-frame="{% url 'preroll_ad' %}"{% endif %}{% if pause_ad_enabled %} data-pause-ad-frame="{% url 'pause_ad' %}"{% endif %}>
+    <div class="player"
+         {% if preroll_enabled %}data-preroll-frame="{% url 'preroll_ad' %}" data-preroll-title="{% translate 'Advertisement before the video' %}"{% endif %}
+         {% if pause_ad_enabled %}data-pause-ad-frame="{% url 'pause_ad' %}" data-pause-ad-title="{% translate 'Advertisement during pause' %}"{% endif %}>
       <div class="player__frame">
         <form hidden data-reproduccion action="{% url 'registrar_reproduccion' video.pk %}" method="post">
           {% csrf_token %}
@@ -53,7 +55,7 @@
         <video id="my-video" class="player__video" controls controlslist="nodownload" playsinline preload="{% if browser_access_guard.devtools %}none{% else %}metadata{% endif %}"
                aria-labelledby="video-title"{% if poster_url %} poster="{{ poster_url }}"{% endif %}>
           <source {% if browser_access_guard.devtools %}data-guarded-src{% else %}src{% endif %}="{{ video.video.url }}" type="video/mp4">
-          Tu navegador no puede reproducir este video.
+          {% translate "Your browser cannot play this video." %}
         </video>
         <span class="player__big-play" aria-hidden="true">
           <svg class="player__icon" viewBox="0 0 24 24" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>
@@ -61,13 +63,13 @@
         <span class="player__seek-feedback" data-player-seek-feedback aria-hidden="true"></span>
         {% if preroll_enabled %}
           <div class="player__preroll" data-preroll hidden>
-            <p class="player__preroll-status" role="status" data-preroll-status>Cargando publicidad…</p>
+            <p class="player__preroll-status" role="status" data-preroll-status>{% translate "Loading advertisement…" %}</p>
           </div>
         {% endif %}
       </div>
-      <div class="player__controls" role="group" aria-label="Controles de video" hidden>
+      <div class="player__controls" role="group" aria-label="{% translate "Video controls" %}" hidden>
         <div class="player__timeline">
-          <input class="player__seek" type="range" min="0" max="1000" value="0" aria-label="Posición del video" disabled>
+          <input class="player__seek" type="range" min="0" max="1000" value="0" aria-label="{% translate "Video position" %}" disabled>
           <div class="player__preview" aria-hidden="true" hidden>
             <div class="player__preview-frame">
               <video class="player__preview-video" muted playsinline preload="none" disablepictureinpicture disableremoteplayback></video>
@@ -76,22 +78,24 @@
           </div>
         </div>
         <div class="player__actions">
-          <button class="player__button" type="button" data-player-play aria-label="Reproducir" title="Reproducir">
+          <button class="player__button" type="button" data-player-play data-pause-label="{% translate 'Pause' %}"
+                  aria-label="{% translate 'Play' %}" title="{% translate 'Play' %}">
             <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="play"><path d="M8 5.5v13l10.5-6.5z"/></svg>
             <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="pause" hidden><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
           </button>
           <span class="player__time"><span data-player-current>0:00</span> <span class="player__duration">/ <span data-player-duration>0:00</span></span></span>
           <div class="player__sound">
-            <button class="player__button" type="button" data-player-mute aria-label="Silenciar" title="Silenciar">
+            <button class="player__button" type="button" data-player-mute data-unmute-label="{% translate 'Unmute' %}"
+                    aria-label="{% translate 'Mute' %}" title="{% translate 'Mute' %}">
               <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>
                 <path class="player__icon-stroke" data-icon="sound" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
                 <path class="player__icon-stroke" data-icon="muted" d="m16 9.5 5 5m0-5-5 5"/>
               </svg>
             </button>
-            <input class="player__volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volumen">
+            <input class="player__volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="{% translate "Volume" %}">
           </div>
-          <select class="player__rate" aria-label="Velocidad de reproducción" title="Velocidad de reproducción">
+          <select class="player__rate" aria-label="{% translate "Playback speed" %}" title="{% translate "Playback speed" %}">
             <option value="0.25">0.25×</option>
             <option value="0.5">0.5×</option>
             <option value="0.75">0.75×</option>
@@ -101,13 +105,14 @@
             <option value="1.75">1.75×</option>
             <option value="2">2×</option>
           </select>
-          <button class="player__button" type="button" data-player-pip aria-label="Video flotante" title="Video flotante" hidden>
+          <button class="player__button" type="button" data-player-pip aria-label="{% translate "Picture-in-picture" %}" title="{% translate "Picture-in-picture" %}" hidden>
             <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <rect class="player__icon-stroke" x="3" y="5" width="18" height="14" rx="2"/>
               <rect x="12" y="11.5" width="6" height="4.5" rx="1"/>
             </svg>
           </button>
-          <button class="player__button" type="button" data-player-fullscreen aria-label="Pantalla completa" title="Pantalla completa" hidden>
+          <button class="player__button" type="button" data-player-fullscreen data-exit-label="{% translate 'Exit full screen' %}"
+                  aria-label="{% translate 'Full screen' %}" title="{% translate 'Full screen' %}" hidden>
             <svg class="player__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path class="player__icon-stroke" data-icon="enter" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
               <path class="player__icon-stroke" data-icon="exit" d="M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4"/>
@@ -128,7 +133,7 @@
           {% if video.fecha_estreno %}<li><time datetime="{{ video.fecha_estreno|date:'Y-m-d' }}">{{ video.fecha_estreno|date:"j F Y" }}</time></li>{% endif %}
         </ul>
         <a class="button button--sm" href="{% url 'home' %}">
-          <span aria-hidden="true">←</span> Volver al catálogo
+          <span aria-hidden="true">←</span> {% translate "Back to catalog" %}
         </a>
       </div>
     </header>
@@ -138,13 +143,13 @@
         <dl class="watch__tags">
           {% if categorias %}
             <div class="tag-group">
-              <dt>Categorías</dt>
+              <dt>{% translate "Categories" %}</dt>
               <dd><ul class="chips" role="list">{% for item in categorias %}<li class="chip">{{ item }}</li>{% endfor %}</ul></dd>
             </div>
           {% endif %}
           {% if actores %}
             <div class="tag-group">
-              <dt>Actores</dt>
+              <dt>{% translate "Performers" %}</dt>
               <dd><ul class="chips" role="list">
                 {% for item in actores %}
                   {% if item.estado == "aprobado" %}<li><a class="chip watch__actor-link" href="{{ item.get_absolute_url }}">{{ item }}</a></li>
@@ -155,7 +160,7 @@
           {% endif %}
           {% if posturas %}
             <div class="tag-group">
-              <dt>Posturas</dt>
+              <dt>{% translate "Positions" %}</dt>
               <dd><ul class="chips" role="list">{% for item in posturas %}<li class="chip">{{ item }}</li>{% endfor %}</ul></dd>
             </div>
           {% endif %}
@@ -166,7 +171,7 @@
   </article>
 
   {% if ads.watch_sidebar %}
-    <aside class="play-sidebar ad-device--desktop" aria-label="Publicidad lateral">
+    <aside class="play-sidebar ad-device--desktop" aria-label="{% translate "Sidebar advertisement" %}">
       {% include "partials/ad_slot.html" with slot=ads.watch_sidebar only %}
     </aside>
   {% endif %}
@@ -174,7 +179,7 @@
   {% if recommended_videos %}
     <section class="play-recommended" aria-labelledby="recommended-title">
       <header class="catalog__head">
-        <h2 class="catalog__title" id="recommended-title">Videos recomendados</h2>
+        <h2 class="catalog__title" id="recommended-title">{% translate "Recommended videos" %}</h2>
       </header>
       <ul class="video-grid" role="list">
         {% for recommended in recommended_videos %}
@@ -188,7 +193,7 @@
   {% endif %}
 
   {% if ads.bottom_slots %}
-    <section class="play-bottom-ads" aria-label="Publicidad debajo de los recomendados">
+    <section class="play-bottom-ads" aria-label="{% translate "Advertisements below recommended videos" %}">
       {% for slot in ads.bottom_slots %}
         {% include "partials/ad_slot.html" with slot=slot only %}
       {% endfor %}
@@ -197,10 +202,10 @@
 
   {% if video.descripcion %}
     <section class="watch__description" aria-labelledby="description-title">
-      <h2 class="watch__subtitle" id="description-title">Descripción</h2>
+      <h2 class="watch__subtitle" id="description-title">{% translate "Description" %}</h2>
       <p class="watch__text" id="video-description" data-clamp>{{ video.descripcion|linebreaksbr }}</p>
       <button class="watch__more" type="button" aria-expanded="false" aria-controls="video-description"
-              data-clamp-toggle hidden>Mostrar más</button>
+              data-clamp-toggle data-show-less="{% translate 'Show less' %}" hidden>{% translate "Show more" %}</button>
     </section>
   {% endif %}
 </div>

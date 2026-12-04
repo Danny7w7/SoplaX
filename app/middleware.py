@@ -3,11 +3,28 @@ from ipaddress import ip_address
 from django.conf import settings
 from django.shortcuts import render
 from django.utils.cache import patch_cache_control
+from django.utils.translation import override
 from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
 
 from .access_gate import PROBE_CONNECT_ORIGINS
 from .consent import preferences_for
+
+
+class SiteLanguageMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self.languages = dict(settings.PUBLIC_LANGUAGES)
+
+    def __call__(self, request):
+        prefix = request.path_info.split("/", 2)[1]
+        # The URL determines the language so a shared link always reads the same way.
+        language = prefix if prefix in self.languages else settings.LANGUAGE_CODE
+        request.LANGUAGE_CODE = language
+        with override(language):
+            response = self.get_response(request)
+        response.headers.setdefault("Content-Language", language)
+        return response
 
 
 def client_ip(request):
@@ -100,13 +117,14 @@ class ContentSecurityPolicyMiddleware:
                 connect_sources += " https://s.pemsrv.com"
                 response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
             route = request.resolver_match
-            if response.status_code == 200 and route and route.view_name in {"preroll_ad", "pause_ad"}:
+            ad_route = route.view_name.removeprefix("legacy_") if route else ""
+            if response.status_code == 200 and ad_route in {"preroll_ad", "pause_ad"}:
                 # Wrappers, creatives and tracking pixels come from varying advertisers.
                 # Only this local document permits them; remote scripts never run.
                 response.headers["Content-Security-Policy"] = "; ".join([
                     "default-src 'none'", "script-src 'self'", "style-src 'self'",
                     "font-src 'self'", "connect-src https:",
-                    "media-src https:" if route.view_name == "preroll_ad" else "media-src 'none'",
+                    "media-src https:" if ad_route == "preroll_ad" else "media-src 'none'",
                     "img-src https:", "frame-src 'none'", "frame-ancestors 'self'",
                     "base-uri 'none'", "object-src 'none'", "form-action 'none'",
                 ])

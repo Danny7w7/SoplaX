@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% load static %}
+{% load i18n static %}
 
 {% block title %}{{ actor.nombre }} · SoplaX{% endblock %}
-{% block description %}{% if actor.biografia %}{{ actor.biografia|truncatechars:155 }}{% else %}Videos de {{ actor.nombre }} en SoplaX.{% endif %}{% endblock %}
+{% block description %}{% if actor.biografia %}{{ actor.biografia|truncatechars:155 }}{% else %}{% blocktranslate with name=actor.nombre %}Videos featuring {{ name }} on SoplaX.{% endblocktranslate %}{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'css/pages/actor.css' %}">{% endblock %}
 
 {% block content %}
 <div class="container actor-page">
-  <a class="button button--sm actor-page__back" href="{% url 'home' %}"><span aria-hidden="true">←</span> Catálogo</a>
+  <a class="button button--sm actor-page__back" href="{% url 'home' %}"><span aria-hidden="true">←</span> {% translate "Catalog" %}</a>
   <header class="actor-hero" aria-labelledby="actor-name">
     <div class="actor-hero__photo" aria-hidden="true">
       {% if portrait %}
@@ -19,7 +19,7 @@
     </div>
     <div class="actor-hero__details">
       <h1 id="actor-name">{{ actor.nombre }}</h1>
-      <p class="actor-hero__count">{{ page.paginator.count }} {{ page.paginator.count|pluralize:"video,videos" }}</p>
+      <p class="actor-hero__count">{% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}</p>
       {% if actor.biografia %}<p class="actor-hero__bio">{{ actor.biografia|linebreaksbr }}</p>{% endif %}
     </div>
   </header>
@@ -34,16 +34,16 @@
       </ul>
       {% include "partials/pagination.html" %}
     {% else %}
-      <p class="actor-page__empty">Aún no hay videos en este perfil.</p>
+      <p class="actor-page__empty">{% translate "There are no videos on this profile yet." %}</p>
     {% endif %}
   </section>
 
   {% if gallery %}
   <section aria-labelledby="actor-gallery">
-    <header class="catalog__head"><h2 class="catalog__title" id="actor-gallery">Galería</h2></header>
+    <header class="catalog__head"><h2 class="catalog__title" id="actor-gallery">{% translate "Gallery" %}</h2></header>
     <ul class="actor-gallery" role="list">
       {% for image in gallery %}
-        <li><img src="{{ image.url }}" width="240" height="300" alt="{{ actor.nombre }} · Foto {{ forloop.counter }}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></li>
+        <li><img src="{{ image.url }}" width="240" height="300" alt="{% blocktranslate with name=actor.nombre number=forloop.counter %}{{ name }} · Photo {{ number }}{% endblocktranslate %}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></li>
       {% endfor %}
     </ul>
   </section>

@@ -1,5 +1,5 @@
-{% load static %}<!doctype html>
-<html lang="{% if seo %}{{ seo.language }}{% else %}es{% endif %}"{% if sfw_active %} data-sfw="true"{% endif %}>
+{% load i18n static soplax %}{% get_current_language as current_language %}{% language_links as locale_links %}<!doctype html>
+<html lang="{{ seo.language|default:current_language }}"{% if sfw_active %} data-sfw="true"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="rating" content="adult">
@@ -7,9 +7,15 @@
   <meta name="6a97888e-site-verification" content="7e6dfb790e95fb5a5921d00a587fd160">
   {% if seo %}{% include "partials/seo_head.html" %}{% else %}
   <title>{% block title %}SoplaX{% endblock %}</title>
-  <meta name="description" content="{% block description %}SoplaX: entretenimiento para adultos en streaming.{% endblock %}">
+  <meta name="description" content="{% block description %}{% translate "Stream adult entertainment on SoplaX." %}{% endblock %}">
   {% block canonical %}{% endblock %}
   {% endif %}
+  {% for link in locale_links %}
+    {% if link.canonical %}
+    <link rel="alternate" hreflang="{{ link.code }}" href="{{ link.canonical }}">
+    {% if link.code == 'en' %}<link rel="alternate" hreflang="x-default" href="{{ link.canonical }}">{% endif %}
+    {% endif %}
+  {% endfor %}
   <meta name="theme-color" content="#0D0B13">
   <meta name="color-scheme" content="dark">
   {% include "partials/favicon.html" only %}
@@ -33,7 +39,7 @@
   {% block scripts %}{% endblock %}
 </head>
 <body class="{% if sfw_active %}sfw-on {% endif %}{% block body_class %}{% endblock %}">
-  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <a class="skip-link" href="#contenido">{% translate "Skip to content" %}</a>
   {% block header %}{% include "partials/header.html" %}{% endblock %}
   {% include "partials/messages.html" %}
   <main id="contenido" class="site-main" tabindex="-1">

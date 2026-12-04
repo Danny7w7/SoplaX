@@ -1,9 +1,10 @@
+{% load i18n %}
 {% if unlinked_brand %}
 <span class="brand">
   {% include "partials/brand_image.html" only %}
 </span>
 {% else %}
-<a class="brand{% if small %} brand--sm{% endif %}" href="{% url 'home' %}" aria-label="SoplaX, ir al inicio">
+<a class="brand{% if small %} brand--sm{% endif %}" href="{% url 'home' %}" aria-label="{% translate "SoplaX home" %}">
   {% include "partials/brand_image.html" with decorative=True only %}
 </a>
 {% endif %}

@@ -1,5 +1,8 @@
-{% load static %}
+{% load i18n static %}
 data-access-guard data-access-state="pending"
+data-blocked-title="{% translate 'Can you lend us a paw?' %}"
+data-blocked-message="{% translate 'Advertising helps cover the server and domain costs that keep SoplaX available.' %}"
+data-blocked-retry="{% translate 'I have allowed ads' %}"
 data-access-check="{{ browser_access_guard.ad_check|yesno:'true,false' }}"
 data-access-devtools="{{ browser_access_guard.devtools|yesno:'true,false' }}"
 data-access-home-url="{{ browser_access_guard.home_url }}"

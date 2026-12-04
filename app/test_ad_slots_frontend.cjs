@@ -22,7 +22,7 @@ function browser({ gate = false, blocked = false, card = false, native = false }
   let gateCallback;
   const ageGate = { isConnected: gate, parentNode: {} };
   const creative = {
-    dataset: { adWidth: "300", adHeight: "250", adUrl: "https://ads.example/creative" },
+    dataset: { adWidth: "300", adHeight: "250", adUrl: "https://ads.example/creative", adTitle: "Publicidad" },
     box: { width: 300, height: 250 },
     get clientWidth() { return this.box.width; },
     get clientHeight() { return this.box.height; },

@@ -1,13 +1,14 @@
+{% load i18n %}
 <header class="site-header" data-site-header>
   <div class="container site-header__inner">
     {% include "partials/brand.html" %}
     <form class="search" method="get" action="{% url 'home' %}" role="search" id="buscar">
-      <label class="visually-hidden" for="search-input">Buscar por título</label>
+      <label class="visually-hidden" for="search-input">{% translate "Search by title" %}</label>
       <input class="search__input" id="search-input" type="search" name="search" value="{{ query }}"
-             placeholder="Buscar por título…" maxlength="100" autocomplete="off" enterkeyhint="search"
+             placeholder="{% translate "Search by title…" %}" maxlength="100" autocomplete="off" enterkeyhint="search"
              aria-keyshortcuts="/">
       {% if query %}
-      <a class="search__clear" href="{% url 'home' %}" aria-label="Limpiar búsqueda" title="Limpiar búsqueda">
+      <a class="search__clear" href="{% url 'home' %}" aria-label="{% translate "Clear search" %}" title="{% translate "Clear search" %}">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 7 10 10M17 7 7 17"/></svg>
       </a>
       {% endif %}
@@ -15,13 +16,14 @@
         Icono «search» de Lucide (https://lucide.dev), derivado de Feather.
         Licencia MIT. Copyright (c) 2013-present Cole Bemis. Copyright (c) 2026 Lucide Icons and Contributors.
       {% endcomment %}
-      <button class="search__submit" type="submit" aria-label="Buscar" title="Buscar">
+      <button class="search__submit" type="submit" aria-label="{% translate "Search" %}" title="{% translate "Search" %}">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
           <path d="m21 21-4.34-4.34" />
           <circle cx="11" cy="11" r="8" />
         </svg>
       </button>
     </form>
+    {% include "partials/language_switcher.html" %}
     <div class="header-actions">
     {% include "partials/sfw_toggle.html" %}
     <div class="account">
@@ -39,19 +41,19 @@
         </div>
         <ul class="menu__list" role="list">
           {% if user.is_staff %}
-          <li><a class="menu__item" href="{% url 'studio_dashboard' %}">Panel de administración</a></li>
+          <li><a class="menu__item" href="{% url 'studio_dashboard' %}">{% translate "Admin dashboard" %}</a></li>
           {% endif %}
           <li>
             <form method="post" action="{% url 'logout' %}">
               {% csrf_token %}
-              <button class="menu__item" type="submit">Cerrar sesión</button>
+              <button class="menu__item" type="submit">{% translate "Log out" %}</button>
             </form>
           </li>
         </ul>
       </div>
       {% endwith %}
       {% else %}
-      <a class="button button--primary button--sm" href="{% url 'login' %}">Iniciar sesión</a>
+      <a class="button button--primary button--sm" href="{% url 'login' %}">{% translate "Sign in" %}</a>
       {% endif %}
     </div>
     </div>

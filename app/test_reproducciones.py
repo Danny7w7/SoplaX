@@ -26,7 +26,7 @@ class ReproduccionesTests(TestCase):
     def test_opening_page_never_counts_and_retries_count_once(self):
         client = Client(enforce_csrf_checks=True)
         page = client.get(self.video.get_absolute_url())
-        self.assertContains(page, "0 reproducciones")
+        self.assertContains(page, "0 views")
         self.assertFalse(IntentoReproduccion.objects.exists())
         self.assertFalse(ReproduccionesDiarias.objects.exists())
         self.assertEqual(client.get(self.url).status_code, 405)
@@ -39,7 +39,7 @@ class ReproduccionesTests(TestCase):
         self.assertEqual(IntentoReproduccion.objects.count(), 1)
         self.video.refresh_from_db()
         self.assertEqual(self.video.visitas, 14)
-        self.assertContains(client.get(self.video.get_absolute_url()), "1 reproducción")
+        self.assertContains(client.get(self.video.get_absolute_url()), "1 view")
 
     def test_new_attempt_counts_again_and_invalid_attempts_do_not_count(self):
         def post(token):

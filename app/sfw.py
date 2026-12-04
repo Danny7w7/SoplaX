@@ -5,6 +5,7 @@ from django.http import HttpResponseBadRequest, HttpResponseForbidden, HttpRespo
 from django.urls import reverse
 from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 
@@ -50,10 +51,10 @@ def sfw_context(request):
 @require_POST
 def set_sfw(request):
     if not sfw_available(request):
-        return HttpResponseForbidden("El modo SFW no está disponible.")
+        return HttpResponseForbidden(_("SFW mode is unavailable."))
     enabled = request.POST.get("enabled")
     if enabled not in {"0", "1"}:
-        return HttpResponseBadRequest("Elige enabled=0 o enabled=1.")
+        return HttpResponseBadRequest(_("Choose enabled=0 or enabled=1."))
     target = request.POST.get("next", "").strip()
     if not url_has_allowed_host_and_scheme(
         target, allowed_hosts={request.get_host()}, require_https=request.is_secure()

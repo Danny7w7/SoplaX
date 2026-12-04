@@ -3,7 +3,7 @@
 (() => {
   const root = document.querySelector("[data-cookie-consent]");
   if (!root) return;
-  const { cookieName, cookieVersion, cookieMaxAge } = root.dataset;
+  const { cookieName, cookieVersion, cookieMaxAge, saveError } = root.dataset;
   const maxAge = Number(cookieMaxAge);
   const banner = root.querySelector("[data-cookie-banner]");
   const dialog = root.querySelector("[data-cookie-dialog]");
@@ -84,7 +84,7 @@
       deniedForPage = true;
       stopOptionalServices(null);
       errors.forEach(error => {
-        error.textContent = "No pudimos guardar tu elección. Google Analytics se ha detenido en esta página. Revisa las cookies necesarias del sitio y vuelve a intentarlo.";
+        error.textContent = saveError;
         error.hidden = false;
       });
       return;

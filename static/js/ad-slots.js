@@ -53,7 +53,7 @@
         observer.unobserve(target);
         const frame = document.createElement("iframe");
         frame.className = "ad-slot__frame";
-        frame.title = "Publicidad";
+        frame.title = target.dataset.adTitle || "Advertisement";
         if (target.hasAttribute("data-ad-native")) {
           frame.width = String(Math.round(target.clientWidth));
           frame.height = String(Math.round(target.clientHeight));

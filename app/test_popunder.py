@@ -18,7 +18,7 @@ class PopunderTests(TestCase):
         self.assertContains(response, 'data-popunder-notice', count=1)
         self.assertNotContains(response, 'catalog__ad-note')
         self.assertContains(response, "js/popunder.js")
-        self.assertContains(response, "Publicidad: al reproducir")
+        self.assertContains(response, "Advertisement: playing the video")
         self.assertNotContains(response, "popMagic")
         directives = response["Content-Security-Policy"].split("; ")
         self.assertIn("script-src 'self'", directives)

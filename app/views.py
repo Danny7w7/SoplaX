@@ -18,6 +18,7 @@ from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_safe
@@ -56,6 +57,20 @@ TITLE_SEARCH_TRANSLATION = str.maketrans(TITLE_SEARCH_REPLACEMENTS)
 CATALOG_PAGE_SIZE = 24
 
 
+@require_http_methods(["GET", "HEAD", "POST"])
+def legacy_home(request):
+    if request.method == "POST":
+        return index(request)
+    return HttpResponsePermanentRedirect(reverse("home", query=request.GET))
+
+
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def legacy_account(request, destination, **kwargs):
+    target = reverse(destination, kwargs=kwargs, query=request.GET)
+    return redirect(target, preserve_request=request.method == "POST")
+
+
 def _catalog_url(page_number=1, query=""):
     params = {}
     if query:
@@ -85,7 +100,7 @@ def index(request):
     try:
         page = Paginator(results, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))
     except InvalidPage as exc:
-        raise Http404("Esta página del catálogo no existe.") from exc
+        raise Http404(_("This catalog page does not exist.")) from exc
 
     videos = page.object_list
     # Sign once so the head preload, poster, backdrop and card reuse one download.
@@ -100,9 +115,10 @@ def index(request):
     seo = resolve_seo(SEOContext(
         PageType.CATALOG if query else PageType.PAGINATED if page.number > 1 else PageType.HOME,
         # Search terms can contain private input. They are not SEO variables.
-        title="Resultados de búsqueda" if query else (f"Catálogo · Página {page.number}" if page.number > 1 else ""),
-        page_name="Catálogo", page_number=page.number, canonical=canonical_url, public_url=canonical_url,
+        title=_("Search results") if query else (_("Catalog · Page %(page)s") % {"page": page.number} if page.number > 1 else ""),
+        page_name=_("Catalog"), page_number=page.number, canonical=canonical_url, public_url=canonical_url,
         robots="noindex, follow" if query else "", page_key="home" if not query and page.number == 1 else "",
+        language=request.LANGUAGE_CODE,
     ))
     return render(
         request,
@@ -443,8 +459,8 @@ def register(request):
     return account_email_request(
         request,
         task=send_registration_email,
-        title="Crear cuenta",
-        instruction="Ingresa tu correo. Recibirás un enlace para completar el registro.",
+        title=_("Create an account"),
+        instruction=_("Enter your email address. We'll send you a link to complete your registration."),
     )
 
 
@@ -454,8 +470,8 @@ def recover_password(request):
     return account_email_request(
         request,
         task=send_password_reset_email,
-        title="Recuperar contraseña",
-        instruction="Ingresa el correo asociado a tu cuenta.",
+        title=_("Reset your password"),
+        instruction=_("Enter the email address associated with your account."),
     )
 
 
@@ -573,7 +589,8 @@ def play_(request, id, slug=None):
             "video": video,
             "canonical_url": f"{settings.PUBLIC_BASE_URL}{canonical_path}",
             "seo": resolve_seo(SEOContext(PageType.VIDEO, video.nombre, video.descripcion, video.nombre,
-                canonical=f"{settings.PUBLIC_BASE_URL}{canonical_path}", public_url=f"{settings.PUBLIC_BASE_URL}{canonical_path}"), video=video),
+                canonical=f"{settings.PUBLIC_BASE_URL}{canonical_path}", public_url=f"{settings.PUBLIC_BASE_URL}{canonical_path}",
+                language=request.LANGUAGE_CODE), video=video),
             "recommended_videos": recommended_videos,
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,
@@ -595,7 +612,7 @@ def actor_detail(request, id, slug):
     try:
         page = Paginator(videos, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))
     except InvalidPage as exc:
-        raise Http404("Esta página del perfil no existe.") from exc
+        raise Http404(_("This profile page does not exist.")) from exc
 
     previous_url = ""
     if page.has_previous():
@@ -625,4 +642,4 @@ def actor_detail(request, id, slug):
 
 @require_safe
 def redirect_(request):
-    return render(request, "redirect.html", {"public_base_url": settings.PUBLIC_BASE_URL})
+    return render(request, "redirect.html", {"public_home_url": settings.PUBLIC_BASE_URL + reverse("home")})

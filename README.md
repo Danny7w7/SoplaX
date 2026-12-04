@@ -66,6 +66,8 @@ python manage.py runserver 127.0.0.1:8000
 
 The development profile uses SQLite, local media files by default and console email. Check the terminal running Django for registration and recovery links. `DJANGO_SQLITE_PATH` can point to a separate SQLite database when validating changes.
 
+The public site opens at `/en/` by default. `/es/` serves the Spanish interface and shares the same catalog. Use the language link in the header to switch between them. Update `app/locale/es/LC_MESSAGES/django.po` when changing public copy and regenerate `django.mo` with `python manage.py compilemessages -l es` and GNU gettext installed. Keep both files together so translations also work in the Docker image.
+
 Install FFmpeg and make `ffprobe` available on `PATH` to upload or replace videos in local development. The Docker image includes it.
 
 For local development with Docker and FFmpeg, create the ignored `.env.docker.local` with a generated `DJANGO_SECRET_KEY` (at least 50 characters), then run:
