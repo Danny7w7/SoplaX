@@ -57,7 +57,7 @@ La precarga se limita a la primera página del catálogo sin búsqueda y con min
 
 ### Validación local
 
-- Las 14 pruebas de `app.test_home_performance`, `app.test_catalog_pagination`, `app.test_video_duration_display` y `app.test_video_urls` pasan, junto con las comprobaciones de Django. La validación usa SQLite temporal, medios sintéticos y servicios externos desactivados.
+- Las 14 pruebas de `app.tests.test_home_performance`, `app.tests.test_catalog_pagination`, `app.tests.test_video_duration_display` y `app.tests.test_video_urls` pasan, junto con las comprobaciones de Django. La validación usa SQLite temporal, medios sintéticos y servicios externos desactivados.
 - Chrome DevTools MCP, mediante su CLI instalada, verificó la portada a 390 × 844 y 1366 × 900, el aviso de edad, el enlace Reproducir, el formulario de búsqueda y la paginación.
 - En las recargas sin caché, la solicitud de la imagen destacada aparece inmediatamente después del HTML y antes de las hojas CSS. Resource Timing identifica `link` como iniciador y una sola solicitud para esa URL. No aparecen avisos de precarga desaprovechada, errores de consola, imágenes rotas ni desbordamiento horizontal en la portada.
 - La búsqueda y la segunda página no incluyen la precarga del destacado. Las pruebas también cubren el catálogo vacío y la ausencia de miniatura, y comprueban que la firma se genera una sola vez para el destacado.

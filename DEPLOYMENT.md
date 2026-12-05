@@ -344,7 +344,7 @@ $env:DJANGO_ENV = 'development'
 $env:DJANGO_USE_S3 = '0'
 $env:DJANGO_SQLITE_PATH = ':memory:'
 .\venv\Scripts\python.exe manage.py test --noinput
-node --test app/test_video_upload_frontend.cjs app/test_access_gate_frontend.cjs
+node --test app/tests/test_video_upload_frontend.cjs app/tests/test_access_gate_frontend.cjs
 ```
 
 La prueba manual de una carga completa requiere FFmpeg/ffprobe; la imagen Docker ya los incluye. Mantén las pruebas de archivos y los datos sintéticos en un entorno separado de la base local y del bucket de producción.

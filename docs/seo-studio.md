@@ -321,7 +321,7 @@ $env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1,testserver'
 $env:DJANGO_PUBLIC_BASE_URL = 'http://127.0.0.1:8000'
 $env:DJANGO_SQLITE_PATH = Join-Path $seoTestDir 'unused.sqlite3'
 & .\venv\Scripts\python.exe manage.py test app --noinput
-$seoNodeTests = (Get-ChildItem -LiteralPath app -Filter 'test_*.cjs').FullName
+$seoNodeTests = (Get-ChildItem -LiteralPath app/tests -Filter 'test_*.cjs').FullName
 node --test @seoNodeTests
 ```
 
@@ -348,8 +348,8 @@ Nuevos:
 - `app/templates/partials/seo_head.html`.
 - `app/templates/studio/seo/{base,dashboard,form,preview,variables,templates,records,confirm,history}.html`.
 - `static/css/pages/seo.css` y `static/js/seo-preview.js`.
-- `app/management/commands/limpiar_historial_seo.py`, `app/test_seo.py`,
-  `app/test_seo_preview_frontend.cjs` y este documento.
+- `app/management/commands/limpiar_historial_seo.py`, `app/tests/test_seo.py`,
+  `app/tests/test_seo_preview_frontend.cjs` y este documento.
 
 Modificados:
 
@@ -358,5 +358,5 @@ Modificados:
 - `app/studio.py`, `app/templatetags/studio.py`, `project/urls.py`.
 - `app/templates/base.html`, `app/templates/video_manager_form.html`,
   `app/templates/studio/role_form.html`.
-- `app/test_catalog_pagination.py`, para medir la paginación con caché caliente
+- `app/tests/test_catalog_pagination.py`, para medir la paginación con caché caliente
   como en las peticiones públicas en autocommit.
