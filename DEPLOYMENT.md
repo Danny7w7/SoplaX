@@ -44,6 +44,8 @@ La migración `0016` conserva los títulos del catálogo y retira la columna adi
 
 En Studio, abre **Metadatos y revisión**. Las fichas de Django Admin gestionan permisos, historial y estados. Los recursos importados llegan como referencias pendientes. Para usar una foto en un perfil, adjunta un archivo propio, registra su autorización y aprueba el recurso y el perfil. Los marcadores se revisan contra la duración medida del video en la administración.
 
+En **Studio → Videos**, puedes añadir marcadores al subir un video y corregirlos al editarlo. Debajo del formulario de edición, **Metadatos del video** abre sus referencias, medios, huellas, revisión de marcadores e importación desde ThePornDB según los permisos de la cuenta. Para automatizar videos y fotos, aplica la migración `0017` al desplegar y consulta la [API de carga](docs/api-ingesta.md).
+
 Las nuevas cargas y los reemplazos de MP4 requieren revisión antes de aparecer en el catálogo. Revisa distribución, mayoría de edad, consentimiento, restricciones y vigencia en **Derechos**. El expediente puede identificarse mediante una referencia interna o un PDF. Los PDF se descargan con permiso de edición de derechos y cada descarga queda en el historial. En S3/R2, conserva privado el prefijo `derechos-privados/` y concede al backend acceso a ese prefijo. Los videos históricos ingresan al control al abrir una revisión o reemplazar su archivo.
 
 ### Simular el piloto
@@ -399,6 +401,14 @@ proxy_set_header X-Forwarded-Proto $scheme;
 proxy_set_header X-Real-IP $remote_addr;
 
 location ^~ /admin/ {
+    allow 10.8.0.0/24;
+    deny all;
+    client_max_body_size 1g;
+    proxy_read_timeout 300s;
+    proxy_pass http://127.0.0.1:8080;
+}
+
+location ^~ /api/v1/ {
     allow 10.8.0.0/24;
     deny all;
     client_max_body_size 1g;

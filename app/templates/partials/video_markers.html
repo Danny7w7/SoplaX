@@ -1,0 +1,15 @@
+{% if markers %}
+<details class="video-markers" data-video-markers data-max="{{ markers.max_num }}"{% if markers.is_bound and not markers.is_valid %} open{% endif %}>
+  <summary>Marcadores de tiempo</summary>
+  <p class="field__help">Indica los tiempos en segundos. Puedes dejar el final vacío para marcar un punto del video.</p>
+  {{ markers.management_form }}
+  {{ markers.non_form_errors }}
+  <div class="video-markers__rows" data-marker-rows>
+    {% for marker in markers %}{% include "partials/video_marker_fields.html" with marker=marker only %}{% endfor %}
+  </div>
+  {% if markers.puede_agregar %}
+    <button class="button button--secondary button--sm" type="button" data-marker-add hidden>Agregar marcador</button>
+    <template data-marker-template>{% include "partials/video_marker_fields.html" with marker=markers.empty_form only %}</template>
+  {% endif %}
+</details>
+{% endif %}

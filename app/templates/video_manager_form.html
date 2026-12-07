@@ -5,11 +5,13 @@
 {% block studio_styles %}
 <link rel="stylesheet" href="{% static 'css/pages/video-manager.css' %}">
 <link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+<link rel="stylesheet" href="{% static 'css/components/video-markers.css' %}">
 {% if seo_form %}<link rel="stylesheet" href="{% static 'css/pages/seo.css' %}">{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'js/choices.js' %}" defer></script>
 <script src="{% static 'js/video-upload.js' %}" defer></script>
+{% if markers %}<script src="{% static 'js/video-markers.js' %}" defer></script>{% endif %}
 {% if seo_form %}<script src="{% static 'js/seo-preview.js' %}" defer></script>{% endif %}
 {% endblock %}
 
@@ -55,7 +57,7 @@
           <p class="field__help">
             ¿Falta una opción? Créala en
             <a href="{% url 'studio_catalog' 'categorias' %}">Categorías</a>,
-            <a href="{% url 'studio_catalog' 'actores' %}">Actores</a>,
+            <a href="{% url 'studio_catalog' 'actores' %}">Actores y fotos</a>,
             <a href="{% url 'studio_catalog' 'idiomas' %}">Idiomas</a> o
             <a href="{% url 'studio_catalog' 'posturas' %}">Posturas</a>.
             <span data-choices-hint>Mantén pulsada Ctrl (⌘ en Mac) para elegir varias.</span>
@@ -69,6 +71,7 @@
           {% include "admin/video_upload_field.html" with field=form.duracion_original_segundos only %}
         </div>
       </details>
+      {% include "partials/video_markers.html" %}
     </section>
 
     <section class="studio-card" aria-labelledby="video-assets-title">
@@ -99,6 +102,7 @@
   </div>
 
   {% include "partials/upload_progress.html" %}
+  {% include "partials/video_metadata_links.html" %}
   {% if seo_form %}
   <details class="studio-card" data-seo-editor data-seo-mode="override" data-seo-entity="video" data-seo-key="{{ managed_video.pk }}" data-seo-prefix="seo" data-seo-preview-url="{% url 'studio_seo_preview' %}"{% if seo_form.errors %} open{% endif %}>
     <summary>SEO y metadatos</summary>

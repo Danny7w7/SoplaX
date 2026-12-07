@@ -37,10 +37,11 @@ from .preroll import preroll_enabled
 from .popunder import popunder_configuration
 from .reproducciones import con_reproducciones, token_reproduccion
 from .video_previews import queue_video_preview
+from .video_markers import editor_marcadores, guardar_marcadores
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.rules import PageType
 from .video_uploads import (
-    VideoManagementForm, VideoUploadForm, iniciar_revision_derechos, store_video_uploads, thumbnail_webp_content,
+    VideoManagementForm, VideoUploadForm, guardar_video_cargado, iniciar_revision_derechos, store_video_uploads, thumbnail_webp_content,
     upload_error_response, upload_success_response, wants_upload_json,
 )
 
@@ -240,17 +241,14 @@ def video_manager(request):
 @video_permission("add")
 def video_manager_add(request):
     form = VideoUploadForm(request.POST or None, request.FILES or None)
-    if request.method == "POST" and form.is_valid():
+    valid = request.method == "POST" and form.is_valid()
+    markers = editor_marcadores(request, form.instance)
+    if valid and (markers is None or not markers.is_bound or markers.is_valid()):
         video = form.save(commit=False)
-        video.visitas = 0
         using = router.db_for_write(Videos)
         try:
-            with store_video_uploads(video):
-                with transaction.atomic(using=using):
-                    video.save(using=using)
-                    form.save_m2m()
-                    iniciar_revision_derechos(video, using=using)
-                    queue_video_preview(video, using=using)
+            with store_video_uploads(video), transaction.atomic(using=using):
+                guardar_video_cargado(form, markers, using=using)
         except (DatabaseError, OSError, BotoCoreError, ClientError):
             logger.exception("No se pudo crear un video desde el panel propio.")
             form.add_error(None, "No se pudo guardar el video. Vuelve a seleccionar los archivos.")
@@ -260,13 +258,14 @@ def video_manager_add(request):
             return upload_success_response(response.url) if wants_upload_json(request) else response
 
     if request.method == "POST" and wants_upload_json(request):
-        return upload_error_response(form)
+        return upload_error_response(form, markers=markers)
 
     return render(
         request,
         "video_manager_form.html",
         {
             "form": form,
+            "markers": markers,
             "managed_video": None,
             "is_editing": False,
             "can_view_videos": can_view_video_manager(request.user),
@@ -299,7 +298,9 @@ def video_manager_edit(request, video_id):
     current_preview = (video.preview.storage, video.preview.name) if video.preview else None
     original_premium = video.es_premium
     form = VideoManagementForm(request.POST or None, request.FILES or None, instance=video)
-    if request.method == "POST" and form.is_valid() and (not seo_submitted or seo_form.is_valid()):
+    valid = request.method == "POST" and form.is_valid()
+    markers = editor_marcadores(request, form.instance)
+    if valid and (markers is None or not markers.is_bound or markers.is_valid()) and (not seo_submitted or seo_form.is_valid()):
         uploaded_fields = list(
             field_name
             for field_name in ("video", "miniatura")
@@ -326,6 +327,7 @@ def video_manager_edit(request, video_id):
                 with transaction.atomic(using=using):
                     video.save(using=using, update_fields=form.video_update_fields() | set(uploaded_fields))
                     form.save_m2m()
+                    guardar_marcadores(markers, video)
                     if seo_submitted:
                         save_record(seo_form.instance, seo_form.cleaned_data, actor=request.user,
                                     expected_revision=seo_form.cleaned_data["revision"], source="video-editor")
@@ -353,7 +355,7 @@ def video_manager_edit(request, video_id):
             return upload_success_response(response.url) if wants_upload_json(request) else response
 
     if request.method == "POST" and wants_upload_json(request):
-        return upload_error_response(form, additional_forms=(seo_form,) if seo_submitted else ())
+        return upload_error_response(form, additional_forms=(seo_form,) if seo_submitted else (), markers=markers)
 
     managed_video = get_object_or_404(Videos.objects.using(using), pk=video_id)
     rights = DerechosVideo.objects.using(using).filter(video_id=video_id).first()
@@ -367,6 +369,7 @@ def video_manager_edit(request, video_id):
         "video_manager_form.html",
         {
             "form": form,
+            "markers": markers,
             "managed_video": managed_video,
             "es_publico": Videos.objects.using(using).publicos().exclude(video="").filter(pk=video_id).exists(),
             "rights_url": rights_url,

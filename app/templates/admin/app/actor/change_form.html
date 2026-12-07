@@ -7,5 +7,8 @@
   {% if perms.app.view_recursometadato or perms.app.change_recursometadato %}
     <li><a href="{% url 'admin:app_recursometadato_changelist' %}?actor__id__exact={{ original.pk }}">Fotos del perfil</a></li>
   {% endif %}
+  {% if perms.app.add_recursometadato and original.estado != "retirado" %}
+    <li><a href="{% url 'admin:app_recursometadato_add' %}?actor={{ original.pk }}&amp;tipo=retrato">Subir foto</a></li>
+  {% endif %}
   {{ block.super }}
 {% endblock %}

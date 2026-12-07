@@ -385,6 +385,10 @@ def dashboard(request):
         context["metadata_panels"].insert(0, {
             "label": "Importar desde ThePornDB", "value": None, "url": reverse("admin:app_referenciametadatos_importar"),
         })
+    if user.is_superuser:
+        context["metadata_panels"].append({
+            "label": "Credenciales de API", "value": None, "url": reverse("admin:app_credencialingesta_changelist"),
+        })
     return render(request, "studio/dashboard.html", context)
 
 

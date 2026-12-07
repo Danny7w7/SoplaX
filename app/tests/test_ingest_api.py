@@ -1,0 +1,157 @@
+import json
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth.models import Permission
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import DatabaseError
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+
+from ..ingest_models import huella_token_ingesta
+from ..models import Actor, CargaIngesta, CredencialIngesta, RecursoMetadato, Usuario, Videos
+
+
+TOKEN = "a1b2c3d4" * 8
+MP4_HEADER = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp42"
+
+
+def png():
+    with BytesIO() as output, Image.new("RGB", (32, 48), "purple") as image:
+        image.save(output, "PNG")
+        return SimpleUploadedFile("imagen.png", output.getvalue(), content_type="image/png")
+
+
+@override_settings(RATELIMIT_ENABLE=False)
+class IngestaAPITests(TestCase):
+    def setUp(self):
+        self.dir = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(override_settings(MEDIA_ROOT=self.dir))
+        self.probe = self.enterContext(patch("app.video_uploads.read_uploaded_video_duration", return_value=60))
+        self.user = Usuario.objects.create_user("ingesta", is_staff=True)
+        self.user.user_permissions.add(*Permission.objects.filter(codename__in=(
+            "add_videos", "view_videos", "add_marcadorvideo", "view_marcadorvideo", "change_actor", "add_recursometadato",
+        )))
+        self.credential = CredencialIngesta.objects.create(nombre="Prueba", usuario=self.user, huella=huella_token_ingesta(TOKEN))
+        self.client = Client(enforce_csrf_checks=True)
+        self.actor = Actor.objects.create(nombre="Intérprete ficticio")
+        self.key = str(uuid4())
+        self.video_url = reverse("api_video_carga")
+
+    def upload(self, path=None, data=None, *, key=None, **headers):
+        return self.client.post(path or self.video_url, data or self.video_data(), **{
+            "HTTP_AUTHORIZATION": f"Bearer {TOKEN}", "HTTP_IDEMPOTENCY_KEY": key or self.key, **headers,
+        })
+
+    def video_data(self, **changes):
+        metadata = {
+            "nombre": "Título propio", "descripcion": "Grabación ficticia", "es_premium": False,
+            "actores": [self.actor.pk], "fecha_estreno": "2024-05-20", "duracion_original_segundos": 70,
+            "marcadores": [{"titulo": "Comienzo", "inicio": 0}, {"titulo": "Créditos", "inicio": 50, "fin": 60}],
+            **changes,
+        }
+        return {"metadatos": json.dumps(metadata), "video": SimpleUploadedFile("origen.mp4", MP4_HEADER), "miniatura": png()}
+
+    def test_video_stays_pending_and_replay_reuses_the_same_record_and_files(self):
+        response = self.upload()
+        self.assertEqual(response.status_code, 201, response.content)
+        data = response.json()
+        self.assertEqual(data["estado"], "pendiente")
+        self.assertFalse(data["repetida"])
+        video = Videos.objects.get(pk=data["id"])
+        self.assertEqual(video.nombre, "Título propio")
+        self.assertFalse(video.es_premium)
+        self.assertEqual((video.duracion_segundos, video.duracion_original_segundos), (60, 70))
+        self.assertEqual(list(video.actores.all()), [self.actor])
+        self.assertEqual(list(video.marcadores.values_list("inicio", "fin")), [(0, None), (50, 60)])
+        self.assertFalse(Videos.objects.publicos().exists())
+        status = self.client.get(response["Location"], HTTP_AUTHORIZATION=f"Bearer {TOKEN}").json()
+        self.assertFalse(status["publicado"])
+        self.assertEqual(len(status["marcadores"]), 2)
+
+        replay = self.upload()
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.json(), {**data, "repetida": True})
+        self.assertEqual(Videos.objects.count(), 1)
+        self.assertEqual(CargaIngesta.objects.count(), 1)
+        self.assertEqual(LogEntry.objects.filter(user=self.user).count(), 1)
+        self.probe.assert_called_once()
+
+    def test_invalid_marker_rejects_the_entire_upload(self):
+        response = self.upload(data=self.video_data(marcadores=[{"titulo": "Fuera de rango", "inicio": 10, "fin": 61}]))
+        self.assertEqual(response.status_code, 422, response.content)
+        self.assertIn("marcadores-0-fin", response.json()["error"]["campos"])
+        self.assertFalse(Videos.objects.exists())
+        self.assertFalse(CargaIngesta.objects.exists())
+        self.assertFalse(any(self.dir.rglob("*.mp4")))
+
+    def test_invalid_metadata_cannot_publish_or_bypass_existing_catalog_choices(self):
+        self.assertEqual(self.upload(data=self.video_data(estado="aprobado")).status_code, 400)
+        self.assertEqual(self.upload(data=self.video_data(actores=[999999])).status_code, 422)
+        self.assertFalse(Videos.objects.exists())
+
+    def test_logged_in_session_is_not_an_api_credential_and_revocation_is_immediate(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.post(self.video_url, self.video_data()).status_code, 401)
+        self.credential.activa = False
+        self.credential.save(update_fields=("activa",))
+        self.assertEqual(self.upload().status_code, 401)
+        self.assertFalse(Videos.objects.exists())
+
+    def test_upload_with_markers_requires_marker_permission(self):
+        self.user.user_permissions.remove(Permission.objects.get(codename="add_marcadorvideo"))
+        self.assertEqual(self.upload().status_code, 403)
+        self.assertFalse(Videos.objects.exists())
+        self.assertEqual(self.upload(data=self.video_data(marcadores=[])).status_code, 201)
+
+    def test_a_database_failure_discards_files_and_allows_retry(self):
+        with (
+            patch("app.ingest_api.LogEntry.objects.log_actions", side_effect=DatabaseError("synthetic")),
+            self.assertLogs("app.ingest_api", level="ERROR"),
+        ):
+            response = self.upload()
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(Videos.objects.exists())
+        self.assertFalse(CargaIngesta.objects.exists())
+        self.assertFalse(any(path.is_file() for path in self.dir.rglob("*")))
+        self.assertEqual(self.upload().status_code, 201)
+
+    def test_actor_photo_uses_native_storage_and_waits_for_review(self):
+        url = reverse("api_actor_foto", args=[self.actor.pk])
+        response = self.upload(url, {"archivo": png(), "autorizacion": "Permiso de prueba"})
+        self.assertEqual(response.status_code, 201, response.content)
+        photo = RecursoMetadato.objects.get(pk=response.json()["id"])
+        self.assertEqual((photo.actor, photo.tipo, photo.estado), (self.actor, "retrato", "pendiente"))
+        self.assertEqual(photo.autorizacion, "Permiso de prueba")
+        with photo.archivo.open("rb") as file, Image.open(file) as image:
+            self.assertEqual(image.format, "WEBP")
+        self.assertEqual(self.upload(url, {"archivo": png()}).status_code, 200)
+        self.assertEqual(self.upload().status_code, 409)
+        self.assertEqual(RecursoMetadato.objects.count(), 1)
+
+    def test_catalog_lookup_excludes_withdrawn_profiles(self):
+        Actor.objects.create(nombre="Perfil retirado", estado="retirado")
+        url = reverse("api_catalogo", args=["actores"])
+        response = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["resultados"], [{"id": self.actor.pk, "nombre": self.actor.nombre}])
+
+    def test_only_superuser_can_register_credentials_and_secret_is_not_listed(self):
+        url = reverse("admin:app_credencialingesta_add")
+        client = Client()
+        client.force_login(self.user)
+        admin = Usuario.objects.create_superuser("admin", "admin@example.test", "synthetic-security-password")
+        self.assertEqual(client.get(url).status_code, 403)
+        client.force_login(admin)
+        data = {"nombre": "Automatización", "usuario": self.user.pk, "activa": "on", "token": "0a3f" * 16}
+        self.assertEqual(client.post(url, data).status_code, 302)
+        credential = CredencialIngesta.objects.get(nombre=data["nombre"])
+        self.assertEqual(credential.huella, huella_token_ingesta(data["token"]))
+        response = client.get(reverse("admin:app_credencialingesta_change", args=[credential.pk]))
+        self.assertNotContains(response, data["token"])
+        self.assertNotContains(response, credential.huella)

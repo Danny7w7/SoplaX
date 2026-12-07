@@ -10,10 +10,13 @@ from django.db import DatabaseError, router, transaction
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.utils.decorators import method_decorator
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from .models import Categoria, Idioma, Postura, Usuario, Videos
+from .ingest_models import huella_token_ingesta
+from .models import Categoria, CredencialIngesta, Idioma, Postura, Usuario, Videos
 from .sfw import sfw_active
+from .video_markers import editor_marcadores, guardar_marcadores
 from .video_previews import discard_preview_file, queue_video_preview
 from .video_uploads import (
     VideoFileForm, VideoUploadForm, iniciar_revision_derechos, store_video_uploads,
@@ -48,6 +51,54 @@ class UsuarioAdmin(SuperuserOnlyAdmin, UserAdmin):
 
 class SoplaXGroupAdmin(SuperuserOnlyAdmin, GroupAdmin):
     pass
+
+
+class CredencialIngestaForm(forms.ModelForm):
+    token = forms.RegexField(
+        r"\A[0-9a-f]{64}\Z", label="Token", widget=forms.PasswordInput,
+        help_text="Genera 32 bytes aleatorios en formato hexadecimal y guarda el valor en tu gestor de secretos.",
+    )
+
+    class Meta:
+        model = CredencialIngesta
+        fields = ("nombre", "usuario", "activa", "token")
+
+    def clean_usuario(self):
+        user = self.cleaned_data["usuario"]
+        if not user.is_staff or not user.is_active:
+            raise forms.ValidationError("Selecciona una cuenta activa del equipo.")
+        return user
+
+    def clean_token(self):
+        token = self.cleaned_data["token"]
+        if CredencialIngesta.objects.filter(huella=huella_token_ingesta(token)).exists():
+            raise forms.ValidationError("Ese token ya está registrado.")
+        return token
+
+
+@admin.register(CredencialIngesta)
+class CredencialIngestaAdmin(SuperuserOnlyAdmin, admin.ModelAdmin):
+    form = CredencialIngestaForm
+    list_display = ("nombre", "usuario", "activa", "creada_en")
+    list_filter = ("activa",)
+    list_select_related = ("usuario",)
+    search_fields = ("nombre", "usuario__username")
+    raw_id_fields = ("usuario",)
+
+    def get_fields(self, request, obj=None):
+        return ("nombre", "usuario", "activa", "creada_en") if obj else ("nombre", "usuario", "activa", "token")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("usuario", "creada_en") if obj else ()
+
+    @method_decorator(sensitive_post_parameters("token"))
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.huella = huella_token_ingesta(form.cleaned_data["token"])
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(Categoria, Idioma, Postura)
@@ -117,15 +168,18 @@ class VideosAdmin(admin.ModelAdmin):
             raise PermissionDenied
 
         request.current_app = self.admin_site.name
+        form = VideoUploadForm(request.POST or None, request.FILES or None, initial=self.get_changeform_initial_data(request))
+        valid = request.method == "POST" and form.is_valid()
+        markers = editor_marcadores(request, form.instance)
         if request.method == "POST":
-            form = VideoUploadForm(request.POST, request.FILES)
-            if form.is_valid():
+            if valid and (markers is None or not markers.is_bound or markers.is_valid()):
                 video = form.save(commit=False)
                 video.visitas = 0
                 try:
                     with store_video_uploads(video), transaction.atomic(using=router.db_for_write(self.model)):
                         self.save_model(request, video, form, change=False)
                         self.save_related(request, form, [], change=False)
+                        guardar_marcadores(markers, video)
                         self.log_addition(request, video, self.construct_change_message(request, form, [], add=True))
                 except (DatabaseError, OSError, BotoCoreError, ClientError):
                     logger.exception("No se pudo guardar un video.")
@@ -140,9 +194,7 @@ class VideosAdmin(admin.ModelAdmin):
                         return upload_success_response(response.url)
                     return response
             if wants_upload_json(request):
-                return upload_error_response(form)
-        else:
-            form = VideoUploadForm(initial=self.get_changeform_initial_data(request))
+                return upload_error_response(form, markers=markers)
 
         can_view_videos = self.has_view_or_change_permission(request)
         return TemplateResponse(
@@ -150,6 +202,7 @@ class VideosAdmin(admin.ModelAdmin):
             "admin/video_upload.html",
             {
                 "form": form,
+                "markers": markers,
                 "form_url": form_url,
                 "can_view_videos": can_view_videos,
                 **(extra_context or {}),

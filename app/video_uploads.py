@@ -10,6 +10,8 @@ from PIL import Image, ImageOps
 
 from .models import DerechosVideo, EstadoRevision, Videos
 from .video_durations import VideoDurationError, read_uploaded_video_duration
+from .video_markers import guardar_marcadores
+from .video_previews import queue_video_preview
 
 
 logger = logging.getLogger(__name__)
@@ -40,12 +42,21 @@ def wants_upload_json(request):
     )
 
 
-def upload_error_response(form, *, additional_forms=()):
+def upload_errors(form, *, additional_forms=(), markers=None):
     errors = form.errors.get_json_data()
+    if markers is not None and markers.is_bound:
+        if markers.non_form_errors():
+            errors.setdefault("__all__", []).extend(markers.non_form_errors().get_json_data())
+        additional_forms = (*additional_forms, *(row for row in markers.forms if not row.cleaned_data.get("DELETE")))
     for additional in additional_forms:
         for name, messages in additional.errors.get_json_data().items():
             key = additional.add_prefix(name) if name != "__all__" else name
             errors.setdefault(key, []).extend(messages)
+    return errors
+
+
+def upload_error_response(form, *, additional_forms=(), markers=None):
+    errors = upload_errors(form, additional_forms=additional_forms, markers=markers)
     response = JsonResponse({"ok": False, "errors": errors}, status=422)
     response["Cache-Control"] = "no-store"
     return response
@@ -55,6 +66,16 @@ def upload_success_response(redirect_url):
     response = JsonResponse({"ok": True, "redirect_url": redirect_url})
     response["Cache-Control"] = "no-store"
     return response
+
+
+def guardar_video_cargado(form, marcadores, *, using):
+    video = form.instance
+    video.visitas = 0
+    video.save(using=using)
+    form.save_m2m()
+    guardar_marcadores(marcadores, video)
+    iniciar_revision_derechos(video, using=using)
+    queue_video_preview(video, using=using)
 
 
 def upload_widget(accept, limit_mib):

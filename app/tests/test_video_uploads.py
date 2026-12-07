@@ -13,7 +13,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
-from ..models import Actor, Categoria, Idioma, Postura, Usuario, Videos
+from ..models import Actor, Categoria, EstadoRevision, Idioma, MarcadorVideo, Postura, Usuario, Videos
 from ..video_durations import VideoDurationError
 from ..video_uploads import VideoManagementForm, validate_thumbnail_upload
 
@@ -71,6 +71,46 @@ class VideoUploadTests(TestCase):
     def assert_no_publication(self):
         self.assertFalse(Videos.objects.exists())
         self.assertFalse(LogEntry.objects.exists())
+
+    def test_marker_entry_is_available_in_both_upload_forms(self):
+        self.publisher.user_permissions.add(Permission.objects.get(codename="add_marcadorvideo"))
+        self.client.force_login(self.publisher)
+        for path in (reverse("video_manager_add"), self.upload_url):
+            with self.subTest(path=path):
+                self.assertContains(self.client.get(path), "Marcadores de tiempo")
+                response = self.client.post(path, self.upload_data(**{
+                    "marcadores-TOTAL_FORMS": "1", "marcadores-INITIAL_FORMS": "0",
+                    "marcadores-0-titulo": "Introducción", "marcadores-0-inicio": "0", "marcadores-0-fin": "30",
+                }))
+                self.assertEqual(response.status_code, 302)
+        self.assertEqual(MarcadorVideo.objects.filter(titulo="Introducción", inicio=0, fin=30).count(), 2)
+        self.assertFalse(Videos.objects.publicos().exists())
+
+    def test_marker_edit_preserves_source_and_requires_review_after_a_change(self):
+        self.publisher.user_permissions.add(Permission.objects.get(codename="change_marcadorvideo"))
+        self.client.force_login(self.publisher)
+        video = Videos.objects.create(nombre="Archivo local", descripcion="Grabación de prueba", visitas=0,
+                                      video="upload/videos/local.mp4", duracion_segundos=45)
+        marker = video.marcadores.create(titulo="Entrada", inicio=3, fin=8, identificador="12",
+                                         estado=EstadoRevision.APROBADO, archivo_validado=video.video.name)
+        url = reverse("video_manager_edit", args=[video.pk])
+        self.assertContains(self.client.get(url), 'value="Entrada"')
+        data = {
+            "nombre": video.nombre, "descripcion": video.descripcion, "es_premium": "on", "marcadores-TOTAL_FORMS": "1",
+            "marcadores-INITIAL_FORMS": "1", "marcadores-0-id": str(marker.pk), "marcadores-0-video": str(video.pk),
+            "marcadores-0-titulo": "Entrada corregida", "marcadores-0-inicio": "5", "marcadores-0-fin": "44",
+        }
+        invalid = self.client.post(url, {**data, "marcadores-0-fin": "46"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                                   HTTP_ACCEPT="application/json")
+        self.assertEqual(invalid.status_code, 422)
+        self.assertIn("marcadores-0-fin", invalid.json()["errors"])
+        marker.refresh_from_db()
+        self.assertEqual(marker.estado, EstadoRevision.APROBADO)
+
+        self.assertRedirects(self.client.post(url, data), reverse("video_manager"))
+        marker.refresh_from_db()
+        self.assertEqual((marker.titulo, marker.inicio, marker.fin), ("Entrada corregida", 5, 44))
+        self.assertEqual((marker.identificador, marker.estado, marker.archivo_validado), ("12", "pendiente", ""))
 
     def test_upload_requires_staff_and_add_permission(self):
         login_url = reverse("admin:login")

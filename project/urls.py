@@ -7,7 +7,7 @@ from django.urls import include, path
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import RedirectView
 
-from app import pause_ad, preroll, privacy, reproducciones, sfw, studio, video_sitemaps, views
+from app import ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, video_sitemaps, views
 from app.forms import EmailLoginForm
 
 from .local_media import serve_local_media
@@ -35,6 +35,10 @@ account_routes = [
 
 
 urlpatterns = [
+    path("api/v1/videos/", ingest_api.cargar_video, name="api_video_carga"),
+    path("api/v1/videos/<int:video_id>/", ingest_api.video_detalle, name="api_video_detalle"),
+    path("api/v1/actores/<int:actor_id>/fotos/", ingest_api.cargar_foto_actor, name="api_actor_foto"),
+    path("api/v1/catalogo/<slug:tipo>/", ingest_api.catalogo, name="api_catalogo"),
     path("preferencias/sfw/", sfw.set_sfw, name="legacy_set_sfw"),
     path("admin/seo/", include("app.seo.urls")),
     path("ads/preroll/", preroll.preroll_ad, name="legacy_preroll_ad"),

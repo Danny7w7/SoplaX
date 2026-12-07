@@ -1,0 +1,24 @@
+{% if managed_video %}
+  {% if perms.app.change_referenciametadatos or perms.app.view_referenciametadatos or perms.app.view_marcadorvideo or perms.app.change_marcadorvideo or perms.app.view_recursometadato or perms.app.change_recursometadato or perms.app.view_huellavideo or perms.app.change_huellavideo %}
+  <section class="studio-card" aria-labelledby="video-metadata-links">
+    <h2 class="studio-card__title" id="video-metadata-links">Metadatos del video</h2>
+    <div class="video-markers__links">
+      {% if perms.app.change_referenciametadatos %}
+        <a class="button button--secondary button--sm" href="{% url 'admin:app_referenciametadatos_importar' %}?video={{ managed_video.pk }}&amp;titulo={{ managed_video.nombre|urlencode }}">Importar desde ThePornDB</a>
+      {% endif %}
+      {% if perms.app.view_referenciametadatos or perms.app.change_referenciametadatos %}
+        <a class="button button--secondary button--sm" href="{% url 'admin:app_referenciametadatos_changelist' %}?video__id__exact={{ managed_video.pk }}">Referencias de origen</a>
+      {% endif %}
+      {% if perms.app.view_marcadorvideo or perms.app.change_marcadorvideo %}
+        <a class="button button--secondary button--sm" href="{% url 'admin:app_marcadorvideo_changelist' %}?video__id__exact={{ managed_video.pk }}">Revisar marcadores</a>
+      {% endif %}
+      {% if perms.app.view_recursometadato or perms.app.change_recursometadato %}
+        <a class="button button--secondary button--sm" href="{% url 'admin:app_recursometadato_changelist' %}?video__id__exact={{ managed_video.pk }}">Portadas y otros medios</a>
+      {% endif %}
+      {% if perms.app.view_huellavideo or perms.app.change_huellavideo %}
+        <a class="button button--secondary button--sm" href="{% url 'admin:app_huellavideo_changelist' %}?video__id__exact={{ managed_video.pk }}">Huellas</a>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+{% endif %}

@@ -5,8 +5,12 @@
 {% block styles %}
 <link rel="stylesheet" href="{% static 'css/pages/video-upload.css' %}">
 <link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+<link rel="stylesheet" href="{% static 'css/components/video-markers.css' %}">
 {% endblock %}
-{% block scripts %}<script src="{% static 'js/video-upload.js' %}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/video-upload.js' %}" defer></script>
+{% if markers %}<script src="{% static 'js/video-markers.js' %}" defer></script>{% endif %}
+{% endblock %}
 {% block header %}{% include "partials/header_minimal.html" %}{% endblock %}
 {% block age_gate %}{% endblock %}
 
@@ -50,6 +54,7 @@
             {% include "admin/video_upload_field.html" with field=form.duracion_original_segundos only %}
           </div>
         </details>
+        {% include "partials/video_markers.html" %}
       </section>
 
       <section class="video-upload__card" aria-labelledby="upload-files">

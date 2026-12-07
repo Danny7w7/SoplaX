@@ -11,6 +11,13 @@
 <script src="{% static 'js/video-upload.js' %}" defer></script>
 {% endblock %}
 
+{% block object-tools-items %}
+  {% if perms.app.change_videos %}
+    <li><a href="{% url 'video_manager_edit' original.pk %}">Editar en Studio</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+
 {% block after_field_sets %}
 {{ block.super }}
 {% include "partials/upload_progress.html" with can_view_videos=has_view_permission %}

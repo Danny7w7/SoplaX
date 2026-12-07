@@ -1,0 +1,43 @@
+@layer components {
+  .video-markers {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .video-markers summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .video-markers__rows {
+    display: grid;
+    gap: var(--space-3);
+    margin-block: var(--space-3);
+  }
+
+  .video-markers__row {
+    min-inline-size: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-3);
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .video-markers__row > :first-of-type.field,
+  .video-markers__delete {
+    grid-column: 1 / -1;
+  }
+
+  .video-markers__delete,
+  .video-markers__links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+}

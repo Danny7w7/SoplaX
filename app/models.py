@@ -155,3 +155,4 @@ from .metadata_models import (  # noqa: E402,F401
     AliasActor, DerechosVideo, Estudio, HuellaVideo, MarcadorVideo, RecursoMetadato, ReferenciaMetadatos,
 )
 from .seo_models import SEOChangeLog, SEOOverride, SEOSettings, SEOTemplate  # noqa: E402,F401
+from .ingest_models import CargaIngesta, CredencialIngesta  # noqa: E402,F401
