@@ -14,7 +14,7 @@ from django.urls import reverse
 from PIL import Image
 
 from ..ingest_models import huella_token_ingesta
-from ..models import Actor, CargaIngesta, CredencialIngesta, Estudio, RecursoMetadato, ReferenciaMetadatos, Usuario, Videos
+from ..models import Actor, CargaIngesta, Categoria, CredencialIngesta, EstadoRevision, Estudio, RecursoMetadato, ReferenciaMetadatos, Usuario, Videos
 
 
 TOKEN = "a1b2c3d4" * 8
@@ -218,3 +218,62 @@ class IngestaAPITests(TestCase):
             content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
         )
         self.assertEqual(bad.status_code, 422)
+
+    def test_theporndb_import_auto_approve_and_publish(self):
+        categoria = Categoria.objects.create(nombre="Anal")
+        uploaded = self.upload(data=self.video_data(actores=[], marcadores=[]))
+        self.assertEqual(uploaded.status_code, 201, uploaded.content)
+        video_id = uploaded.json()["id"]
+        url = reverse("api_video_theporndb", args=[video_id])
+        scene_id = "74146292-17e5-4eed-bc91-06d77f6a1cbb"
+        payload = {
+            "escena_id": scene_id,
+            "respuesta": {
+                "data": {
+                    "id": scene_id,
+                    "type": "Scene",
+                    "title": "Auto Published Scene",
+                    "description": "Descripción automática",
+                    "date": "2026-12-01",
+                    "duration": 60,
+                    "site": {"uuid": "33333333-3333-4333-8333-333333333333", "name": "Auto Studio"},
+                    "performers": [
+                        {"id": "44444444-4444-4444-8444-444444444444", "name": "Alex Auto"},
+                    ],
+                    "tags": [{"id": 88, "name": "Anal"}],
+                    "markers": [{"id": 15, "title": "Escena 1", "start_time": 0, "end_time": 20}],
+                }
+            },
+            "completar_vacios": True,
+            "aplicar": True,
+            "auto_aprobar": True,
+            "publicar": True,
+        }
+
+        # Sin permiso change_derechosvideo, publicar=True responde 403.
+        self.user.user_permissions.add(*Permission.objects.filter(codename__in=("change_videos", "change_referenciametadatos")))
+        forbidden = self.client.post(
+            url, json.dumps(payload), content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        self.user.user_permissions.add(Permission.objects.get(codename="change_derechosvideo"))
+        response = self.client.post(
+            url, json.dumps(payload), content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertTrue(body["auto_aprobado"])
+        self.assertTrue(body["publicado"])
+        self.assertGreater(body["vinculos"], 0)
+
+        video = Videos.objects.select_related("estudio", "derechos").get(pk=video_id)
+        self.assertEqual(video.estudio.nombre, "Auto Studio")
+        self.assertEqual(video.estudio.estado, EstadoRevision.APROBADO)
+        self.assertEqual([actor.nombre for actor in video.actores.all()], ["Alex Auto"])
+        self.assertEqual(video.actores.first().estado, EstadoRevision.APROBADO)
+        self.assertEqual(list(video.categorias.all()), [categoria])
+        self.assertEqual(video.derechos.estado, EstadoRevision.APROBADO)
+        self.assertIsNotNone(video.fecha_publicacion)
+        self.assertTrue(Videos.objects.publicos().filter(pk=video_id).exists())
+        self.assertEqual(video.marcadores.first().estado, EstadoRevision.APROBADO)

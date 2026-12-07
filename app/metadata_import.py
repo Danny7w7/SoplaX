@@ -86,17 +86,24 @@ def source_index(scene, *, lock):
     return {(ref.tipo, ref.identificador): ref for ref in refs}
 
 
-def source_reference(plan, refs, provider, kind, entry, **owner):
+def source_reference(plan, refs, provider, kind, entry, *, auto_approve=False, **owner):
     key = kind, entry["id"]
     reference = refs.get(key)
+    should_approve = auto_approve and (
+        kind != "etiqueta" or owner.get("categoria") is not None or owner.get("postura") is not None
+    )
     if reference is None:
+        extra = {"estado": EstadoRevision.APROBADO} if should_approve else {}
         reference = ReferenciaMetadatos(
             proveedor=provider, tipo=kind, identificador=entry["id"], nombre=entry["nombre"],
-            datos=entry["datos"], **owner,
+            datos=entry["datos"], **extra, **owner,
         )
         plan.save(reference)
     else:
-        plan.save(reference, {"nombre": entry["nombre"], "datos": entry["datos"]})
+        changes = {"nombre": entry["nombre"], "datos": entry["datos"]}
+        if should_approve and reference.estado == EstadoRevision.PENDIENTE:
+            changes["estado"] = EstadoRevision.APROBADO
+        plan.save(reference, changes)
     return reference
 
 
@@ -141,7 +148,7 @@ def name_index(items):
     return result
 
 
-def studio_catalog(plan, scene, refs, assets):
+def studio_catalog(plan, scene, refs, assets, *, auto_approve=False):
     names = name_index(Estudio.objects.order_by("pk"))
     resolved, numeric_ids = {}, {}
     existing_links = dict(ReferenciaMetadatos.objects.filter(
@@ -162,21 +169,28 @@ def studio_catalog(plan, scene, refs, assets):
             if studio is None:
                 data = item["datos"]
                 studio = Estudio(
-                    nombre=item["nombre"], red=resolved.get(data["red"]), superior=resolved.get(data["superior"]),
+                    nombre=item["nombre"],
+                    red=resolved.get(data["red"]),
+                    superior=resolved.get(data["superior"]),
+                    estado=EstadoRevision.APROBADO if auto_approve else EstadoRevision.PENDIENTE,
                 )
                 plan.save(studio)
                 names.setdefault(key, []).append(studio)
             elif any(studio is selected for selected in resolved.values()):
                 raise CommandError(f"El estudio «{item['nombre']}» es ambiguo en esta respuesta.")
+        if auto_approve and studio.pk is not None and studio.estado == EstadoRevision.PENDIENTE:
+            plan.save(studio, {"estado": EstadoRevision.APROBADO})
         resolved[item["id"]] = studio
         if item["datos"].get("id_numerico") is not None:
             numeric_ids[item["datos"]["id_numerico"]] = studio
-        source = source_reference(plan, refs, scene["proveedor"], "estudio", item, estudio=studio)
+        source = source_reference(
+            plan, refs, scene["proveedor"], "estudio", item, auto_approve=auto_approve, estudio=studio
+        )
         stage_resources(plan, source, assets, item["recursos"], estudio=studio)
     return resolved, numeric_ids
 
 
-def actor_catalog(plan, scene, refs, assets, studios_by_id):
+def actor_catalog(plan, scene, refs, assets, studios_by_id, *, auto_approve=False):
     names = name_index(Actor.objects.order_by("pk"))
     aliases = {}
     for alias in AliasActor.objects.select_related("actor").filter(estado=EstadoRevision.APROBADO):
@@ -200,7 +214,25 @@ def actor_catalog(plan, scene, refs, assets, studios_by_id):
             if actor and existing_links.get(actor.pk):
                 raise CommandError(f"El actor «{item['nombre']}» ya tiene otra identidad de esta fuente.")
             if actor is None:
-                actor = plan.save(Actor(nombre=item["nombre"]))
+                actor_defaults = {"nombre": item["nombre"]}
+                if auto_approve:
+                    actor_defaults["estado"] = EstadoRevision.APROBADO
+                    if bio := item["datos"].get("biografia"):
+                        actor_defaults["biografia"] = bio
+                    if start := item["datos"].get("inicio_carrera"):
+                        actor_defaults["inicio_carrera"] = start
+                    if end := item["datos"].get("fin_carrera"):
+                        actor_defaults["fin_carrera"] = end
+                actor = plan.save(Actor(**actor_defaults))
+        if auto_approve and actor.pk is not None and actor.estado == EstadoRevision.PENDIENTE:
+            actor_changes = {"estado": EstadoRevision.APROBADO}
+            if not actor.biografia and item["datos"].get("biografia"):
+                actor_changes["biografia"] = item["datos"]["biografia"]
+            if actor.inicio_carrera is None and item["datos"].get("inicio_carrera"):
+                actor_changes["inicio_carrera"] = item["datos"]["inicio_carrera"]
+            if actor.fin_carrera is None and item["datos"].get("fin_carrera"):
+                actor_changes["fin_carrera"] = item["datos"]["fin_carrera"]
+            plan.save(actor, actor_changes)
         key = nombre_normalizado(actor.nombre)
         if key in claimed and (not source or actor.pk is None or actor.pk != claimed[key]):
             raise CommandError(f"El nombre del actor «{item['nombre']}» es ambiguo en esta escena.")
@@ -208,7 +240,9 @@ def actor_catalog(plan, scene, refs, assets, studios_by_id):
             claimed[key] = actor.pk
             resolved.append(actor)
         item = {**item, "datos": {**item["datos"], "creditos": credits}}
-        source = source_reference(plan, refs, scene["proveedor"], "actor", item, actor=actor)
+        source = source_reference(
+            plan, refs, scene["proveedor"], "actor", item, auto_approve=auto_approve, actor=actor
+        )
         stage_resources(plan, source, assets, item["recursos"], actor=actor)
         seen_aliases = set()
         for entry in credits:
@@ -221,11 +255,12 @@ def actor_catalog(plan, scene, refs, assets, studios_by_id):
             plan.save(AliasActor(
                 actor=actor, nombre=entry["nombre"], proveedor=scene["proveedor"],
                 identificador=entry["id"], estudio=studios_by_id.get(entry["estudio_id"]),
+                estado=EstadoRevision.APROBADO if auto_approve else EstadoRevision.PENDIENTE,
             ))
     return resolved
 
 
-def tag_catalog(plan, scene, refs):
+def tag_catalog(plan, scene, refs, *, auto_approve=False):
     categories, positions = name_index(Categoria.objects.all()), name_index(Postura.objects.all())
     mapped_categories, mapped_positions = {}, {}
     for item in scene["etiquetas"]:
@@ -239,17 +274,25 @@ def tag_catalog(plan, scene, refs):
                 suggested["categoria"] = cat[0]
             elif len(position) == 1 and not cat:
                 suggested["postura"] = position[0]
-        tag = source_reference(plan, refs, scene["proveedor"], "etiqueta", item, **suggested)
-        if tag.estado == EstadoRevision.APROBADO and tag.categoria_id:
+        elif auto_approve and tag.estado == EstadoRevision.PENDIENTE and (tag.categoria_id or tag.postura_id):
+            suggested["categoria"] = tag.categoria
+            suggested["postura"] = tag.postura
+        tag = source_reference(
+            plan, refs, scene["proveedor"], "etiqueta", item, auto_approve=auto_approve, **suggested
+        )
+        effective_approved = tag.estado == EstadoRevision.APROBADO or (
+            auto_approve and tag.estado == EstadoRevision.PENDIENTE and (tag.categoria_id or tag.postura_id)
+        )
+        if effective_approved and tag.categoria_id:
             mapped_categories[tag.categoria_id] = tag.categoria
-        elif tag.estado == EstadoRevision.APROBADO and tag.postura_id:
+        elif effective_approved and tag.postura_id:
             mapped_positions[tag.postura_id] = tag.postura
         elif tag.estado not in (EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO):
             plan.pending_labels.append(item["nombre"])
     return list(mapped_categories.values()), list(mapped_positions.values())
 
 
-def fill_blanks(plan, video, scene, actors, studio, categories, positions):
+def fill_blanks(plan, video, scene, actors, studio, categories, positions, *, auto_approve=False):
     data = scene["datos"]
     fields = {}
     if video.duracion_original_segundos is None and data.get("duracion_segundos"):
@@ -258,29 +301,53 @@ def fill_blanks(plan, video, scene, actors, studio, categories, positions):
         fields["descripcion"] = Truncator(data["descripcion_original"]).chars(1000)
     if video.fecha_estreno is None and data["fecha_estreno"]:
         fields["fecha_estreno"] = date.fromisoformat(data["fecha_estreno"])
-    if video.estudio_id is None and studio and studio.estado == EstadoRevision.APROBADO:
+    studio_ok = studio and (
+        studio.estado == EstadoRevision.APROBADO
+        or (auto_approve and studio.estado == EstadoRevision.PENDIENTE)
+    )
+    if video.estudio_id is None and studio_ok:
         fields["estudio"] = studio
     if fields:
         plan.save(video, fields)
+    eligible_actors = [
+        actor for actor in actors
+        if actor.estado == EstadoRevision.APROBADO
+        or (auto_approve and actor.estado == EstadoRevision.PENDIENTE)
+    ]
     for related, items in (
-        (video.actores, [actor for actor in actors if actor.estado == EstadoRevision.APROBADO]),
-        (video.categorias, categories), (video.posturas, positions),
+        (video.actores, eligible_actors),
+        (video.categorias, categories),
+        (video.posturas, positions),
     ):
         if items and not related.exists():
             plan.link(related, items)
 
 
-def stage_times_and_hashes(plan, video, source, scene):
+def stage_times_and_hashes(plan, video, source, scene, *, auto_approve=False):
     if source.pk is None:
         marker_ids, hashes = set(), {}
     else:
         marker_ids = set(MarcadorVideo.objects.filter(referencia=source).values_list("identificador", flat=True))
         hashes = {(row.algoritmo, row.valor): row for row in HuellaVideo.objects.filter(referencia=source)}
+    duration = video.duracion_segundos
     for marker in scene["marcadores"]:
         if marker["id"] not in marker_ids:
+            can_approve_marker = (
+                auto_approve
+                and bool(video.video)
+                and duration is not None
+                and marker["inicio"] < duration
+                and (marker["fin"] or 0) <= duration
+            )
             plan.save(MarcadorVideo(
-                video=video, referencia=source, identificador=marker["id"],
-                titulo=marker["titulo"], inicio=marker["inicio"], fin=marker["fin"],
+                video=video,
+                referencia=source,
+                identificador=marker["id"],
+                titulo=marker["titulo"],
+                inicio=marker["inicio"],
+                fin=marker["fin"],
+                estado=EstadoRevision.APROBADO if can_approve_marker else EstadoRevision.PENDIENTE,
+                archivo_validado=video.video.name if can_approve_marker else "",
             ))
     duplicate_keys = Q()
     for item in scene["huellas"]:
@@ -295,7 +362,7 @@ def stage_times_and_hashes(plan, video, source, scene):
         plan.matches.update(HuellaVideo.objects.filter(duplicate_keys).exclude(video=video).values_list("video_id", flat=True))
 
 
-def plan_import(scene, video_id, expected_title, *, lock=False, complete=False):
+def plan_import(scene, video_id, expected_title, *, lock=False, complete=False, auto_approve=False):
     videos = Videos.objects.select_for_update() if lock else Videos.objects
     video = videos.filter(pk=video_id).first()
     if video is None or video.nombre != expected_title or not video.video.name:
@@ -312,12 +379,17 @@ def plan_import(scene, video_id, expected_title, *, lock=False, complete=False):
         assets.setdefault(ref_id, set()).add((kind, url))
 
     plan = ImportPlan()
-    studios, studios_by_id = studio_catalog(plan, scene, refs, assets)
-    actors = actor_catalog(plan, scene, refs, assets, studios_by_id)
-    categories, positions = tag_catalog(plan, scene, refs)
-    source = source_reference(plan, refs, scene["proveedor"], "video", scene, video=video)
+    studios, studios_by_id = studio_catalog(plan, scene, refs, assets, auto_approve=auto_approve)
+    actors = actor_catalog(plan, scene, refs, assets, studios_by_id, auto_approve=auto_approve)
+    categories, positions = tag_catalog(plan, scene, refs, auto_approve=auto_approve)
+    source = source_reference(
+        plan, refs, scene["proveedor"], "video", scene, auto_approve=auto_approve, video=video
+    )
     stage_resources(plan, source, assets, scene["recursos"], video=video)
-    stage_times_and_hashes(plan, video, source, scene)
+    stage_times_and_hashes(plan, video, source, scene, auto_approve=auto_approve)
     if complete:
-        fill_blanks(plan, video, scene, actors, studios.get(scene["datos"]["estudio"]), categories, positions)
+        fill_blanks(
+            plan, video, scene, actors, studios.get(scene["datos"]["estudio"]),
+            categories, positions, auto_approve=auto_approve,
+        )
     return plan

@@ -15,6 +15,7 @@ from django.db import DatabaseError, router, transaction
 from django.http import JsonResponse, QueryDict
 from django.http.multipartparser import MultiPartParserError
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
@@ -24,7 +25,8 @@ from redis.exceptions import RedisError
 from .ingest_models import huella_token_ingesta
 from .metadata_import import plan_import
 from .models import (
-    Actor, CargaIngesta, Categoria, CredencialIngesta, EstadoRevision, Estudio, Idioma, Postura, RecursoMetadato, Videos,
+    Actor, CargaIngesta, Categoria, CredencialIngesta, DerechosVideo, EstadoRevision, Estudio, Idioma, Postura,
+    RecursoMetadato, Videos,
 )
 from .theporndb import MAX_RESPONSE_BYTES, ThePornDBError, parse_scene, source_id
 from .video_markers import MAX_MARCADORES, PREFIJO_MARCADORES, MarcadoresFormSet
@@ -266,17 +268,24 @@ def importar_theporndb_video(request, video_id):
         payload = json.loads(body)
     except (ValueError, RecursionError):
         raise EntradaIngestaError("El cuerpo debe ser un objeto JSON válido.") from None
-    allowed_keys = {"escena_id", "respuesta", "completar_vacios", "aplicar"}
+    allowed_keys = {"escena_id", "respuesta", "completar_vacios", "aplicar", "auto_aprobar", "publicar", "referencia_derechos"}
     if not isinstance(payload, dict) or payload.keys() - allowed_keys:
         raise EntradaIngestaError("El cuerpo contiene campos no admitidos.")
     scene_id = payload.get("escena_id")
     raw_response = payload.get("respuesta")
     complete = payload.get("completar_vacios", True)
     apply_changes = payload.get("aplicar", True)
+    auto_approve = payload.get("auto_aprobar", False)
+    publish = payload.get("publicar", False)
+    rights_ref = payload.get("referencia_derechos", "")
     if not isinstance(scene_id, str) or not isinstance(raw_response, dict):
         raise EntradaIngestaError("Envía escena_id (UUID) y respuesta (objeto JSON de ThePornDB).")
-    if type(complete) is not bool or type(apply_changes) is not bool:
-        raise EntradaIngestaError("completar_vacios y aplicar deben ser booleanos.")
+    if not all(type(flag) is bool for flag in (complete, apply_changes, auto_approve, publish)):
+        raise EntradaIngestaError("completar_vacios, aplicar, auto_aprobar y publicar deben ser booleanos.")
+    if not isinstance(rights_ref, str) or len(rights_ref) > 240:
+        raise EntradaIngestaError("referencia_derechos debe ser un texto de hasta 240 caracteres.")
+    if publish and not user.has_perm("app.change_derechosvideo"):
+        return forbidden()
 
     video = Videos.objects.filter(pk=video_id).first()
     if video is None:
@@ -290,17 +299,39 @@ def importar_theporndb_video(request, video_id):
     try:
         if apply_changes:
             with transaction.atomic(using=using):
-                plan = plan_import(scene, video.pk, video.nombre, lock=True, complete=complete)
+                plan = plan_import(
+                    scene, video.pk, video.nombre, lock=True, complete=complete, auto_approve=auto_approve
+                )
                 plan.apply()
-                if plan.records or plan.relations:
+                if publish:
+                    video.refresh_from_db(using=using)
+                    reference_label = rights_ref.strip() or f"API ThePornDB · {scene['id']}"
+                    DerechosVideo.objects.using(using).update_or_create(
+                        video=video,
+                        defaults={
+                            "estado": EstadoRevision.APROBADO,
+                            "distribucion": True,
+                            "mayoria_edad": True,
+                            "consentimiento": True,
+                            "restricciones": "",
+                            "referencia_privada": reference_label,
+                        },
+                    )
+                    if video.fecha_publicacion is None:
+                        video.fecha_publicacion = timezone.now()
+                        video.save(update_fields=["fecha_publicacion"], using=using)
+                if plan.records or plan.relations or publish:
+                    suffix = " Publicado." if publish else ""
                     LogEntry.objects.log_actions(
                         user_id=user.pk,
                         queryset=[video],
                         action_flag=CHANGE,
-                        change_message=f"Importación API {scene['proveedor']}. {plan.summary()}",
+                        change_message=f"Importación API {scene['proveedor']}. {plan.summary()}{suffix}",
                     )
         else:
-            plan = plan_import(scene, video.pk, video.nombre, lock=False, complete=complete)
+            plan = plan_import(
+                scene, video.pk, video.nombre, lock=False, complete=complete, auto_approve=auto_approve
+            )
     except CommandError as exc:
         return error("conflicto_metadatos", str(exc), status=409)
 
@@ -311,6 +342,8 @@ def importar_theporndb_video(request, video_id):
         "video_id": video.pk,
         "escena_id": scene["id"],
         "aplicado": apply_changes,
+        "auto_aprobado": auto_approve,
+        "publicado": Videos.objects.publicos().exclude(video="").filter(pk=video.pk).exists(),
         "altas": added,
         "cambios": changed,
         "vinculos": links,
