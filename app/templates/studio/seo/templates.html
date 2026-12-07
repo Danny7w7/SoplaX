@@ -3,12 +3,25 @@
 {% block seo_content %}
 {% if can_templates %}<div><a class="button button--primary" href="{% url 'studio_seo_template_add' %}">Nueva plantilla</a></div>{% endif %}
 {% for item in templates %}
-<article class="studio-card"><h2 class="studio-card__title">{{ item.name }}</h2><p>{{ item.get_page_type_display }} · {% if item.active %}Activa{% else %}Inactiva{% endif %}</p><p><code>{{ item.title|default:'Título heredado' }}</code></p><p>{{ item.description|default:'Descripción heredada' }}</p>
-{% if can_templates %}<div class="seo-actions"><a class="button" href="{% url 'studio_seo_template_edit' item.pk %}">Editar</a>
-<form method="post" action="{% url 'studio_seo_template_action' item.pk 'duplicate' %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ item.revision }}"><button class="button" type="submit">Duplicar</button></form>
-<form method="post" action="{% if item.active %}{% url 'studio_seo_template_action' item.pk 'deactivate' %}{% else %}{% url 'studio_seo_template_action' item.pk 'activate' %}{% endif %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ item.revision }}"><button class="button" type="submit">{% if item.active %}Desactivar{% else %}Activar{% endif %}</button></form>
-<form method="post" action="{% url 'studio_seo_template_action' item.pk 'defaults' %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ item.revision }}"><button class="button" type="submit">Restaurar textos predeterminados</button></form>
-</div>{% endif %}</article>
-{% empty %}<section class="studio-card"><p>No hay plantillas guardadas. El sitio utiliza la configuración global y sus valores predeterminados.</p></section>{% endfor %}
+<article class="studio-card">
+  <header class="studio-card__head">
+    <h2 class="studio-card__title">{{ item.name }}</h2>
+    {% if item.active %}<span class="studio-badge studio-badge--success">Activa</span>{% else %}<span class="studio-badge studio-badge--muted">Inactiva</span>{% endif %}
+  </header>
+  <p class="field__help">{{ item.get_page_type_display }}</p>
+  <p><code>{{ item.title|default:'Título heredado' }}</code></p>
+  <p class="field__help">{{ item.description|default:'Descripción heredada' }}</p>
+  {% if can_templates %}
+  <div class="seo-actions">
+    <a class="button button--secondary button--sm" href="{% url 'studio_seo_template_edit' item.pk %}">Editar</a>
+    <form method="post" action="{% url 'studio_seo_template_action' item.pk 'duplicate' %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ item.revision }}"><button class="button button--ghost button--sm" type="submit">Duplicar</button></form>
+    <form method="post" action="{% if item.active %}{% url 'studio_seo_template_action' item.pk 'deactivate' %}{% else %}{% url 'studio_seo_template_action' item.pk 'activate' %}{% endif %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ item.revision }}"><button class="button button--secondary button--sm" type="submit">{% if item.active %}Desactivar{% else %}Activar{% endif %}</button></form>
+    <form method="post" action="{% url 'studio_seo_template_action' item.pk 'defaults' %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ item.revision }}"><button class="button button--ghost button--sm" type="submit">Restaurar textos predeterminados</button></form>
+  </div>
+  {% endif %}
+</article>
+{% empty %}
+<section class="studio-card"><p>No hay plantillas guardadas. El sitio utiliza la configuración global y sus valores predeterminados.</p></section>
+{% endfor %}
 {% include "studio/seo/variables.html" %}
 {% endblock %}

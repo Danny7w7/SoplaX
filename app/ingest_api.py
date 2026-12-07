@@ -7,8 +7,9 @@ from uuid import UUID
 
 from botocore.exceptions import BotoCoreError, ClientError
 from django import forms
-from django.contrib.admin.models import ADDITION, LogEntry
+from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.core.exceptions import RequestDataTooBig, TooManyFieldsSent, TooManyFilesSent
+from django.core.management.base import CommandError
 from django.core.paginator import Paginator
 from django.db import DatabaseError, router, transaction
 from django.http import JsonResponse, QueryDict
@@ -21,9 +22,11 @@ from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
 
 from .ingest_models import huella_token_ingesta
+from .metadata_import import plan_import
 from .models import (
     Actor, CargaIngesta, Categoria, CredencialIngesta, EstadoRevision, Estudio, Idioma, Postura, RecursoMetadato, Videos,
 )
+from .theporndb import MAX_RESPONSE_BYTES, ThePornDBError, parse_scene, source_id
 from .video_markers import MAX_MARCADORES, PREFIJO_MARCADORES, MarcadoresFormSet
 from .video_uploads import VideoUploadForm, guardar_video_cargado, store_video_uploads, upload_errors, validate_thumbnail_upload
 
@@ -246,6 +249,74 @@ def video_detalle(request, video_id):
     if user.has_perm("app.view_marcadorvideo") or user.has_perm("app.change_marcadorvideo"):
         result["marcadores"] = list(video.marcadores.values("id", "titulo", "inicio", "fin", "estado")[:MAX_MARCADORES])
     return JsonResponse(result)
+
+
+@api_access
+@require_POST
+def importar_theporndb_video(request, video_id):
+    user = request.ingest_user
+    if not user.has_perms(("app.change_videos", "app.change_referenciametadatos")):
+        return forbidden()
+    if request.content_type != "application/json":
+        return error("tipo_no_admitido", "Envía los metadatos de ThePornDB como application/json.", status=415)
+    body = request.body
+    if len(body) > MAX_RESPONSE_BYTES:
+        return error("carga_demasiado_grande", "La respuesta de ThePornDB supera el tamaño permitido.", status=413)
+    try:
+        payload = json.loads(body)
+    except (ValueError, RecursionError):
+        raise EntradaIngestaError("El cuerpo debe ser un objeto JSON válido.") from None
+    allowed_keys = {"escena_id", "respuesta", "completar_vacios", "aplicar"}
+    if not isinstance(payload, dict) or payload.keys() - allowed_keys:
+        raise EntradaIngestaError("El cuerpo contiene campos no admitidos.")
+    scene_id = payload.get("escena_id")
+    raw_response = payload.get("respuesta")
+    complete = payload.get("completar_vacios", True)
+    apply_changes = payload.get("aplicar", True)
+    if not isinstance(scene_id, str) or not isinstance(raw_response, dict):
+        raise EntradaIngestaError("Envía escena_id (UUID) y respuesta (objeto JSON de ThePornDB).")
+    if type(complete) is not bool or type(apply_changes) is not bool:
+        raise EntradaIngestaError("completar_vacios y aplicar deben ser booleanos.")
+
+    video = Videos.objects.filter(pk=video_id).first()
+    if video is None:
+        return not_found()
+    try:
+        scene = parse_scene(raw_response, source_id(scene_id))
+    except ThePornDBError as exc:
+        return error("validacion", str(exc), status=422)
+
+    using = router.db_for_write(Videos)
+    try:
+        if apply_changes:
+            with transaction.atomic(using=using):
+                plan = plan_import(scene, video.pk, video.nombre, lock=True, complete=complete)
+                plan.apply()
+                if plan.records or plan.relations:
+                    LogEntry.objects.log_actions(
+                        user_id=user.pk,
+                        queryset=[video],
+                        action_flag=CHANGE,
+                        change_message=f"Importación API {scene['proveedor']}. {plan.summary()}",
+                    )
+        else:
+            plan = plan_import(scene, video.pk, video.nombre, lock=False, complete=complete)
+    except CommandError as exc:
+        return error("conflicto_metadatos", str(exc), status=409)
+
+    added = sum(new for _, new, _ in plan.records)
+    changed = len(plan.records) - added
+    links = sum(len(items) for _, items in plan.relations)
+    return JsonResponse({
+        "video_id": video.pk,
+        "escena_id": scene["id"],
+        "aplicado": apply_changes,
+        "altas": added,
+        "cambios": changed,
+        "vinculos": links,
+        "etiquetas_pendientes": plan.pending_labels,
+        "coincidencias": sorted(plan.matches),
+    })
 
 
 class FotoActorIngestaForm(forms.ModelForm):

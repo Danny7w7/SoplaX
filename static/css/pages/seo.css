@@ -3,11 +3,33 @@
   .seo-module { display: grid; gap: var(--space-6); min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .seo-module .studio-card { min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .seo-module .button { white-space: normal; text-align: center; }
-  .seo-tabs, .seo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .seo-tabs, .seo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .seo-tabs { padding-block-end: var(--space-4); border-block-end: 1px solid var(--color-border); }
-  .seo-tabs a { padding: var(--space-2); }
+  .seo-tabs__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-height-sm);
+    padding-inline: var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard);
+  }
+  .seo-tabs__link:hover { background: var(--color-surface); color: var(--color-text); }
+  .seo-tabs__link[aria-current="page"] {
+    background: var(--color-primary-subtle);
+    border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-border));
+    color: var(--color-text);
+  }
   .seo-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-4); }
-  .seo-indicator { display: grid; gap: var(--space-2); color: var(--color-text-muted); }
+  .seo-indicator { display: grid; gap: var(--space-2); color: var(--color-text-muted); text-decoration: none; transition: border-color var(--duration-fast) var(--ease-standard); }
+  .seo-indicator:hover { border-color: var(--color-border-strong); }
   .seo-indicator strong { font-size: var(--text-3xl); color: var(--color-text); }
   .seo-editor__columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); align-items: start; }
   .seo-editor__fields, .seo-records { display: grid; gap: var(--space-5); min-width: 0; }

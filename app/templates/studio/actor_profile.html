@@ -1,0 +1,153 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}{{ actor.nombre }} · Actores{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <a class="back-link" href="{% url 'studio_catalog' 'actores' %}"><span aria-hidden="true">←</span> Actores</a>
+    <h1 class="studio-head__title">{{ actor.nombre }}</h1>
+    <p class="studio-head__lead">
+      {{ total_videos|miles }} video{{ total_videos|pluralize }} ·
+      {% if actor.estado == "aprobado" %}Perfil público activo
+      {% elif actor.estado == "pendiente" %}Pendiente de aprobación
+      {% elif actor.estado == "rechazado" %}Rechazado
+      {% else %}Retirado{% endif %}
+    </p>
+  </div>
+  <div class="studio-head__actions">
+    {% if actor.estado == "aprobado" %}
+    <a class="button button--secondary" href="{{ actor.get_absolute_url }}">{% studio_icon "external" %}Ver perfil público</a>
+    {% endif %}
+    {% if can_add_resource %}
+    <a class="button button--secondary" href="{% url 'studio_resource_add' %}?actor={{ actor.pk }}&amp;tipo=retrato&amp;from=actor">{% studio_icon "plus" %}Subir foto</a>
+    {% endif %}
+    {% if can_delete %}
+    <a class="button button--ghost studio-danger-link" href="{% url 'studio_catalog_delete' 'actores' actor.pk %}">{% studio_icon "trash" %}Eliminar</a>
+    {% endif %}
+  </div>
+</header>
+
+<div class="studio-form__grid">
+  <form class="studio-card form" method="post" novalidate>
+    {% csrf_token %}
+    <h2 class="studio-card__title">Datos del perfil</h2>
+    {% if form.non_field_errors %}
+    <div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+    {% endif %}
+    {% include "studio/partials/field.html" with field=form.nombre only %}
+    {% include "studio/partials/field.html" with field=form.estado only %}
+    <div class="studio-form__pair">
+      {% include "studio/partials/field.html" with field=form.inicio_carrera only %}
+      {% include "studio/partials/field.html" with field=form.fin_carrera only %}
+    </div>
+    {% include "studio/partials/field.html" with field=form.biografia only %}
+    {% if can_change %}
+    <div class="studio-form__actions">
+      <a class="button button--ghost" href="{% url 'studio_catalog' 'actores' %}">Volver</a>
+      <button class="button button--primary" type="submit">Guardar perfil</button>
+    </div>
+    {% endif %}
+  </form>
+
+  <div class="studio-stack">
+    {% if can_view_resources %}
+    <section class="studio-card" aria-labelledby="actor-photos-title">
+      <header class="studio-card__head">
+        <h2 class="studio-card__title" id="actor-photos-title">Fotos del perfil</h2>
+        {% if can_add_resource %}
+        <a class="studio-card__link" href="{% url 'studio_resource_add' %}?actor={{ actor.pk }}&amp;tipo=retrato&amp;from=actor">Subir foto</a>
+        {% endif %}
+      </header>
+      {% if resources %}
+      <ul class="studio-media-list" role="list">
+        {% for asset in resources %}
+        <li class="studio-media-item">
+          <div class="studio-media-item__thumb">
+            {% if asset.archivo and not sfw_active and asset.tipo != "trailer" %}
+            <img src="{{ asset.archivo.url }}" alt="" loading="lazy">
+            {% else %}
+            {% studio_icon "image" %}
+            {% endif %}
+          </div>
+          <div class="studio-media-item__copy">
+            <span class="studio-table__primary">{{ asset.get_tipo_display }}{% if asset.variante %} · {{ asset.variante }}{% endif %}</span>
+            <span class="studio-badges">
+              {% if asset.estado == "aprobado" %}<span class="studio-badge studio-badge--success">Aprobado</span>
+              {% elif asset.estado == "pendiente" %}<span class="studio-badge studio-badge--warning">Pendiente</span>
+              {% elif asset.estado == "rechazado" %}<span class="studio-badge studio-badge--danger">Rechazado</span>
+              {% else %}<span class="studio-badge studio-badge--muted">Retirado</span>{% endif %}
+              {% if not asset.archivo %}<span class="studio-badge studio-badge--muted">Sin archivo local</span>{% endif %}
+            </span>
+          </div>
+          {% if can_change_resource %}
+          <a class="button button--ghost button--sm" href="{% url 'studio_resource_edit' asset.pk %}?from=actor">Revisar</a>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="studio-card__empty">Aún no hay fotos asociadas a este perfil.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if can_view_aliases %}
+    <section class="studio-card" aria-labelledby="actor-aliases-title">
+      <h2 class="studio-card__title" id="actor-aliases-title">Alias profesionales</h2>
+      {% if aliases %}
+      <ul class="studio-alias-list" role="list">
+        {% for alias in aliases %}
+        <li class="studio-alias-item">
+          <span>{{ alias.nombre }}</span>
+          <span class="studio-badges">
+            {% if alias.estado == "aprobado" %}<span class="studio-badge studio-badge--success">Aprobado</span>
+            {% elif alias.estado == "pendiente" %}<span class="studio-badge studio-badge--warning">Pendiente</span>
+            {% else %}<span class="studio-badge studio-badge--muted">{{ alias.get_estado_display }}</span>{% endif %}
+            {% if can_delete_alias %}
+            <form method="post" action="{% url 'studio_actor_alias_delete' actor.pk alias.pk %}">
+              {% csrf_token %}
+              <button class="button button--ghost button--sm studio-danger-link" type="submit" aria-label="Eliminar alias {{ alias.nombre }}">Quitar</button>
+            </form>
+            {% endif %}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="studio-card__empty">Sin nombres alternativos registrados.</p>
+      {% endif %}
+
+      {% if alias_form %}
+      <form class="studio-inline-form" method="post" action="{% url 'studio_actor_alias_add' actor.pk %}">
+        {% csrf_token %}
+        <div class="studio-form__pair">
+          {% include "studio/partials/field.html" with field=alias_form.nombre only %}
+          {% include "studio/partials/field.html" with field=alias_form.estado only %}
+        </div>
+        <div>
+          <button class="button button--secondary button--sm" type="submit">{% studio_icon "plus" %}Agregar alias</button>
+        </div>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if can_theporndb or can_merge %}
+    <details class="studio-card studio-disclosure">
+      <summary>Herramientas avanzadas del perfil</summary>
+      <p class="field__help">Opciones técnicas para enriquecer con ThePornDB o fusionar perfiles duplicados.</p>
+      <div class="studio-quick">
+        {% if can_theporndb %}
+        <a class="button button--secondary button--sm" href="{% url 'admin:app_actor_theporndb' actor.pk %}">{% studio_icon "external" %}Buscar en ThePornDB</a>
+        {% endif %}
+        {% if can_merge %}
+        <a class="button button--ghost button--sm" href="{% url 'admin:app_actor_fusionar' actor.pk %}">{% studio_icon "external" %}Fusionar con otro perfil</a>
+        {% endif %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

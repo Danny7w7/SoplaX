@@ -14,7 +14,7 @@ from django.urls import reverse
 from PIL import Image
 
 from ..ingest_models import huella_token_ingesta
-from ..models import Actor, CargaIngesta, CredencialIngesta, RecursoMetadato, Usuario, Videos
+from ..models import Actor, CargaIngesta, CredencialIngesta, Estudio, RecursoMetadato, ReferenciaMetadatos, Usuario, Videos
 
 
 TOKEN = "a1b2c3d4" * 8
@@ -155,3 +155,66 @@ class IngestaAPITests(TestCase):
         response = client.get(reverse("admin:app_credencialingesta_change", args=[credential.pk]))
         self.assertNotContains(response, data["token"])
         self.assertNotContains(response, credential.huella)
+
+    def test_theporndb_import_endpoint_enriches_uploaded_video(self):
+        uploaded = self.upload(data=self.video_data(actores=[], marcadores=[]))
+        self.assertEqual(uploaded.status_code, 201, uploaded.content)
+        video_id = uploaded.json()["id"]
+        url = reverse("api_video_theporndb", args=[video_id])
+        scene_id = "64146292-17e5-4eed-bc91-06d77f6a1cbb"
+        payload = {
+            "escena_id": scene_id,
+            "respuesta": {
+                "data": {
+                    "id": scene_id,
+                    "type": "Scene",
+                    "title": "An Autumn Walk",
+                    "description": "Descripción desde ThePornDB",
+                    "date": "2026-11-20",
+                    "duration": 60,
+                    "site": {"uuid": "11111111-1111-4111-8111-111111111111", "name": "Sample Studio"},
+                    "performers": [
+                        {"id": "22222222-2222-4222-8222-222222222222", "name": "Sam Rivera"},
+                    ],
+                    "tags": [{"id": 7, "name": "Outdoor"}],
+                    "markers": [{"id": 9, "title": "Intro", "start_time": 0, "end_time": 10}],
+                    "hashes": [{"type": "OSHASH", "hash": "0000000000020000", "duration": 60}],
+                }
+            },
+            "completar_vacios": True,
+            "aplicar": True,
+        }
+
+        # Sin permisos de edición de videos/referencias responde 403.
+        denied = self.client.post(
+            url, json.dumps(payload), content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        self.user.user_permissions.add(*Permission.objects.filter(codename__in=("change_videos", "change_referenciametadatos")))
+        response = self.client.post(
+            url, json.dumps(payload), content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(body["video_id"], video_id)
+        self.assertEqual(body["escena_id"], scene_id)
+        self.assertTrue(body["aplicado"])
+        self.assertGreater(body["altas"], 0)
+        self.assertTrue(ReferenciaMetadatos.objects.filter(proveedor="theporndb", tipo="video", identificador=scene_id).exists())
+        self.assertTrue(Estudio.objects.filter(nombre="Sample Studio").exists())
+        self.assertTrue(Actor.objects.filter(nombre="Sam Rivera").exists())
+
+        # Reaplicar la misma escena sobre el mismo video es idempotente.
+        replay = self.client.post(
+            url, json.dumps(payload), content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(replay.status_code, 200, replay.content)
+        self.assertEqual(replay.json()["altas"], 0)
+
+        # Un UUID inválido devuelve 422.
+        bad = self.client.post(
+            url, json.dumps({**payload, "escena_id": "no-es-uuid"}),
+            content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(bad.status_code, 422)

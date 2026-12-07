@@ -7,7 +7,7 @@ from django.urls import include, path
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import RedirectView
 
-from app import ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, video_sitemaps, views
+from app import ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, video_sitemaps, views
 from app.forms import EmailLoginForm
 
 from .local_media import serve_local_media
@@ -37,6 +37,7 @@ account_routes = [
 urlpatterns = [
     path("api/v1/videos/", ingest_api.cargar_video, name="api_video_carga"),
     path("api/v1/videos/<int:video_id>/", ingest_api.video_detalle, name="api_video_detalle"),
+    path("api/v1/videos/<int:video_id>/theporndb/", ingest_api.importar_theporndb_video, name="api_video_theporndb"),
     path("api/v1/actores/<int:actor_id>/fotos/", ingest_api.cargar_foto_actor, name="api_actor_foto"),
     path("api/v1/catalogo/<slug:tipo>/", ingest_api.catalogo, name="api_catalogo"),
     path("preferencias/sfw/", sfw.set_sfw, name="legacy_set_sfw"),
@@ -53,6 +54,25 @@ urlpatterns = [
     ),
     path("admin/videos/<int:video_id>/eliminar/", views.video_manager_delete, name="video_manager_delete"),
     path("admin/panel/", studio.dashboard, name="studio_dashboard"),
+    path("admin/derechos/", studio_ops.rights_list, name="studio_rights"),
+    path("admin/derechos/<int:video_id>/", studio_ops.rights_edit, name="studio_rights_edit"),
+    path("admin/derechos/<int:pk>/evidencia/", studio_ops.rights_evidence_download, name="studio_rights_evidence"),
+    path("admin/recursos/", studio_ops.resources_list, name="studio_resources"),
+    path("admin/recursos/nuevo/", studio_ops.resource_edit, name="studio_resource_add"),
+    path("admin/recursos/<int:pk>/editar/", studio_ops.resource_edit, name="studio_resource_edit"),
+    path("admin/recursos/<int:pk>/eliminar/", studio_ops.resource_delete, name="studio_resource_delete"),
+    path("admin/marcadores/", studio_ops.markers_list, name="studio_markers"),
+    path("admin/marcadores/nuevo/", studio_ops.marker_edit, name="studio_marker_add"),
+    path("admin/marcadores/<int:pk>/editar/", studio_ops.marker_edit, name="studio_marker_edit"),
+    path("admin/marcadores/<int:pk>/eliminar/", studio_ops.marker_delete, name="studio_marker_delete"),
+    path("admin/actores/publicar-basicas/", studio_ops.actors_publish_basic, name="studio_actors_publish_basic"),
+    path("admin/actores/<int:pk>/", studio_ops.actor_profile, name="studio_actor_profile"),
+    path("admin/actores/<int:pk>/alias/", studio_ops.actor_alias_add, name="studio_actor_alias_add"),
+    path("admin/actores/<int:pk>/alias/<int:alias_pk>/eliminar/", studio_ops.actor_alias_delete, name="studio_actor_alias_delete"),
+    path("admin/catalogo/estudios/", studio_ops.studio_list, name="studio_studios"),
+    path("admin/catalogo/estudios/nuevo/", studio_ops.studio_edit, name="studio_studio_add"),
+    path("admin/catalogo/estudios/<int:pk>/editar/", studio_ops.studio_edit, name="studio_studio_edit"),
+    path("admin/catalogo/estudios/<int:pk>/eliminar/", studio_ops.studio_delete, name="studio_studio_delete"),
     path("admin/catalogo/<slug:kind>/", studio.catalog_list, name="studio_catalog"),
     path("admin/catalogo/<slug:kind>/nuevo/", studio.catalog_add, name="studio_catalog_add"),
     path("admin/catalogo/<slug:kind>/<int:pk>/editar/", studio.catalog_edit, name="studio_catalog_edit"),
@@ -65,6 +85,12 @@ urlpatterns = [
     path("admin/roles/nuevo/", studio.role_form, name="studio_role_add"),
     path("admin/roles/<int:pk>/editar/", studio.role_form, name="studio_role_edit"),
     path("admin/roles/<int:pk>/eliminar/", studio.role_delete, name="studio_role_delete"),
+    path("admin/api/", studio_ops.api_credentials_list, name="studio_api_credentials"),
+    path("admin/api/nueva/", studio_ops.api_credential_add, name="studio_api_credential_add"),
+    path("admin/api/<int:pk>/editar/", studio_ops.api_credential_edit, name="studio_api_credential_edit"),
+    path("admin/api/<int:pk>/estado/", studio_ops.api_credential_toggle, name="studio_api_credential_toggle"),
+    path("admin/api/<int:pk>/eliminar/", studio_ops.api_credential_delete, name="studio_api_credential_delete"),
+    path("admin/avanzado/", studio_ops.advanced_hub, name="studio_advanced"),
     path("admin/", admin.site.urls),
     path("robots.txt", video_sitemaps.robots_txt, name="robots_txt"),
     path("sitemap.xml", video_sitemaps.sitemap_index, name="sitemap_index"),

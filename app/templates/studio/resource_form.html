@@ -1,0 +1,70 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}{% if item %}Editar medio{% else %}Subir medio{% endif %}{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <a class="back-link" href="{% url 'studio_resources' %}"><span aria-hidden="true">←</span> Fotos y medios</a>
+    <h1 class="studio-head__title">{% if item %}{{ item }}{% else %}Subir foto o medio{% endif %}</h1>
+    <p class="studio-head__lead">Asocia el recurso a un solo destino (actor, video o estudio). Para aprobar se requiere archivo propio y autorización.</p>
+  </div>
+  {% if can_delete %}
+  <div class="studio-head__actions">
+    <a class="button button--ghost studio-danger-link" href="{% url 'studio_resource_delete' item.pk %}">{% studio_icon "trash" %}Eliminar</a>
+  </div>
+  {% endif %}
+</header>
+
+<form class="studio-form form" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+  <div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+  {% endif %}
+
+  <div class="studio-form__grid">
+    <section class="studio-card" aria-labelledby="res-main-title">
+      <h2 class="studio-card__title" id="res-main-title">Archivo y estado</h2>
+      {% if item and item.archivo %}
+      <div class="studio-asset-preview">
+        {% if hide_preview %}
+        <p class="field__help">Modo SFW activo: desactívalo en la barra superior para ver la vista previa.</p>
+        {% elif item.tipo != "trailer" %}
+        <img src="{{ item.archivo.url }}" alt="Vista previa del recurso" loading="lazy">
+        {% else %}
+        <a class="studio-card__link" href="{{ item.archivo.url }}" target="_blank" rel="noopener">Abrir tráiler actual</a>
+        {% endif %}
+      </div>
+      {% endif %}
+      <div class="studio-form__pair">
+        {% include "studio/partials/field.html" with field=form.tipo only %}
+        {% include "studio/partials/field.html" with field=form.estado only %}
+      </div>
+      {% include "studio/partials/field.html" with field=form.archivo only %}
+      {% include "studio/partials/field.html" with field=form.autorizacion only %}
+      {% if form.copiar_retrato %}
+      {% include "studio/partials/field.html" with field=form.copiar_retrato only %}
+      {% endif %}
+    </section>
+
+    <section class="studio-card" aria-labelledby="res-target-title">
+      <h2 class="studio-card__title" id="res-target-title">Destino y detalles</h2>
+      <p class="field__help">Selecciona exactamente uno: actor, video o estudio.</p>
+      {% include "studio/partials/field.html" with field=form.actor only %}
+      {% include "studio/partials/field.html" with field=form.video only %}
+      {% include "studio/partials/field.html" with field=form.estudio only %}
+      <div class="studio-form__pair">
+        {% include "studio/partials/field.html" with field=form.variante only %}
+        {% include "studio/partials/field.html" with field=form.orden only %}
+      </div>
+      {% include "studio/partials/field.html" with field=form.url_origen only %}
+    </section>
+  </div>
+
+  <div class="studio-form__actions">
+    <a class="button button--ghost" href="{% url 'studio_resources' %}">Cancelar</a>
+    <button class="button button--primary" type="submit">{% if item %}Guardar cambios{% else %}Guardar medio{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}Publicación y derechos{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <p class="eyebrow">Contenido</p>
+    <h1 class="studio-head__title">Publicación y derechos</h1>
+    <p class="studio-head__lead">
+      {{ pending_count|miles }} pendiente{{ pending_count|pluralize }} por aprobar · {{ approved_count|miles }} aprobado{{ approved_count|pluralize }}.
+      Los videos nuevos quedan fuera del catálogo hasta aprobar su revisión.
+    </p>
+  </div>
+</header>
+
+<section class="studio-section" aria-labelledby="rights-title">
+  <h2 class="visually-hidden" id="rights-title">Revisiones de derechos</h2>
+  <div class="studio-toolbar">
+    <form class="studio-search" method="get" role="search">
+      <label class="visually-hidden" for="rights-search">Buscar videos</label>
+      {% studio_icon "search" %}
+      <input class="input" id="rights-search" type="search" name="q" value="{{ query }}" maxlength="100"
+             placeholder="Título del video">
+      <input type="hidden" name="estado" value="{{ estado }}">
+      {% if query %}<a class="button button--ghost button--sm" href="{% querystring q=None page=None %}">Limpiar</a>{% endif %}
+      <button class="button button--secondary button--sm" type="submit">Buscar</button>
+    </form>
+    <div class="studio-segmented" role="group" aria-label="Filtrar por estado">
+      {% for key, label in filters %}
+      <a class="studio-segmented__item" href="{% querystring estado=key page=None %}"{% if key == estado %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if videos %}
+  <table class="studio-table">
+    <thead>
+      <tr>
+        <th scope="col">Video</th>
+        <th scope="col">Estado</th>
+        <th scope="col">Verificaciones</th>
+        <th scope="col" class="studio-table__actions"><span class="visually-hidden">Acciones</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for video in videos %}
+      {% with rights=video.derechos %}
+      <tr>
+        <th scope="row" class="studio-table__primary">
+          {{ video.nombre }}
+          <span class="studio-table__sub">
+            {% if video.es_publico %}Publicado en catálogo{% else %}Fuera del catálogo{% endif %}
+          </span>
+        </th>
+        <td data-label="Estado">
+          {% if rights %}
+            {% if rights.estado == "aprobado" %}<span class="studio-badge studio-badge--success">Aprobado</span>
+            {% elif rights.estado == "pendiente" %}<span class="studio-badge studio-badge--warning">Pendiente</span>
+            {% elif rights.estado == "rechazado" %}<span class="studio-badge studio-badge--danger">Rechazado</span>
+            {% else %}<span class="studio-badge studio-badge--muted">Retirado</span>{% endif %}
+          {% else %}
+            <span class="studio-badge studio-badge--muted">Sin expediente</span>
+          {% endif %}
+        </td>
+        <td data-label="Verificaciones">
+          {% if rights %}
+          <span class="studio-badges">
+            {% if rights.distribucion %}<span class="studio-badge">Distribución</span>{% endif %}
+            {% if rights.mayoria_edad %}<span class="studio-badge">Edad</span>{% endif %}
+            {% if rights.consentimiento %}<span class="studio-badge">Consentimiento</span>{% endif %}
+            {% if not rights.distribucion and not rights.mayoria_edad and not rights.consentimiento %}
+            <span class="studio-table__muted">Por completar</span>
+            {% endif %}
+          </span>
+          {% else %}
+          <span class="studio-table__muted">Heredado público</span>
+          {% endif %}
+        </td>
+        <td class="studio-table__actions">
+          {% if can_change or can_add %}
+          <a class="button {% if rights and rights.estado == 'pendiente' %}button--primary{% else %}button--secondary{% endif %} button--sm" href="{% url 'studio_rights_edit' video.pk %}">
+            {% studio_icon "check" %}{% if rights and rights.estado == "pendiente" %}Revisar{% elif rights %}Gestionar{% else %}Crear expediente{% endif %}
+          </a>
+          {% else %}
+          <a class="button button--ghost button--sm" href="{% url 'studio_rights_edit' video.pk %}">Ver</a>
+          {% endif %}
+          {% if can_edit_video %}
+          <a class="button button--ghost button--sm" href="{% url 'video_manager_edit' video.pk %}">Video</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endwith %}
+      {% endfor %}
+    </tbody>
+  </table>
+  {% include "studio/partials/pagination.html" with label="Paginación de derechos" %}
+  {% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <h3 class="empty-state__title">{% if estado == "pendiente" and not query %}Todo al día{% else %}Sin resultados{% endif %}</h3>
+    <p>{% if estado == "pendiente" and not query %}No hay videos pendientes de aprobación en este momento.{% else %}Prueba con otra búsqueda o filtro.{% endif %}</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

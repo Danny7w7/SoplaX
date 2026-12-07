@@ -203,10 +203,26 @@ def delete_unreferenced_video_assets(assets, *, using=None):
 @video_permission("view")
 def video_manager(request):
     query = request.GET.get("q", "").strip()[:100]
-    base = Videos.objects.select_related("idioma").prefetch_related("categorias").order_by("-pk")
+    active_filter = request.GET.get("filtro", "todos")
+    video_filters = (
+        ("todos", "Todos"),
+        ("publicados", "Publicados"),
+        ("pendientes", "Fuera del catálogo"),
+        ("sin_categoria", "Sin categoría"),
+    )
+    if active_filter not in {key for key, _ in video_filters}:
+        active_filter = "todos"
+    base = Videos.objects.select_related("idioma", "estudio").prefetch_related("categorias").order_by("-pk")
     videos = con_reproducciones(base.annotate(
         es_publico=Exists(Videos.objects.publicos().exclude(video="").filter(pk=OuterRef("pk"))),
+        total_categorias=Count("categorias", distinct=True),
     ))
+    if active_filter == "publicados":
+        videos = videos.filter(es_publico=True)
+    elif active_filter == "pendientes":
+        videos = videos.filter(es_publico=False)
+    elif active_filter == "sin_categoria":
+        videos = videos.filter(total_categorias=0)
     if query:
         videos = videos.filter(
             Q(nombre__icontains=query)
@@ -214,11 +230,18 @@ def video_manager(request):
             | Q(categorias__nombre__icontains=query)
             | Q(actores__nombre__icontains=query)
             | Q(idioma__nombre__icontains=query)
+            | Q(estudio__nombre__icontains=query)
             | Q(posturas__nombre__icontains=query)
         ).distinct()
 
     page = Paginator(videos, 20).get_page(request.GET.get("page"))
     totals = Videos.objects.aggregate(total=Count("pk"), visits=Sum("visitas"))
+    can_review_rights = (
+        request.user.is_superuser
+        or request.user.has_perm("app.view_derechosvideo")
+        or request.user.has_perm("app.change_derechosvideo")
+        or request.user.has_perm("app.add_derechosvideo")
+    )
     return render(
         request,
         "video_manager_list.html",
@@ -226,12 +249,15 @@ def video_manager(request):
             "videos": page.object_list,
             "page": page,
             "query": query,
+            "filters": video_filters,
+            "active_filter": active_filter,
             "total_videos": totals["total"],
             "total_aperturas": totals["visits"] or 0,
             "total_reproducciones": ReproduccionesDiarias.objects.aggregate(total=Sum("total"))["total"] or 0,
             "can_add": request.user.is_superuser or request.user.has_perm("app.add_videos"),
             "can_change": request.user.is_superuser or request.user.has_perm("app.change_videos"),
             "can_delete": request.user.is_superuser or request.user.has_perm("app.delete_videos"),
+            "can_review_rights": can_review_rights,
         },
     )
 
@@ -360,10 +386,10 @@ def video_manager_edit(request, video_id):
     managed_video = get_object_or_404(Videos.objects.using(using), pk=video_id)
     rights = DerechosVideo.objects.using(using).filter(video_id=video_id).first()
     rights_url = ""
-    if rights and (request.user.has_perm("app.view_derechosvideo") or request.user.has_perm("app.change_derechosvideo")):
-        rights_url = reverse("admin:app_derechosvideo_change", args=[rights.pk])
-    elif not rights and request.user.has_perm("app.add_derechosvideo"):
-        rights_url = f"{reverse('admin:app_derechosvideo_add')}?video={video_id}"
+    if rights and (request.user.is_superuser or request.user.has_perm("app.view_derechosvideo") or request.user.has_perm("app.change_derechosvideo")):
+        rights_url = reverse("studio_rights_edit", args=[video_id])
+    elif not rights and (request.user.is_superuser or request.user.has_perm("app.add_derechosvideo")):
+        rights_url = reverse("studio_rights_edit", args=[video_id])
     return render(
         request,
         "video_manager_form.html",

@@ -196,7 +196,34 @@ def catalog_list(request, kind):
     require_model_perm(request.user, "view", kind.model)
     query = " ".join(request.GET.get("q", "").split())[:100]
     order = request.GET.get("orden", "nombre")
+    estado = request.GET.get("estado", "todos")
     items = kind.model.objects.annotate(total_videos=Count("videos", distinct=True))
+    actor_states = ()
+    publishable_basic = 0
+    if kind.slug == "actores":
+        actor_states = (
+            ("todos", "Todos"),
+            (EstadoRevision.PENDIENTE, "Pendientes"),
+            (EstadoRevision.APROBADO, "Aprobados"),
+            (EstadoRevision.RECHAZADO, "Rechazados"),
+            (EstadoRevision.RETIRADO, "Retirados"),
+        )
+        valid_states = {key for key, _ in actor_states}
+        if estado not in valid_states:
+            estado = "todos"
+        if estado != "todos":
+            items = items.filter(estado=estado)
+        items = items.annotate(total_recursos=Count("recursos_metadatos", distinct=True))
+        if has_model_perm(request.user, "change", Actor):
+            from django.db.models import Exists, OuterRef
+            public_videos = Videos.objects.publicos().exclude(video="").filter(actores=OuterRef("pk"))
+            publishable_basic = Actor.objects.filter(
+                Exists(public_videos),
+                estado=EstadoRevision.PENDIENTE,
+                biografia="",
+                inicio_carrera__isnull=True,
+                fin_carrera__isnull=True,
+            ).count()
     if query:
         items = items.filter(nombre__icontains=query)
     items = items.order_by("-total_videos", "nombre") if order == "videos" else items.order_by("nombre")
@@ -210,6 +237,9 @@ def catalog_list(request, kind):
             "items": page.object_list,
             "query": query,
             "order": "videos" if order == "videos" else "nombre",
+            "estado": estado,
+            "actor_states": actor_states,
+            "publishable_basic": publishable_basic,
             "total": kind.model.objects.count(),
             "quick_form": CatalogNamesForm(),
             "can_add": has_model_perm(request.user, "add", kind.model),
@@ -298,16 +328,23 @@ def catalog_delete(request, kind, pk):
 @studio_required
 def dashboard(request):
     user = request.user
-    stats, actions = [], []
-    context = {"stats": stats, "actions": actions}
+    stats, actions, pending_tasks = [], [], []
+    context = {"stats": stats, "actions": actions, "pending_tasks": pending_tasks}
+
+    pending_rights = 0
+    if has_model_perm(user, "view", DerechosVideo):
+        pending_rights = DerechosVideo.objects.filter(estado=EstadoRevision.PENDIENTE).count()
 
     if has_model_perm(user, "view", Videos):
         totals = Videos.objects.publicos().aggregate(
             total=Count("pk"), visits=Sum("visitas"), premium=Count("pk", filter=Q(es_premium=True))
         )
+        video_hint = count_label(totals["premium"], "premium", "premium")
+        if pending_rights:
+            video_hint += f" · {pending_rights} por publicar"
         stats.append({
             "label": "Videos publicados", "value": totals["total"], "url": reverse("video_manager"),
-            "hint": count_label(totals["premium"], "premium", "premium"),
+            "hint": video_hint,
         })
         playback = ReproduccionesDiarias.objects.aggregate(total=Sum("total"), first_day=Min("dia"))
         stats.append({
@@ -335,17 +372,29 @@ def dashboard(request):
         context["missing_duration"] = Videos.objects.filter(duracion_segundos__isnull=True).count()
         context["can_change_videos"] = has_model_perm(user, "change", Videos)
         context["can_view_videos"] = True
+
     if has_model_perm(user, "add", Videos):
         actions.append({"label": "Subir video", "url": reverse("video_manager_add"), "primary": True})
 
-    for kind in CATALOG_KINDS.values():
-        if has_model_perm(user, "view", kind.model):
-            stats.append({
-                "label": kind.plural, "value": kind.model.objects.count(),
-                "url": reverse("studio_catalog", kwargs={"kind": kind.slug}),
+    if has_model_perm(user, "view", Actor):
+        actor_counts = Actor.objects.aggregate(
+            total=Count("pk"),
+            approved=Count("pk", filter=Q(estado=EstadoRevision.APROBADO)),
+            pending=Count("pk", filter=Q(estado=EstadoRevision.PENDIENTE)),
+        )
+        stats.append({
+            "label": "Actores",
+            "value": actor_counts["total"],
+            "url": reverse("studio_catalog", kwargs={"kind": "actores"}),
+            "hint": f"{actor_counts['approved']} aprobados · {actor_counts['pending']} pendientes",
+        })
+        if actor_counts["pending"]:
+            pending_tasks.append({
+                "label": "Perfiles de actores por aprobar",
+                "value": actor_counts["pending"],
+                "url": reverse("studio_catalog", kwargs={"kind": "actores"}) + "?estado=pendiente",
+                "hint": "Revisa y aprueba fichas para mostrarlas en el catálogo.",
             })
-        if has_model_perm(user, "add", kind.model):
-            actions.append({"label": kind.new_label, "url": reverse("studio_catalog_add", kwargs={"kind": kind.slug})})
 
     if user.is_superuser:
         week_ago = timezone.now() - timedelta(days=7)
@@ -360,35 +409,52 @@ def dashboard(request):
         })
         actions.append({"label": "Nuevo usuario", "url": reverse("studio_user_add")})
 
-    panels = [
-        (Actor, "Perfiles por revisar", Actor.objects.filter(estado=EstadoRevision.PENDIENTE), "?estado__exact=pendiente"),
-        (Estudio, "Productoras y redes", Estudio.objects.all(), ""),
-        (ReferenciaMetadatos, "Videos con fuente", ReferenciaMetadatos.objects.filter(tipo="video").values("video_id").distinct(),
-         "?tipo__exact=video"),
-        (ReferenciaMetadatos, "Etiquetas por revisar", ReferenciaMetadatos.objects.filter(tipo="etiqueta", estado=EstadoRevision.PENDIENTE),
-         "?tipo__exact=etiqueta&estado__exact=pendiente"),
-        (AliasActor, "Alias profesionales", None, ""),
-        (MarcadorVideo, "Marcadores pendientes", MarcadorVideo.objects.filter(estado=EstadoRevision.PENDIENTE),
-         "?estado__exact=pendiente"),
-        (RecursoMetadato, "Recursos pendientes", RecursoMetadato.objects.filter(estado=EstadoRevision.PENDIENTE),
-         "?estado__exact=pendiente"),
-        (HuellaVideo, "Coincidencias de archivo", None, "?coincidencia=si"),
-        (DerechosVideo, "Revisiones de derechos", DerechosVideo.objects.filter(estado=EstadoRevision.PENDIENTE),
-         "?estado__exact=pendiente"),
-    ]
-    context["metadata_panels"] = [
-        {"label": label, "value": query.count() if query is not None else None,
-         "url": reverse(f"admin:app_{model._meta.model_name}_changelist") + parameters}
-        for model, label, query, parameters in panels if has_model_perm(user, "view", model)
-    ]
-    if has_model_perm(user, "change", ReferenciaMetadatos) and has_model_perm(user, "change", Videos):
-        context["metadata_panels"].insert(0, {
-            "label": "Importar desde ThePornDB", "value": None, "url": reverse("admin:app_referenciametadatos_importar"),
+    if has_model_perm(user, "view", DerechosVideo) and pending_rights:
+        pending_tasks.insert(0, {
+            "label": "Videos pendientes de publicación",
+            "value": pending_rights,
+            "url": reverse("studio_rights") + "?estado=pendiente",
+            "hint": "Aprueba sus derechos para hacerlos públicos.",
         })
-    if user.is_superuser:
-        context["metadata_panels"].append({
-            "label": "Credenciales de API", "value": None, "url": reverse("admin:app_credencialingesta_changelist"),
+        actions.append({
+            "label": f"Revisar publicación ({pending_rights})",
+            "url": reverse("studio_rights") + "?estado=pendiente",
         })
+
+    if has_model_perm(user, "view", RecursoMetadato):
+        pending_resources = RecursoMetadato.objects.filter(estado=EstadoRevision.PENDIENTE).count()
+        if pending_resources:
+            pending_tasks.append({
+                "label": "Fotos y medios por aprobar",
+                "value": pending_resources,
+                "url": reverse("studio_resources") + "?estado=pendiente",
+                "hint": "Retratos, galerías y portadas pendientes.",
+            })
+
+    if has_model_perm(user, "view", MarcadorVideo):
+        pending_markers = MarcadorVideo.objects.filter(estado=EstadoRevision.PENDIENTE).count()
+        if pending_markers:
+            pending_tasks.append({
+                "label": "Marcadores por revisar",
+                "value": pending_markers,
+                "url": reverse("studio_markers") + "?estado=pendiente",
+                "hint": "Capítulos y marcas de tiempo en videos.",
+            })
+
+    if has_model_perm(user, "add", Estudio):
+        actions.append({"label": "Nuevo estudio", "url": reverse("studio_studio_add")})
+
+    # If a team member only has permissions for simple catalog kinds, keep their dashboard helpful.
+    if not stats:
+        for kind in CATALOG_KINDS.values():
+            if has_model_perm(user, "view", kind.model):
+                stats.append({
+                    "label": kind.plural, "value": kind.model.objects.count(),
+                    "url": reverse("studio_catalog", kwargs={"kind": kind.slug}),
+                })
+            if has_model_perm(user, "add", kind.model):
+                actions.append({"label": kind.new_label, "url": reverse("studio_catalog_add", kwargs={"kind": kind.slug})})
+
     return render(request, "studio/dashboard.html", context)
 
 

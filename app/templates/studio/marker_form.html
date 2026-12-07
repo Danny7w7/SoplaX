@@ -1,0 +1,37 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}{% if item %}Editar marcador{% else %}Nuevo marcador{% endif %}{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <a class="back-link" href="{% url 'studio_markers' %}"><span aria-hidden="true">←</span> Marcadores</a>
+    <h1 class="studio-head__title">{% if item %}{{ item.titulo }}{% else %}Nuevo marcador{% endif %}</h1>
+    <p class="studio-head__lead">Indica el segundo de inicio y opcionalmente el final. Para aprobar, el video debe tener duración medida.</p>
+  </div>
+  {% if can_delete %}
+  <div class="studio-head__actions">
+    <a class="button button--ghost studio-danger-link" href="{% url 'studio_marker_delete' item.pk %}">{% studio_icon "trash" %}Eliminar</a>
+  </div>
+  {% endif %}
+</header>
+
+<form class="studio-card studio-form form" method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+  <div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+  {% endif %}
+  {% include "studio/partials/field.html" with field=form.video only %}
+  {% include "studio/partials/field.html" with field=form.titulo only %}
+  <div class="studio-form__pair">
+    {% include "studio/partials/field.html" with field=form.inicio only %}
+    {% include "studio/partials/field.html" with field=form.fin only %}
+  </div>
+  {% include "studio/partials/field.html" with field=form.estado only %}
+  <div class="studio-form__actions">
+    <a class="button button--ghost" href="{% url 'studio_markers' %}">Cancelar</a>
+    <button class="button button--primary" type="submit">{% if item %}Guardar cambios{% else %}Crear marcador{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

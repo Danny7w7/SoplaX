@@ -1,8 +1,39 @@
 {% extends "studio/seo/base.html" %}
 {% block seo_heading %}Historial de metadatos{% endblock %}
-{% block seo_content %}<p>El historial conserva únicamente la configuración administrativa. La retención recomendada es de 365 días.</p>
-{% for entry in page %}<article class="studio-card"><h2 class="studio-card__title">{{ entry.get_target_kind_display }} · {{ entry.target_key }}</h2><p>{{ entry.created_at }} · {{ entry.actor|default:'Cuenta eliminada' }} · {{ entry.operation }} · {{ entry.source }}</p><p>Campos: {{ entry.changed_fields|join:', ' }}</p>
-<details><summary>Valores anteriores y posteriores</summary><div class="seo-history-values"><div><h3>Antes</h3>{% for key, value in entry.before.items %}<p><strong>{{ key }}</strong>: {{ value }}</p>{% empty %}<p>Sin versión anterior.</p>{% endfor %}</div><div><h3>Después</h3>{% for key, value in entry.after.items %}<p><strong>{{ key }}</strong>: {{ value }}</p>{% endfor %}</div></div></details>
-{% if can_restore %}<form method="post" action="{% url 'studio_seo_restore' entry.pk %}">{% csrf_token %}<button class="button" type="submit">Revisar restauración de esta versión</button></form>{% endif %}</article>{% empty %}<p>No hay modificaciones registradas.</p>{% endfor %}
+{% block seo_content %}
+<div class="studio-toolbar">
+  <p class="studio-toolbar__count">El historial conserva únicamente la configuración administrativa. La retención recomendada es de 365 días.</p>
+  <div class="studio-segmented" role="group" aria-label="Filtrar por tipo de cambio">
+    {% for key, label in kind_filters %}
+    <a class="studio-segmented__item" href="{% if key %}{% querystring kind=key page=None %}{% else %}{% querystring kind=None page=None %}{% endif %}"{% if key == active_kind %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% for entry in page %}
+<article class="studio-card">
+  <header class="studio-card__head">
+    <h2 class="studio-card__title">{{ entry.get_target_kind_display }} · {{ entry.target_key }}</h2>
+    <span class="studio-badge studio-badge--muted">{{ entry.operation }}</span>
+  </header>
+  <p class="field__help">{{ entry.created_at }} · {{ entry.actor|default:'Cuenta eliminada' }} · {{ entry.source }}</p>
+  <p>Campos: {{ entry.changed_fields|join:', ' }}</p>
+  <details class="studio-disclosure">
+    <summary>Valores anteriores y posteriores</summary>
+    <div class="seo-history-values">
+      <div><h3>Antes</h3>{% for key, value in entry.before.items %}<p><strong>{{ key }}</strong>: {{ value }}</p>{% empty %}<p>Sin versión anterior.</p>{% endfor %}</div>
+      <div><h3>Después</h3>{% for key, value in entry.after.items %}<p><strong>{{ key }}</strong>: {{ value }}</p>{% endfor %}</div>
+    </div>
+  </details>
+  {% if can_restore %}
+  <form method="post" action="{% url 'studio_seo_restore' entry.pk %}">{% csrf_token %}<button class="button button--secondary button--sm" type="submit">Revisar restauración de esta versión</button></form>
+  {% endif %}
+</article>
+{% empty %}
+<div class="empty-state">
+  <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+  <h3 class="empty-state__title">Sin modificaciones</h3>
+  <p>No hay modificaciones registradas para este filtro.</p>
+</div>
+{% endfor %}
 {% include "studio/partials/pagination.html" with label="Páginas del historial SEO" %}
 {% endblock %}

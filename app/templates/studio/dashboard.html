@@ -8,8 +8,17 @@
   <div class="studio-head__copy">
     <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>SoplaX Studio</p>
     <h1 class="studio-head__title">Hola{% if user.first_name %}, {{ user.first_name }}{% endif %}</h1>
-    <p class="studio-head__lead">Así está el catálogo hoy.</p>
+    <p class="studio-head__lead">Estado general del catálogo y tareas pendientes.</p>
   </div>
+  {% if actions %}
+  <div class="studio-head__actions">
+    {% for action in actions %}
+    <a class="button {% if action.primary %}button--primary{% else %}button--secondary{% endif %}" href="{{ action.url }}">
+      {% if action.primary %}{% studio_icon "plus" %}{% endif %}{{ action.label }}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
 </header>
 
 {% if stats %}
@@ -24,27 +33,15 @@
 </section>
 {% endif %}
 
-{% if actions %}
-<section class="studio-section" aria-labelledby="quick-title">
-  <h2 class="studio-section__title" id="quick-title">Accesos rápidos</h2>
-  <div class="studio-quick">
-    {% for action in actions %}
-    <a class="button {% if action.primary %}button--primary{% else %}button--secondary{% endif %}" href="{{ action.url }}">
-      {% studio_icon "plus" %}{{ action.label }}
-    </a>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
-
-{% if metadata_panels %}
-<section class="studio-section" aria-labelledby="metadata-title">
-  <h2 class="studio-section__title" id="metadata-title">Metadatos y revisión</h2>
+{% if pending_tasks %}
+<section class="studio-section" aria-labelledby="pending-title">
+  <h2 class="studio-section__title" id="pending-title">Requiere atención</h2>
   <div class="studio-stats">
-    {% for item in metadata_panels %}
-    <a class="studio-stat" href="{{ item.url }}">
+    {% for item in pending_tasks %}
+    <a class="studio-stat studio-stat--attention" href="{{ item.url }}">
       <span class="studio-stat__label">{{ item.label }}</span>
-      {% if item.value != None %}<strong class="studio-stat__value">{{ item.value|miles }}</strong>{% endif %}
+      <strong class="studio-stat__value">{{ item.value|miles }}</strong>
+      {% if item.hint %}<span class="studio-stat__hint">{{ item.hint }}</span>{% endif %}
     </a>
     {% endfor %}
   </div>
@@ -68,7 +65,7 @@
     </header>
     {% include "studio/partials/video_items.html" with videos=unclassified_videos edit=can_change_videos empty="Todos los videos tienen al menos una categoría." %}
     {% if missing_duration %}
-    <p class="studio-card__note">{% studio_icon "alert" %}{{ missing_duration|miles }} video{{ missing_duration|pluralize }} sin duración. Ejecuta <code>completar_duraciones_videos</code> para calcularla.</p>
+    <p class="studio-card__note">{% studio_icon "alert" %}{{ missing_duration|miles }} video{{ missing_duration|pluralize }} sin duración medida. Revisa el comando en Avanzado.</p>
     {% endif %}
   </section>
 

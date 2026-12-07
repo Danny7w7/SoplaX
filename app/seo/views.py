@@ -49,7 +49,26 @@ def common(user):
 
 
 def display(request, template, context):
-    return render(request, f"studio/seo/{template}.html", {**common(request.user), **context})
+    match = getattr(request, "resolver_match", None)
+    url_name = match.url_name if match else ""
+    tab_map = {
+        "studio_seo_dashboard": "dashboard",
+        "studio_seo_settings": "settings",
+        "studio_seo_templates": "templates",
+        "studio_seo_template_add": "templates",
+        "studio_seo_template_edit": "templates",
+        "studio_seo_template_action": "templates",
+        "studio_seo_records": "records",
+        "studio_seo_override": "records",
+        "studio_seo_bulk": "records",
+        "studio_seo_history": "history",
+        "studio_seo_restore": "history",
+    }
+    return render(request, f"studio/seo/{template}.html", {
+        **common(request.user),
+        "seo_tab": tab_map.get(url_name, ""),
+        **context,
+    })
 
 
 def variables():
@@ -251,8 +270,13 @@ def records(request):
     else:
         page = Paginator(filtered_videos(request), 25).get_page(request.GET.get("page"))
         rows = [row_for(video_context(video), f"video:{video.pk}", video.nombre, video=video, bundle=bundle) for video in page.object_list]
-    return display(request, "records", {"rows": rows, "page": page, "entity": entity,
-        "origins": ORIGIN_LABELS.items(), "filters": request.GET})
+    has_filters = any(request.GET.get(name) for name in ("q", "state", "origin", "issue")) or entity != "video"
+    has_bulk_candidates = any(row.get("override_id") and row.get("custom_fields") for row in rows)
+    return display(request, "records", {
+        "rows": rows, "page": page, "entity": entity,
+        "origins": ORIGIN_LABELS.items(), "filters": request.GET,
+        "has_filters": has_filters, "has_bulk_candidates": has_bulk_candidates,
+    })
 
 
 @require_POST
@@ -339,9 +363,22 @@ def bulk(request):
 @allowed("view_seo_history")
 def history(request):
     logs = SEOChangeLog.objects.select_related("actor").all()
-    if request.GET.get("kind") in {"settings", "template", "override"}:
-        logs = logs.filter(target_kind=request.GET["kind"])
-    return display(request, "history", {"page": Paginator(logs, 25).get_page(request.GET.get("page"))})
+    active_kind = request.GET.get("kind", "")
+    kind_filters = (
+        ("", "Todos"),
+        ("settings", "Configuración"),
+        ("template", "Plantillas"),
+        ("override", "Personalizaciones"),
+    )
+    if active_kind in {"settings", "template", "override"}:
+        logs = logs.filter(target_kind=active_kind)
+    else:
+        active_kind = ""
+    return display(request, "history", {
+        "page": Paginator(logs, 25).get_page(request.GET.get("page")),
+        "active_kind": active_kind,
+        "kind_filters": kind_filters,
+    })
 
 
 @require_POST

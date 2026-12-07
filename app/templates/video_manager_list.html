@@ -27,10 +27,18 @@
       {% studio_icon "search" %}
       <input class="input" id="video-search" type="search" name="q" value="{{ query }}"
              placeholder="Título, descripción o clasificación" maxlength="100">
-      {% if query %}<a class="button button--ghost button--sm" href="{% url 'video_manager' %}">Limpiar</a>{% endif %}
+      {% if active_filter != "todos" %}<input type="hidden" name="filtro" value="{{ active_filter }}">{% endif %}
+      {% if query %}<a class="button button--ghost button--sm" href="{% querystring q=None page=None %}">Limpiar</a>{% endif %}
       <button class="button button--secondary button--sm" type="submit">Buscar</button>
     </form>
-    <p class="studio-toolbar__count">{{ page.paginator.count|miles }} resultado{{ page.paginator.count|pluralize }}</p>
+    <div class="studio-toolbar__filters">
+      <div class="studio-segmented" role="group" aria-label="Filtrar videos">
+        {% for key, label in filters %}
+        <a class="studio-segmented__item" href="{% if key == 'todos' %}{% querystring filtro=None page=None %}{% else %}{% querystring filtro=key page=None %}{% endif %}"{% if key == active_filter %} aria-current="true"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </div>
+      <p class="studio-toolbar__count">{{ page.paginator.count|miles }} resultado{{ page.paginator.count|pluralize }}</p>
+    </div>
   </div>
 
   {% if videos %}
@@ -71,6 +79,8 @@
         <div class="video-manager__actions" aria-label="Acciones para {{ managed_video.nombre }}">
           {% if managed_video.es_publico %}
           <a class="button button--ghost button--sm" href="{{ managed_video.get_absolute_url }}">{% studio_icon "external" %}Ver</a>
+          {% elif can_review_rights %}
+          <a class="button button--secondary button--sm" href="{% url 'studio_rights_edit' managed_video.pk %}">{% studio_icon "check" %}Aprobar publicación</a>
           {% else %}<span class="studio-badge studio-badge--warning">Fuera del catálogo</span>{% endif %}
           {% if can_change %}
           <a class="button button--secondary button--sm" href="{% url 'video_manager_edit' managed_video.pk %}">{% studio_icon "edit" %}Editar</a>

@@ -22,9 +22,9 @@ class SettingsForm(SEOFormMixin, forms.ModelForm):
     revision = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
     class Meta:
         model = SEOSettings
-        fields = ("brand", "title", "description", "separator", "title_template", "description_template",
+        fields = ("brand", "separator", "language_code", "title", "description", "title_template", "description_template",
                   "og_title", "og_description", "social_image", "image_approved", "og_enabled",
-                  "twitter_enabled", "twitter_title", "twitter_description", "language_code")
+                  "twitter_enabled", "twitter_title", "twitter_description")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

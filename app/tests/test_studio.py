@@ -1,11 +1,23 @@
 from datetime import timedelta
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
+from PIL import Image
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Group, Permission
-from django.test import TestCase
+from django.core.files.storage import FileSystemStorage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from ..models import Actor, Categoria, Idioma, Postura, ReproduccionesDiarias, Usuario, Videos
+from ..ingest_models import CredencialIngesta, huella_token_ingesta
+from ..models import (
+    Actor, AliasActor, Categoria, DerechosVideo, EstadoRevision, Estudio, Idioma, MarcadorVideo,
+    Postura, RecursoMetadato, ReproduccionesDiarias, Usuario, Videos,
+)
 
 
 def perms(*codenames):
@@ -259,3 +271,236 @@ class StudioDashboardTests(StudioTestCase):
         self.assertContains(response, "Reproducciones válidas")
         self.assertEqual([(video.nombre, video.reproducciones) for video in response.context["top_videos"]], [("Nuevo", 2)])
         self.assertEqual(response.context["unclassified_total"], 2)
+
+
+class StudioEstudiosTests(StudioTestCase):
+    def setUp(self):
+        self.login(self.admin)
+
+    def test_crud_and_cycle_validation(self):
+        create = self.client.post(reverse("studio_studio_add"), {
+            "nombre": "Estudio Uno", "nombre_corto": "E1", "estado": EstadoRevision.APROBADO,
+        })
+        self.assertRedirects(create, reverse("studio_studios"))
+        studio = Estudio.objects.get(nombre="Estudio Uno")
+
+        parent = Estudio.objects.create(nombre="Red Principal", estado=EstadoRevision.APROBADO)
+        studio.red = parent
+        studio.save()
+        cycle = self.client.post(reverse("studio_studio_edit", args=[parent.pk]), {
+            "nombre": "Red Principal", "estado": EstadoRevision.APROBADO, "red": studio.pk,
+        })
+        self.assertContains(cycle, "jerarquía sin ciclos")
+
+        delete = self.client.post(reverse("studio_studio_delete", args=[studio.pk]))
+        self.assertRedirects(delete, reverse("studio_studios"))
+        self.assertFalse(Estudio.objects.filter(pk=studio.pk).exists())
+
+    def test_staff_needs_estudio_permissions(self):
+        self.login(self.staff)
+        self.assertEqual(self.client.get(reverse("studio_studios")).status_code, 403)
+        self.staff.user_permissions.add(*perms("view_estudio"))
+        self.assertEqual(self.client.get(reverse("studio_studios")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("studio_studio_add")).status_code, 403)
+
+
+class StudioActorProfileTests(StudioTestCase):
+    def setUp(self):
+        self.login(self.admin)
+        self.actor = Actor.objects.create(nombre="Camila Sol")
+
+    def test_edit_full_profile_and_manage_aliases_in_studio(self):
+        url = reverse("studio_actor_profile", args=[self.actor.pk])
+        response = self.client.post(url, {
+            "nombre": "Camila Sol",
+            "estado": EstadoRevision.APROBADO,
+            "inicio_carrera": 2021,
+            "fin_carrera": 2025,
+            "biografia": "Perfil editado desde Studio.",
+        })
+        self.assertRedirects(response, url)
+        self.actor.refresh_from_db()
+        self.assertEqual(self.actor.estado, EstadoRevision.APROBADO)
+        self.assertEqual(self.actor.biografia, "Perfil editado desde Studio.")
+
+        add_alias = self.client.post(reverse("studio_actor_alias_add", args=[self.actor.pk]), {
+            "nombre": "Cami S.", "estado": EstadoRevision.APROBADO,
+        })
+        self.assertRedirects(add_alias, url)
+        alias = AliasActor.objects.get(actor=self.actor)
+        self.assertEqual(alias.nombre, "Cami S.")
+
+        del_alias = self.client.post(reverse("studio_actor_alias_delete", args=[self.actor.pk, alias.pk]))
+        self.assertRedirects(del_alias, url)
+        self.assertFalse(AliasActor.objects.filter(pk=alias.pk).exists())
+
+    def test_bulk_publish_basic_profiles_from_studio(self):
+        video = Videos.objects.create(nombre="Escena pública", descripcion="", video="upload/videos/a.mp4", visitas=0)
+        video.actores.add(self.actor)
+        draft = Actor.objects.create(nombre="Con borrador", biografia="Borrador")
+        video.actores.add(draft)
+
+        response = self.client.post(reverse("studio_actors_publish_basic"))
+        self.assertRedirects(response, reverse("studio_catalog", kwargs={"kind": "actores"}))
+        self.actor.refresh_from_db()
+        draft.refresh_from_db()
+        self.assertEqual(self.actor.estado, EstadoRevision.APROBADO)
+        self.assertEqual(draft.estado, EstadoRevision.PENDIENTE)
+
+
+class StudioRightsTests(StudioTestCase):
+    def setUp(self):
+        self.video = Videos.objects.create(nombre="Clip pendiente", descripcion="Desc", video="upload/videos/clip.mp4", visitas=0)
+        self.rights = DerechosVideo.objects.create(video=self.video)
+
+    def test_approving_rights_in_studio_publishes_video(self):
+        self.login(self.admin)
+        self.assertFalse(Videos.objects.publicos().filter(pk=self.video.pk).exists())
+        url = reverse("studio_rights_edit", args=[self.video.pk])
+        response = self.client.post(url, {
+            "estado": EstadoRevision.APROBADO,
+            "distribucion": "on",
+            "mayoria_edad": "on",
+            "consentimiento": "on",
+            "referencia_privada": "EXP-2026-01",
+        })
+        self.assertRedirects(response, url)
+        self.video.refresh_from_db()
+        self.assertIsNotNone(self.video.fecha_publicacion)
+        self.assertTrue(Videos.objects.publicos().filter(pk=self.video.pk).exists())
+
+    def test_view_only_hides_private_evidence_and_change_perm_downloads_pdf(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        field = DerechosVideo._meta.get_field("evidencia")
+        with patch.object(field, "storage", FileSystemStorage(location=folder, base_url="/private-studio/")):
+            self.rights.evidencia = SimpleUploadedFile("doc.pdf", b"%PDF-1.4 ok")
+            self.rights.referencia_privada = "SECRETO-99"
+            self.rights.save()
+
+            self.staff.user_permissions.add(*perms("view_derechosvideo"))
+            self.login(self.staff)
+            view_resp = self.client.get(reverse("studio_rights_edit", args=[self.video.pk]))
+            self.assertEqual(view_resp.status_code, 200)
+            self.assertNotContains(view_resp, "SECRETO-99")
+            self.assertEqual(self.client.get(reverse("studio_rights_evidence", args=[self.rights.pk])).status_code, 403)
+
+            self.login(self.admin)
+            download = self.client.get(reverse("studio_rights_evidence", args=[self.rights.pk]))
+            self.assertEqual(download.status_code, 200)
+            self.assertEqual(b"".join(download.streaming_content), b"%PDF-1.4 ok")
+            self.assertIn("no-store", download["Cache-Control"])
+            self.assertTrue(LogEntry.objects.filter(user=self.admin).exists())
+
+
+class StudioResourcesAndMarkersTests(StudioTestCase):
+    def setUp(self):
+        self.login(self.admin)
+        self.actor = Actor.objects.create(nombre="Elena")
+        self.video = Videos.objects.create(
+            nombre="Video con duración", descripcion="", video="upload/videos/dur.mp4", duracion_segundos=120, visitas=0,
+        )
+
+    @override_settings(DEVELOPMENT=True)
+    def test_upload_and_approve_actor_photo_in_studio(self):
+        with TemporaryDirectory() as media, self.settings(MEDIA_ROOT=media):
+            raw = BytesIO()
+            Image.new("RGB", (80, 80), "purple").save(raw, "PNG")
+            photo = SimpleUploadedFile("foto.png", raw.getvalue(), content_type="image/png")
+            response = self.client.post(reverse("studio_resource_add"), {
+                "tipo": RecursoMetadato.Tipo.RETRATO,
+                "actor": self.actor.pk,
+                "estado": EstadoRevision.APROBADO,
+                "autorizacion": "Contrato 12",
+                "orden": 0,
+                "archivo": photo,
+            })
+            self.assertRedirects(response, reverse("studio_resources"))
+            asset = RecursoMetadato.objects.get(actor=self.actor)
+            self.assertEqual(asset.estado, EstadoRevision.APROBADO)
+            with asset.archivo.open("rb") as saved, Image.open(saved) as img:
+                self.assertEqual(img.format, "WEBP")
+
+    def test_create_approve_and_delete_marker_in_studio(self):
+        bad = self.client.post(reverse("studio_marker_add"), {
+            "video": self.video.pk, "titulo": "Muy tarde", "inicio": 130, "estado": EstadoRevision.APROBADO,
+        })
+        self.assertEqual(bad.status_code, 200)
+        self.assertFalse(MarcadorVideo.objects.exists())
+
+        ok = self.client.post(reverse("studio_marker_add"), {
+            "video": self.video.pk, "titulo": "Inicio", "inicio": 10, "fin": 40, "estado": EstadoRevision.APROBADO,
+        })
+        self.assertRedirects(ok, reverse("studio_markers"))
+        marker = MarcadorVideo.objects.get()
+        self.assertEqual(marker.archivo_validado, self.video.video.name)
+
+        deleted = self.client.post(reverse("studio_marker_delete", args=[marker.pk]))
+        self.assertRedirects(deleted, reverse("studio_markers"))
+        self.assertFalse(MarcadorVideo.objects.exists())
+
+
+class StudioApiAndAdvancedTests(StudioTestCase):
+    def test_api_credentials_are_superuser_only_and_never_expose_secret_after_creation(self):
+        self.login(self.staff)
+        self.assertEqual(self.client.get(reverse("studio_api_credentials")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("studio_api_credential_add")).status_code, 403)
+
+        self.login(self.admin)
+        created = self.client.post(reverse("studio_api_credential_add"), {
+            "nombre": "Bot de carga", "usuario": self.staff.pk, "generar_token": "on", "activa": "on",
+        })
+        self.assertEqual(created.status_code, 200)
+        token = created.context["token"]
+        self.assertEqual(len(token), 64)
+        credential = CredencialIngesta.objects.get(nombre="Bot de carga")
+        self.assertEqual(credential.huella, huella_token_ingesta(token))
+
+        listing = self.client.get(reverse("studio_api_credentials"))
+        self.assertContains(listing, "Bot de carga")
+        self.assertNotContains(listing, token)
+        self.assertNotContains(listing, credential.huella)
+
+        toggle = self.client.post(reverse("studio_api_credential_toggle", args=[credential.pk]))
+        self.assertRedirects(toggle, reverse("studio_api_credentials"))
+        credential.refresh_from_db()
+        self.assertFalse(credential.activa)
+
+    def test_dashboard_is_clean_and_advanced_hub_hosts_technical_tools(self):
+        self.login(self.admin)
+        dash = self.client.get(reverse("studio_dashboard"))
+        self.assertNotContains(dash, reverse("admin:app_huellavideo_changelist"))
+        self.assertNotContains(dash, reverse("admin:app_referenciametadatos_importar"))
+        self.assertContains(dash, reverse("studio_advanced"))
+
+        adv = self.client.get(reverse("studio_advanced"))
+        self.assertEqual(adv.status_code, 200)
+        self.assertContains(adv, reverse("admin:app_referenciametadatos_importar"))
+        self.assertContains(adv, reverse("admin:app_huellavideo_changelist"))
+        self.assertContains(adv, reverse("admin:index"))
+
+    def test_video_manager_filters_and_studio_rights_links(self):
+        pub = Videos.objects.create(nombre="Video listo", descripcion="", video="upload/videos/ok.mp4", visitas=0)
+        pend = Videos.objects.create(nombre="Video nuevo", descripcion="", video="upload/videos/new.mp4", visitas=0)
+        DerechosVideo.objects.create(video=pend)
+        self.login(self.admin)
+
+        only_pending = self.client.get(reverse("video_manager"), {"filtro": "pendientes"})
+        self.assertContains(only_pending, pend.nombre)
+        self.assertNotContains(only_pending, pub.nombre)
+        self.assertContains(only_pending, reverse("studio_rights_edit", args=[pend.pk]))
+
+        edit_page = self.client.get(reverse("video_manager_edit", args=[pend.pk]))
+        self.assertContains(edit_page, reverse("studio_rights_edit", args=[pend.pk]))
+        self.assertContains(edit_page, reverse("studio_markers"))
+        self.assertContains(edit_page, reverse("studio_resources"))
+
+    def test_seo_tabs_highlight_current_section_and_history_has_kind_filters(self):
+        self.login(self.admin)
+        settings_page = self.client.get(reverse("studio_seo_settings"))
+        self.assertContains(settings_page, f'href="{reverse("studio_seo_settings")}" aria-current="page"')
+        html = settings_page.content.decode()
+        self.assertLess(html.index("language_code"), html.index("Redes sociales e imagen de marca"))
+
+        history_page = self.client.get(reverse("studio_seo_history"))
+        self.assertContains(history_page, f'href="{reverse("studio_seo_history")}" aria-current="page"')
+        self.assertContains(history_page, "Personalizaciones")
