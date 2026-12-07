@@ -25,7 +25,7 @@ VIEWS_BOOST_EPOCH = date(2026, 12, 1)
 VIEWS_SEED_MULT = 1103515245
 VIEWS_SEED_ADD = 12345
 VIEWS_SEED_MOD = 1000003
-FEATURED_NEW_SLOTS = 3
+FEATURED_NEW_SLOTS = 4
 
 
 def token_reproduccion(video_id):
@@ -69,8 +69,8 @@ def con_reproducciones(videos):
 
 
 def ordenar_catalogo_inicio(videos):
-    """Coloca los videos más nuevos arriba y mezcla el resto entre recientes y más vistos."""
-    recency_order = [F("fecha_publicacion").desc(nulls_last=True), F("pk").desc()]
+    """Coloca los videos recién subidos arriba y mezcla uno que otro más visto."""
+    recency_order = [F("pk").desc()]
     popularity_order = [
         ExpressionWrapper(F("reproducciones") + F("visitas"), output_field=BigIntegerField()).desc(),
     ]
@@ -97,7 +97,7 @@ def ordenar_catalogo_inicio(videos):
         When(new_pos__lte=FEATURED_NEW_SLOTS, then=F("new_pos")),
         default=Least(
             ExpressionWrapper(F("new_pos") * Value(2), output_field=BigIntegerField()),
-            ExpressionWrapper(F("pop_pos") * Value(3), output_field=BigIntegerField()),
+            ExpressionWrapper(F("pop_pos") * Value(5), output_field=BigIntegerField()),
         ),
         output_field=BigIntegerField(),
     )

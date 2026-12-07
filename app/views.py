@@ -97,7 +97,7 @@ def index(request):
         for term in query.split():
             normalized_term = term.translate(TITLE_SEARCH_TRANSLATION) or term
             results = results.filter(searchable_title__icontains=normalized_term)
-        results = results.order_by(F("fecha_publicacion").desc(nulls_last=True), "-pk")
+        results = results.order_by("-pk")
     else:
         results = ordenar_catalogo_inicio(results)
 

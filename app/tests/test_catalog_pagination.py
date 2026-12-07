@@ -136,25 +136,31 @@ class CatalogPaginationTests(TestCase):
         self.assertCountEqual(seen_ids, expected_ids)
 
     def test_home_places_newest_videos_at_the_top_and_mixes_most_viewed(self):
-        older_popular = Videos.objects.create(nombre="Popular antiguo", video="upload/videos/p1.mp4", visitas=9000)
-        second_popular = Videos.objects.create(nombre="Segundo popular", video="upload/videos/p2.mp4", visitas=5000)
+        from django.utils import timezone
+
+        older_popular = Videos.objects.create(
+            nombre="Popular antiguo", video="upload/videos/p1.mp4", visitas=9000, fecha_publicacion=timezone.now(),
+        )
+        second_popular = Videos.objects.create(
+            nombre="Segundo popular", video="upload/videos/p2.mp4", visitas=5000, fecha_publicacion=timezone.now(),
+        )
         mid = [
             Videos.objects.create(nombre=f"Intermedio {idx}", video="upload/videos/m.mp4", visitas=10)
             for idx in range(5)
         ]
         newest = [
             Videos.objects.create(nombre=f"Nuevo {idx}", video="upload/videos/n.mp4", visitas=0)
-            for idx in range(4)
+            for idx in range(5)
         ]
         response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         ordered = [video.pk for video in response.context["videos"]]
-        # Los 3 más nuevos siempre encabezan el inicio.
-        self.assertEqual(ordered[:3], [newest[3].pk, newest[2].pk, newest[1].pk])
-        # Los más vistos entran mezclados justo después de los más nuevos.
-        self.assertEqual(ordered[3:5], [older_popular.pk, second_popular.pk])
-        # El resto sigue intercalando nuevos y otros sin duplicados.
-        self.assertIn(newest[0].pk, ordered[5:])
+        # Los 4 recién subidos siempre encabezan el inicio aunque un video antiguo se haya actualizado después.
+        self.assertEqual(ordered[:4], [newest[4].pk, newest[3].pk, newest[2].pk, newest[1].pk])
+        # Luego entra el más visto, seguido de más recientes y el segundo más visto intercalado.
+        self.assertEqual(ordered[4], older_popular.pk)
+        self.assertEqual(ordered[5], newest[0].pk)
+        self.assertEqual(ordered[6], second_popular.pk)
         self.assertEqual(len(ordered), len(set(ordered)))
         self.assertEqual(len(ordered), 2 + len(mid) + len(newest))
 
