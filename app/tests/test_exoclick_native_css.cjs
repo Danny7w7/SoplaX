@@ -34,11 +34,20 @@ test("no rule is lost behind ExoClick's widget prefix", () => {
   }
 });
 
-test("the widget root and the frame body become transparent", () => {
+test("the widget root, frame body and card containers match the obsidian background", () => {
   const root = rules.find(({ selectors }) => selectors.includes(".msg-native-widget"));
   assert.ok(root, "A rule must reach the widget root through a secondary selector");
   assert.ok(root.selectors.includes("body"));
-  assert.match(root.body, /background:transparent !important/);
+  assert.match(root.body, /background:#0D0B13 !important/i);
+  for (const suffix of [
+    " .msg-native-widget-item-container",
+    " .msg-native-widget-item",
+    " .msg-native-widget-item-content",
+  ]) {
+    const rule = rules.find(({ selectors }) => selectors[0].endsWith(suffix));
+    assert.ok(rule, `Missing rule for ${suffix}`);
+    assert.match(rule.body, /background:#0D0B13 !important/i);
+  }
 });
 
 test("the text area matches the height reserved by ad-slots.js", () => {

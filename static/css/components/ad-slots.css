@@ -82,7 +82,8 @@
 
   .ad-slot--native .ad-slot__media {
     aspect-ratio: auto;
-    background: transparent;
+    border-radius: 0;
+    background: var(--color-background);
   }
 
   .ad-slot--native .ad-slot__creative {
@@ -91,7 +92,7 @@
     inline-size: 100%;
     block-size: var(--native-height, 240px);
     border-radius: 0;
-    background: transparent;
+    background: var(--color-background);
     transform: none;
   }
 
@@ -109,8 +110,12 @@
     block-size: 100%;
     border: 0;
     border-radius: inherit;
-    color-scheme: normal;
+    color-scheme: light;
     background: transparent;
+  }
+
+  .ad-slot--native .ad-slot__frame {
+    background: var(--color-background);
   }
 
   .ad-slot--970x90 {

@@ -1,9 +1,12 @@
-/* Paste into ExoClick's Custom CSS field for the 1x1 native zone 6116096.
+/* Paste into ExoClick's Custom CSS field for the 1x1 native zone 6116096 (and set the zone's
+   Background color to #0D0B13 in ExoClick's dashboard to avoid any white flash while loading).
    ExoClick prefixes every rule with "#<widget-id>.msg-native-widget ", so a selector that starts
    with .msg-native-widget never matches. Only the first selector of each rule receives the prefix:
    that is how the rules below reach the widget root and the iframe body. Do not use @media or other
    at-rules; the prefix breaks them. !important is required to override ExoClick's inline widget
-   styles. The text area is 12 + 40 + 4 + 20 = 76px, the height reserved by static/js/ad-slots.js. */
+   styles. Paint #0D0B13 (--color-background) explicitly instead of relying on iframe transparency,
+   which browsers override with a white canvas on dark host pages. The text area is
+   12 + 40 + 4 + 20 = 76px, the height reserved by static/js/ad-slots.js. */
 
 .msg-native-widget-outer-container,
 .msg-native-widget,
@@ -13,12 +16,13 @@ body {
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
+  min-height: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
   border: 0 !important;
   overflow: hidden !important;
-  background: transparent !important;
-  color-scheme: normal;
+  background: #0D0B13 !important;
+  color-scheme: light;
 }
 
 .msg-native-widget-header {
@@ -30,7 +34,7 @@ body {
   flex-basis: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
-  background: transparent !important;
+  background: #0D0B13 !important;
 }
 
 .msg-native-widget-item-container ~ .msg-native-widget-item-container {
@@ -40,8 +44,8 @@ body {
 .msg-native-widget-item {
   display: flex !important;
   flex-direction: column !important;
-  border-radius: 12px;
-  background: transparent !important;
+  border-radius: 0 !important;
+  background: #0D0B13 !important;
   color: #F5F3FF !important;
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif !important;
   text-decoration: none !important;
@@ -82,7 +86,7 @@ body {
   flex: none !important;
   box-sizing: border-box !important;
   padding: 12px 0 0 !important;
-  background: transparent !important;
+  background: #0D0B13 !important;
   text-align: left !important;
 }
 
