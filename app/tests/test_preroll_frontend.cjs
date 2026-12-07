@@ -87,7 +87,7 @@ test("age and access restrictions prevent loading the ad or content", () => {
   }
 });
 
-test("no-fill and timeout resume content without consuming the frequency cap or retrying", () => {
+test("no-fill and timeout resume content without retrying on the same page", () => {
   for (const finish of [(ui) => ui.timeout(), (ui) => ui.message("done")]) {
     const ui = browser();
     ui.request();
@@ -95,37 +95,37 @@ test("no-fill and timeout resume content without consuming the frequency cap or 
     assert.equal(ui.video.plays, 1);
     assert.equal(ui.overlay.hidden, true);
     assert.equal(ui.frames[0].removed, true);
-    assert.equal(ui.stored.size, 0);
     assert.equal(ui.request(), true);
     assert.equal(ui.frames.length, 1);
   }
 });
 
-test("messages from other frames or origins cannot release playback or record an impression", () => {
+test("messages from other frames or origins cannot release playback", () => {
   const ui = browser(); ui.request();
   ui.message("started", { origin: "https://attacker.example" });
   ui.message("done", { source: {} });
   assert.equal(ui.video.plays, 0);
-  assert.equal(ui.stored.size, 0);
   assert.equal(ui.timers.size, 1);
   ui.message("started");
-  assert.equal(ui.stored.size, 1);
   assert.equal(ui.timers.size, 0);
   ui.message("done");
   assert.equal(ui.video.plays, 1);
 });
 
-test("a real start suppresses later pages for 15 minutes; storage is optional", () => {
-  const recent = browser({ last: 1_999_000 });
-  assert.equal(recent.request(), true);
-  recent.advance(16 * 60 * 1000);
-  assert.equal(recent.request(), true);
-  assert.equal(recent.frames.length, 0);
-  const expired = browser({ last: 1_000_000 });
-  assert.equal(expired.request(), false);
-  const denied = browser({ storageDenied: true });
-  denied.request(); denied.message("started"); denied.message("done");
-  assert.equal(denied.video.plays, 1);
+test("every video page loads pre-roll without cross-page cooldown", () => {
+  const first = browser({ last: 1_999_000 });
+  assert.equal(first.request(), false);
+  assert.equal(first.frames.length, 1);
+  first.message("started");
+  first.message("done");
+  assert.equal(first.video.plays, 1);
+
+  const second = browser({ last: 1_999_999, storageDenied: true });
+  assert.equal(second.request(), false);
+  assert.equal(second.frames.length, 1);
+  second.message("started");
+  second.message("done");
+  assert.equal(second.video.plays, 1);
 });
 
 test("blocking access or leaving during a pending ad cleans up and ignores late responses", () => {

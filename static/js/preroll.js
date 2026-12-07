@@ -7,8 +7,6 @@
   if (!overlay) return;
   const status = overlay.querySelector("[data-preroll-status]");
   const controls = player.querySelector(".player__controls");
-  const storageKey = "soplax:preroll:last-start";
-  const interval = 15 * 60 * 1000;
   let attempted = false;
   let active = false;
   let frame;
@@ -16,16 +14,6 @@
 
   function allowed() {
     return document.documentElement.dataset.accessBlocked !== "true" && !document.getElementById("age-gate");
-  }
-
-  function recentAd() {
-    try {
-      const last = Number(localStorage.getItem(storageKey));
-      const elapsed = Date.now() - last;
-      return last > 0 && elapsed >= 0 && elapsed < interval;
-    } catch {
-      return false;
-    }
   }
 
   function finish(resume = true) {
@@ -50,7 +38,6 @@
     if (!allowed() || active) return true;
     if (attempted) return false;
     attempted = true;
-    if (recentAd()) return false;
     active = true;
     video.pause();
     video.inert = true;
@@ -86,7 +73,6 @@
     if (event.data?.type === "soplax:preroll:started") {
       window.clearTimeout(timer);
       status.hidden = true;
-      try { localStorage.setItem(storageKey, String(Date.now())); } catch { /* Storage is optional. */ }
     } else if (event.data?.type === "soplax:preroll:interaction") {
       window.clearTimeout(timer);
       status.hidden = true;
