@@ -277,3 +277,92 @@ class IngestaAPITests(TestCase):
         self.assertIsNotNone(video.fecha_publicacion)
         self.assertTrue(Videos.objects.publicos().filter(pk=video_id).exists())
         self.assertEqual(video.marcadores.first().estado, EstadoRevision.APROBADO)
+
+    def test_video_thumbnail_update_replaces_cover_as_webp(self):
+        uploaded = self.upload(data=self.video_data(actores=[], marcadores=[]))
+        self.assertEqual(uploaded.status_code, 201, uploaded.content)
+        video_id = uploaded.json()["id"]
+        video = Videos.objects.get(pk=video_id)
+        old_name = video.miniatura.name
+        url = reverse("api_video_miniatura", args=[video_id])
+
+        denied = self.client.post(url, {"miniatura": png()}, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")
+        self.assertEqual(denied.status_code, 403)
+
+        self.user.user_permissions.add(Permission.objects.get(codename="change_videos"))
+        response = self.client.post(url, {"miniatura": png()}, HTTP_AUTHORIZATION=f"Bearer {TOKEN}")
+        self.assertEqual(response.status_code, 200, response.content)
+        new_name = response.json()["miniatura"]
+        self.assertNotEqual(new_name, old_name)
+        video.refresh_from_db()
+        self.assertEqual(video.miniatura.name, new_name)
+        with video.miniatura.open("rb") as file, Image.open(file) as image:
+            self.assertEqual(image.format, "WEBP")
+
+    def test_theporndb_import_creates_new_categories_adds_missing_tags_and_approves_all_markers(self):
+        existing_cat = Categoria.objects.create(nombre="Anal")
+        uploaded = self.upload(data=self.video_data(actores=[], marcadores=[]))
+        self.assertEqual(uploaded.status_code, 201, uploaded.content)
+        video_id = uploaded.json()["id"]
+        video = Videos.objects.get(pk=video_id)
+        video.categorias.add(existing_cat)
+
+        url = reverse("api_video_theporndb", args=[video_id])
+        scene_id = "6d3ce58f-f789-4151-be1a-9593249b1cc2"
+        self.user.user_permissions.add(*Permission.objects.filter(codename__in=("change_videos", "change_referenciametadatos")))
+
+        # Primera importación sin auto_aprobar deja etiquetas y marcadores pendientes.
+        initial_payload = {
+            "escena_id": scene_id,
+            "respuesta": {
+                "data": {
+                    "id": scene_id,
+                    "type": "Scene",
+                    "title": "Stolen Panties",
+                    "description": "Escena con varios tags y marcadores.",
+                    "date": "2026-12-01",
+                    "duration": 65,
+                    "tags": [
+                        {"id": 101, "name": "Anal"},
+                        {"id": 102, "name": "Lingerie"},
+                        {"id": 103, "name": "Panties"},
+                        {"id": 104, "name": "Doggy Style"},
+                    ],
+                    "markers": [
+                        {"id": 501, "title": "Intro", "start_time": 0, "end_time": 12.6},
+                        {"id": 502, "primary_tag": {"name": "Climax"}, "seconds": 40.2, "end_seconds": 64},
+                        {"title": "Sin ID", "seconds": 20, "end_seconds": 0},
+                    ],
+                }
+            },
+            "completar_vacios": True,
+            "aplicar": True,
+            "auto_aprobar": False,
+        }
+        first = self.client.post(
+            url, json.dumps(initial_payload), content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(first.status_code, 200, first.content)
+        self.assertEqual(sorted(first.json()["etiquetas_pendientes"]), ["Anal", "Doggy Style", "Lingerie", "Panties"])
+        self.assertEqual(video.marcadores.filter(estado=EstadoRevision.PENDIENTE).count(), 3)
+
+        # Segunda importación con auto_aprobar=True crea categorías/posturas faltantes, las suma al video y aprueba marcadores.
+        second = self.client.post(
+            url, json.dumps({**initial_payload, "auto_aprobar": True}),
+            content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {TOKEN}",
+        )
+        self.assertEqual(second.status_code, 200, second.content)
+        body = second.json()
+        self.assertEqual(body["etiquetas_pendientes"], [])
+        self.assertEqual(body["categorias"], 3)
+        self.assertEqual(body["posturas"], 1)
+        self.assertEqual(body["marcadores"], 3)
+
+        video.refresh_from_db()
+        self.assertEqual(set(video.categorias.values_list("nombre", flat=True)), {"Anal", "Lingerie", "Panties"})
+        self.assertEqual(set(video.posturas.values_list("nombre", flat=True)), {"Perrito"})
+        self.assertEqual(video.marcadores.filter(estado=EstadoRevision.APROBADO).count(), 3)
+        climax = video.marcadores.get(titulo="Climax")
+        self.assertEqual((climax.inicio, climax.fin), (40, 60))
+        no_id = video.marcadores.get(titulo="Sin ID")
+        self.assertEqual((no_id.inicio, no_id.fin), (20, None))

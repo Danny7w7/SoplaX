@@ -268,11 +268,15 @@ def importar_theporndb_video(request, video_id):
         payload = json.loads(body)
     except (ValueError, RecursionError):
         raise EntradaIngestaError("El cuerpo debe ser un objeto JSON válido.") from None
-    allowed_keys = {"escena_id", "respuesta", "completar_vacios", "aplicar", "auto_aprobar", "publicar", "referencia_derechos"}
+    allowed_keys = {
+        "escena_id", "respuesta", "marcadores", "completar_vacios", "aplicar", "auto_aprobar", "publicar",
+        "referencia_derechos",
+    }
     if not isinstance(payload, dict) or payload.keys() - allowed_keys:
         raise EntradaIngestaError("El cuerpo contiene campos no admitidos.")
     scene_id = payload.get("escena_id")
     raw_response = payload.get("respuesta")
+    extra_markers = payload.get("marcadores")
     complete = payload.get("completar_vacios", True)
     apply_changes = payload.get("aplicar", True)
     auto_approve = payload.get("auto_aprobar", False)
@@ -280,6 +284,8 @@ def importar_theporndb_video(request, video_id):
     rights_ref = payload.get("referencia_derechos", "")
     if not isinstance(scene_id, str) or not isinstance(raw_response, dict):
         raise EntradaIngestaError("Envía escena_id (UUID) y respuesta (objeto JSON de ThePornDB).")
+    if extra_markers is not None and not isinstance(extra_markers, list):
+        raise EntradaIngestaError("marcadores debe ser una lista.")
     if not all(type(flag) is bool for flag in (complete, apply_changes, auto_approve, publish)):
         raise EntradaIngestaError("completar_vacios, aplicar, auto_aprobar y publicar deben ser booleanos.")
     if not isinstance(rights_ref, str) or len(rights_ref) > 240:
@@ -291,7 +297,14 @@ def importar_theporndb_video(request, video_id):
     if video is None:
         return not_found()
     try:
-        scene = parse_scene(raw_response, source_id(scene_id))
+        scene_payload = raw_response
+        if extra_markers is not None:
+            scene_data = raw_response.get("data")
+            if isinstance(scene_data, dict):
+                scene_payload = {**raw_response, "data": {**scene_data, "markers": extra_markers}}
+            else:
+                scene_payload = {**raw_response, "markers": extra_markers}
+        scene = parse_scene(scene_payload, source_id(scene_id))
     except ThePornDBError as exc:
         return error("validacion", str(exc), status=422)
 
@@ -347,9 +360,55 @@ def importar_theporndb_video(request, video_id):
         "altas": added,
         "cambios": changed,
         "vinculos": links,
+        "categorias": video.categorias.count(),
+        "posturas": video.posturas.count(),
+        "marcadores": video.marcadores.count(),
         "etiquetas_pendientes": plan.pending_labels,
         "coincidencias": sorted(plan.matches),
     })
+
+
+class MiniaturaVideoIngestaForm(forms.Form):
+    miniatura = forms.FileField()
+
+    def clean_miniatura(self):
+        return validate_thumbnail_upload(self.cleaned_data["miniatura"])
+
+
+@api_access
+@require_POST
+def actualizar_miniatura_video(request, video_id):
+    user = request.ingest_user
+    if not user.has_perm("app.change_videos"):
+        return forbidden()
+    if request.content_type != "multipart/form-data":
+        return multipart_error()
+    rechazar_archivos_extra(request, {"miniatura"})
+    video = Videos.objects.filter(pk=video_id).first()
+    if video is None:
+        return not_found()
+    form = MiniaturaVideoIngestaForm(files=request.FILES)
+    if not form.is_valid():
+        return error("validacion", "Revisa la miniatura enviada.", status=422, campos=form.errors.get_json_data())
+
+    old_storage = video.miniatura.storage if video.miniatura else None
+    old_name = video.miniatura.name if video.miniatura else ""
+    video.miniatura = form.cleaned_data["miniatura"]
+    using = router.db_for_write(Videos)
+    with store_video_uploads(video, fields=("miniatura",)), transaction.atomic(using=using):
+        video.save(update_fields=["miniatura"], using=using)
+        LogEntry.objects.log_actions(
+            user_id=user.pk,
+            queryset=[video],
+            action_flag=CHANGE,
+            change_message="Actualización de miniatura mediante API.",
+        )
+    if old_storage and old_name and old_name != video.miniatura.name:
+        try:
+            old_storage.delete(old_name)
+        except Exception:
+            logger.exception("No se pudo eliminar la miniatura anterior %s.", old_name)
+    return JsonResponse({"video_id": video.pk, "miniatura": video.miniatura.name})
 
 
 class FotoActorIngestaForm(forms.ModelForm):

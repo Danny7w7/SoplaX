@@ -170,6 +170,31 @@ def integer(value, minimum=0, maximum=MAX_SECONDS):
     return value if type(value) is int and minimum <= value <= maximum else None
 
 
+def seconds_value(value, minimum=0, maximum=MAX_SECONDS):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, float):
+        if value != value or value in (float("inf"), float("-inf")):
+            return None
+        number = round(value)
+    elif isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        try:
+            parsed = float(raw)
+        except ValueError:
+            return None
+        if parsed != parsed or parsed in (float("inf"), float("-inf")):
+            return None
+        number = round(parsed)
+    else:
+        return None
+    return number if minimum <= number <= maximum else None
+
+
 def rating(value):
     return value if type(value) in (int, float) and 0 <= value <= 5 else None
 
@@ -213,15 +238,38 @@ def distinct_resources(items):
 def parse_markers(value, duration):
     markers = {}
     for item in rows(value, "marcadores"):
-        marker_id = integer(item.get("id"), minimum=1, maximum=2**63 - 1)
-        start, end = integer(item.get("start_time")), item.get("end_time")
-        if (
-            marker_id is None or marker_id in markers or start is None or duration and start >= duration
-            or end is not None and (integer(end) is None or end < start or duration and end > duration)
-        ):
+        raw_start = item.get("start_time") if item.get("start_time") is not None else item.get("seconds")
+        raw_end = item.get("end_time") if item.get("end_time") is not None else item.get("end_seconds")
+        start = seconds_value(raw_start)
+        if raw_end in (None, ""):
+            end = None
+        else:
+            end = seconds_value(raw_end)
+            if end is None:
+                raise ThePornDBError("La escena contiene un marcador con intervalo inválido.")
+            if end == 0 and start is not None and start > 0:
+                end = None
+        primary_tag = item.get("primary_tag")
+        fallback_title = primary_tag.get("name") if isinstance(primary_tag, dict) else ""
+        title = required_text(item.get("title") or fallback_title, "título de marcador", 200)
+        raw_id = item.get("id")
+        if type(raw_id) is int and 1 <= raw_id <= 2**63 - 1:
+            marker_id = str(raw_id)
+        elif isinstance(raw_id, str) and text(raw_id, 160):
+            marker_id = text(raw_id, 160)
+        elif raw_id is None:
+            marker_id = f"{start}:{end if end is not None else ''}:{title[:100]}"[:160]
+        else:
+            raise ThePornDBError("La escena contiene un marcador con ID inválido.")
+        if start is None or marker_id in markers or (end is not None and end < start):
             raise ThePornDBError("La escena contiene un marcador con ID o intervalo inválido.")
+        if duration:
+            if start >= duration:
+                continue
+            if end is not None and end > duration:
+                end = duration
         markers[marker_id] = {
-            "id": str(marker_id), "titulo": required_text(item.get("title"), "título de marcador", 200),
+            "id": marker_id, "titulo": title,
             "inicio": start, "fin": end, "creado": iso_date(item.get("created_at"), parse_datetime),
         }
     return sorted(markers.values(), key=lambda marker: (marker["inicio"], marker["id"]))
@@ -346,7 +394,10 @@ def parse_scene(payload, identifier):
         tags[tag_id] = {"id": tag_id, "nombre": name,
                         "datos": {"uuid": external_uuid or None, "id_numerico": external_number}}
 
-    markers = parse_markers(data.get("markers"), duration)
+    raw_markers = data.get("markers")
+    if raw_markers is None:
+        raw_markers = payload.get("markers")
+    markers = parse_markers(raw_markers, duration)
     return {
         "proveedor": PROVEEDOR, "id": identifier, "nombre": title,
         "datos": {

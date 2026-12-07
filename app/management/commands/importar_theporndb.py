@@ -27,6 +27,7 @@ class Command(BaseCommand):
         parser.add_argument("--escena", required=True, help="UUID de la escena de ThePornDB.")
         parser.add_argument("--archivo", help="Respuesta JSON local. Sin este argumento se consulta la API.")
         parser.add_argument("--completar-vacios", action="store_true", help="Incluye en el plan campos editoriales vacíos.")
+        parser.add_argument("--auto-aprobar", action="store_true", help="Crea categorías nuevas y aprueba metadatos y marcadores.")
         parser.add_argument("--usuario", help="Nombre del administrador que firma la aplicación en el historial.")
         mode = parser.add_mutually_exclusive_group()
         mode.add_argument("--dry-run", action="store_true", help="Consulta y muestra el plan sin escrituras.")
@@ -43,11 +44,12 @@ class Command(BaseCommand):
 
         target = (scene, options["video"], options["titulo_esperado"])
         complete = options["completar_vacios"]
+        auto_approve = options["auto_aprobar"]
         try:
             operator = resolve_operator(options["usuario"])
             if apply:
                 with transaction.atomic():
-                    plan = plan_import(*target, lock=True, complete=complete)
+                    plan = plan_import(*target, lock=True, complete=complete, auto_approve=auto_approve)
                     plan.apply()
                     if operator and (plan.records or plan.relations):
                         LogEntry.objects.log_actions(
@@ -55,7 +57,7 @@ class Command(BaseCommand):
                             action_flag=CHANGE, change_message=f"Importación {scene['proveedor']}. {plan.summary()}",
                         )
             else:
-                plan = plan_import(*target, complete=complete)
+                plan = plan_import(*target, complete=complete, auto_approve=auto_approve)
         except DatabaseError:
             message = "Se revirtieron los cambios." if apply else "No se pudo preparar el plan."
             raise CommandError(f"{message} Comprueba la base y sus migraciones antes de volver a simular.") from None

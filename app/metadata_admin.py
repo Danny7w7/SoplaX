@@ -239,6 +239,10 @@ class ConsultaMetadatosForm(forms.Form):
     titulo = forms.CharField(max_length=100, label="Título actual exacto")
     escena = forms.UUIDField(label="UUID de la escena en ThePornDB")
     completar = forms.BooleanField(required=False, label="Completar campos locales vacíos")
+    auto_aprobar = forms.BooleanField(
+        required=False,
+        label="Crear categorías nuevas y aprobar metadatos y marcadores automáticamente",
+    )
 
 
 @admin.register(ReferenciaMetadatos)
@@ -276,12 +280,14 @@ class ReferenciaMetadatosAdmin(admin.ModelAdmin):
                 digest = sha256(json.dumps(scene, sort_keys=True).encode()).hexdigest()
                 target = (scene, data["video"], data["titulo"])
                 with transaction.atomic() if apply else nullcontext():
-                    plan = plan_import(*target, lock=apply, complete=data["completar"])
+                    plan = plan_import(
+                        *target, lock=apply, complete=data["completar"], auto_approve=data["auto_aprobar"]
+                    )
                     output = StringIO()
                     plan.report(output, applied=False)
                     proposed = output.getvalue().splitlines()
                     current = [request.user.pk, data["video"], data["titulo"], data["completar"],
-                               digest, sha256(output.getvalue().encode()).hexdigest()]
+                               data["auto_aprobar"], digest, sha256(output.getvalue().encode()).hexdigest()]
                     if apply:
                         if signature != current:
                             raise CommandError("El plan cambió. Genera otra simulación antes de aplicar.")

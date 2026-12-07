@@ -39,7 +39,14 @@ class ImportPlan:
 
     def link(self, related, items):
         existing = set(related.values_list("pk", flat=True))
-        additions = [item for item in items if item.pk not in existing]
+        additions, seen = [], set()
+        for item in items:
+            identity = ("pk", item.pk) if item.pk is not None else ("obj", id(item))
+            if identity in seen:
+                continue
+            seen.add(identity)
+            if item.pk is None or item.pk not in existing:
+                additions.append(item)
         if additions:
             self.relations.append((related, additions))
 
@@ -90,7 +97,10 @@ def source_reference(plan, refs, provider, kind, entry, *, auto_approve=False, *
     key = kind, entry["id"]
     reference = refs.get(key)
     should_approve = auto_approve and (
-        kind != "etiqueta" or owner.get("categoria") is not None or owner.get("postura") is not None
+        kind != "etiqueta"
+        or owner.get("categoria") is not None
+        or owner.get("postura") is not None
+        or (reference is not None and (reference.categoria_id is not None or reference.postura_id is not None))
     )
     if reference is None:
         extra = {"estado": EstadoRevision.APROBADO} if should_approve else {}
@@ -101,6 +111,11 @@ def source_reference(plan, refs, provider, kind, entry, *, auto_approve=False, *
         plan.save(reference)
     else:
         changes = {"nombre": entry["nombre"], "datos": entry["datos"]}
+        if kind == "etiqueta":
+            if owner.get("categoria") is not None and reference.categoria_id is None and reference.postura_id is None:
+                changes["categoria"] = owner["categoria"]
+            elif owner.get("postura") is not None and reference.postura_id is None and reference.categoria_id is None:
+                changes["postura"] = owner["postura"]
         if should_approve and reference.estado == EstadoRevision.PENDIENTE:
             changes["estado"] = EstadoRevision.APROBADO
         plan.save(reference, changes)
@@ -261,32 +276,64 @@ def actor_catalog(plan, scene, refs, assets, studios_by_id, *, auto_approve=Fals
 
 
 def tag_catalog(plan, scene, refs, *, auto_approve=False):
-    categories, positions = name_index(Categoria.objects.all()), name_index(Postura.objects.all())
+    all_categories = list(Categoria.objects.all())
+    all_positions = list(Postura.objects.all())
+    categories, positions = name_index(all_categories), name_index(all_positions)
+    category_exact = {item.nombre.casefold(): item for item in all_categories}
+    position_exact = {item.nombre.casefold(): item for item in all_positions}
     mapped_categories, mapped_positions = {}, {}
     for item in scene["etiquetas"]:
         tag = refs.get(("etiqueta", item["id"]))
         suggested = {}
-        if tag is None:
+        needs_mapping = tag is None or (
+            auto_approve
+            and tag.estado == EstadoRevision.PENDIENTE
+            and tag.categoria_id is None
+            and tag.postura_id is None
+        )
+        if needs_mapping:
             key = nombre_normalizado(item["nombre"])
-            cat = categories.get(nombre_normalizado(CATEGORIAS.get(key, item["nombre"])), [])
-            position = positions.get(nombre_normalizado(POSTURAS.get(key, item["nombre"])), [])
+            cat_label = CATEGORIAS.get(key, item["nombre"]).strip()[:100].strip()
+            pos_label = POSTURAS.get(key, item["nombre"]).strip()[:100].strip()
+            cat = categories.get(nombre_normalizado(cat_label), [])
+            position = positions.get(nombre_normalizado(pos_label), [])
             if len(cat) == 1 and not position:
                 suggested["categoria"] = cat[0]
             elif len(position) == 1 and not cat:
                 suggested["postura"] = position[0]
+            elif auto_approve:
+                if key in POSTURAS and pos_label:
+                    created_pos = position_exact.get(pos_label.casefold())
+                    if created_pos is None:
+                        created_pos = plan.save(Postura(nombre=pos_label))
+                        position_exact[pos_label.casefold()] = created_pos
+                        positions.setdefault(nombre_normalizado(pos_label), []).append(created_pos)
+                    suggested["postura"] = created_pos
+                elif cat_label:
+                    created_cat = category_exact.get(cat_label.casefold())
+                    if created_cat is None:
+                        created_cat = plan.save(Categoria(nombre=cat_label))
+                        category_exact[cat_label.casefold()] = created_cat
+                        categories.setdefault(nombre_normalizado(cat_label), []).append(created_cat)
+                    suggested["categoria"] = created_cat
         elif auto_approve and tag.estado == EstadoRevision.PENDIENTE and (tag.categoria_id or tag.postura_id):
-            suggested["categoria"] = tag.categoria
-            suggested["postura"] = tag.postura
+            if tag.categoria_id:
+                suggested["categoria"] = tag.categoria
+            elif tag.postura_id:
+                suggested["postura"] = tag.postura
+
         tag = source_reference(
             plan, refs, scene["proveedor"], "etiqueta", item, auto_approve=auto_approve, **suggested
         )
+        resolved_cat = suggested.get("categoria") or (tag.categoria if tag.categoria_id else None)
+        resolved_pos = suggested.get("postura") or (tag.postura if tag.postura_id else None)
         effective_approved = tag.estado == EstadoRevision.APROBADO or (
-            auto_approve and tag.estado == EstadoRevision.PENDIENTE and (tag.categoria_id or tag.postura_id)
+            auto_approve and tag.estado == EstadoRevision.PENDIENTE and (resolved_cat is not None or resolved_pos is not None)
         )
-        if effective_approved and tag.categoria_id:
-            mapped_categories[tag.categoria_id] = tag.categoria
-        elif effective_approved and tag.postura_id:
-            mapped_positions[tag.postura_id] = tag.postura
+        if effective_approved and resolved_cat is not None:
+            mapped_categories[nombre_normalizado(resolved_cat.nombre) or id(resolved_cat)] = resolved_cat
+        elif effective_approved and resolved_pos is not None:
+            mapped_positions[nombre_normalizado(resolved_pos.nombre) or id(resolved_pos)] = resolved_pos
         elif tag.estado not in (EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO):
             plan.pending_labels.append(item["nombre"])
     return list(mapped_categories.values()), list(mapped_positions.values())
@@ -319,36 +366,53 @@ def fill_blanks(plan, video, scene, actors, studio, categories, positions, *, au
         (video.categorias, categories),
         (video.posturas, positions),
     ):
-        if items and not related.exists():
+        if items and (auto_approve or not related.exists()):
             plan.link(related, items)
 
 
 def stage_times_and_hashes(plan, video, source, scene, *, auto_approve=False):
     if source.pk is None:
-        marker_ids, hashes = set(), {}
+        existing_markers, hashes = {}, {}
     else:
-        marker_ids = set(MarcadorVideo.objects.filter(referencia=source).values_list("identificador", flat=True))
+        existing_markers = {row.identificador: row for row in MarcadorVideo.objects.filter(referencia=source)}
         hashes = {(row.algoritmo, row.valor): row for row in HuellaVideo.objects.filter(referencia=source)}
     duration = video.duracion_segundos
     for marker in scene["marcadores"]:
-        if marker["id"] not in marker_ids:
-            can_approve_marker = (
-                auto_approve
-                and bool(video.video)
-                and duration is not None
-                and marker["inicio"] < duration
-                and (marker["fin"] or 0) <= duration
-            )
+        start = marker["inicio"]
+        end = marker["fin"]
+        if duration is not None and end is not None and end > duration and start < duration:
+            end = duration
+        can_approve_marker = (
+            auto_approve
+            and bool(video.video)
+            and duration is not None
+            and start < duration
+            and (end or 0) <= duration
+        )
+        existing = existing_markers.get(marker["id"])
+        if existing is None:
             plan.save(MarcadorVideo(
                 video=video,
                 referencia=source,
                 identificador=marker["id"],
                 titulo=marker["titulo"],
-                inicio=marker["inicio"],
-                fin=marker["fin"],
+                inicio=start,
+                fin=end,
                 estado=EstadoRevision.APROBADO if can_approve_marker else EstadoRevision.PENDIENTE,
                 archivo_validado=video.video.name if can_approve_marker else "",
             ))
+        elif auto_approve and existing.estado == EstadoRevision.PENDIENTE:
+            existing_end = existing.fin
+            if duration is not None and existing_end is not None and existing_end > duration and existing.inicio < duration:
+                existing_end = duration
+            if bool(video.video) and duration is not None and existing.inicio < duration and (existing_end or 0) <= duration:
+                changes = {
+                    "estado": EstadoRevision.APROBADO,
+                    "archivo_validado": video.video.name,
+                }
+                if existing_end != existing.fin:
+                    changes["fin"] = existing_end
+                plan.save(existing, changes)
     duplicate_keys = Q()
     for item in scene["huellas"]:
         kind, value = item["algoritmo"], item["valor"]
