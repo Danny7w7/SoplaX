@@ -129,7 +129,10 @@ class AdLayoutsTests(SimpleTestCase):
             play.watch_banner, play.watch_sidebar, *play.top_slots, *play.bottom_slots, *play.feed_slots,
             *home.top_slots, *home.feed_slots,
         )
-        self.assertEqual(len(slots), 12)
+        self.assertEqual(len(slots), 14)
+        self.assertEqual([item.after for item in home.feed_breaks], [6, 10, 11])
+        zone_ids = [parse_qs(urlsplit(slot.url).query)["idzone"][0] for slot in slots]
+        self.assertEqual(len(zone_ids), len(set(zone_ids)))
         self.assertEqual(
             {
                 (slot.position, slot.device): (slot.format, parse_qs(urlsplit(slot.url).query)["idzone"][0])
@@ -148,10 +151,19 @@ class AdLayoutsTests(SimpleTestCase):
                 ("HOME_TOP_BANNER", "mobile"): ("300x250", "6112658"),
                 ("HOME_FEED_AD", "desktop"): ("native", "6116096"),
                 ("HOME_FEED_AD", "mobile"): ("300x250", "6112662"),
+                ("HOME_FEED_AD_2", "desktop"): ("native", "6125386"),
+                ("HOME_FEED_AD_3", "desktop"): ("native", "6125388"),
             },
         )
         self.assertEqual(play.origins, ("https://a.magsrv.com",))
         self.assertEqual(home.origins, play.origins)
+
+    @override_settings(HOME_ADS=DEFAULT_HOME_ADS)
+    def test_home_feed_breaks_activate_progressively_by_video_count(self):
+        for count, expected_afters in ((5, []), (6, [6]), (9, [6]), (10, [6, 10]), (11, [6, 10]), (12, [6, 10, 11])):
+            with self.subTest(video_count=count):
+                layout = get_home_ad_layout(count)
+                self.assertEqual([item.after for item in layout.feed_breaks], expected_afters)
 
     def test_invalid_variants_do_not_generate_slots_or_origins(self):
         variants = (

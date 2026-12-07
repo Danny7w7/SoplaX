@@ -1,5 +1,6 @@
-/* Paste into ExoClick's Custom CSS field for the 1x1 native zone 6116096 (and set the zone's
-   Background color to #0D0B13 in ExoClick's dashboard to avoid any white flash while loading).
+/* Paste into ExoClick's Custom CSS field for the 1x1 native zones 6116096, 6125386 and 6125388
+   (and set each zone's Background color to #0D0B13 in ExoClick's dashboard to avoid any white flash
+   while loading).
    ExoClick prefixes every rule with "#<widget-id>.msg-native-widget ", so a selector that starts
    with .msg-native-widget never matches. Only the first selector of each rule receives the prefix:
    that is how the rules below reach the widget root and the iframe body. Do not use @media or other

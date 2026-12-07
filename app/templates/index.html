@@ -89,9 +89,11 @@
   <ul class="video-grid" role="list">
     {% for video in videos %}
       <li>{% include "partials/video_card.html" with popunder_trigger=popunder %}</li>
-      {% if forloop.counter == ads.feed_after %}
-        {% include "partials/feed_ad.html" with slots=ads.feed_slots card=True only %}
-      {% endif %}
+      {% for feed_break in ads.feed_breaks %}
+        {% if forloop.parentloop.counter == feed_break.after %}
+          {% include "partials/feed_ad.html" with slots=feed_break.slots card=True only %}
+        {% endif %}
+      {% endfor %}
     {% endfor %}
   </ul>
   {% else %}

@@ -194,3 +194,23 @@ class CatalogPaginationTests(TestCase):
         self.assertEqual(len(second.context["videos"]), 1)
         self.assert_catalog_ads(second, top_banner=False)
         self.assertIn("noindex", CatalogMetadata(second).robots)
+
+    def test_catalog_renders_three_distinct_native_feed_zones_across_rows(self):
+        from project.ad_zones import DEFAULT_HOME_ADS
+
+        self.create_videos(0, 16)
+        with override_settings(HOME_ADS=DEFAULT_HOME_ADS):
+            response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertContains(response, '<li class="ad-grid-item ad-grid-item--card">', count=3)
+        for position, zone_id, expected_videos_before in (
+            ("HOME_FEED_AD", "6116096", 6),
+            ("HOME_FEED_AD_2", "6125386", 10),
+            ("HOME_FEED_AD_3", "6125388", 11),
+        ):
+            marker = f'data-ad-position="{position}" data-ad-device="desktop"'
+            self.assertContains(response, marker, count=1)
+            self.assertContains(response, f'data-ad-url="https://a.magsrv.com/iframe.php?idzone={zone_id}"', count=1)
+            before = html.partition(marker)[0]
+            self.assertEqual(before.count('class="video-card__link"'), expected_videos_before)

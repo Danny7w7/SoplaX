@@ -34,13 +34,26 @@ class AdSlot:
 
 
 @dataclass(frozen=True)
+class FeedBreak:
+    after: int
+    slots: tuple[AdSlot, ...]
+
+
+@dataclass(frozen=True)
 class AdLayout:
     top_slots: tuple[AdSlot, ...] = ()
-    feed_after: int | None = None
-    feed_slots: tuple[AdSlot, ...] = ()
+    feed_breaks: tuple[FeedBreak, ...] = ()
     watch_banner: AdSlot | None = None
     watch_sidebar: AdSlot | None = None
     bottom_slots: tuple[AdSlot, ...] = ()
+
+    @property
+    def feed_after(self):
+        return self.feed_breaks[0].after if self.feed_breaks else None
+
+    @property
+    def feed_slots(self):
+        return tuple(slot for item in self.feed_breaks for slot in item.slots)
 
     @property
     def origins(self):
@@ -53,9 +66,18 @@ HOME_TOP = (
     Placement("HOME_TOP_BANNER", "desktop", ("728x90",)),
     Placement("HOME_TOP_BANNER", "mobile", RECTANGLE),
 )
-HOME_FEED = (
-    Placement("HOME_FEED_AD", "desktop", ("native", *RECTANGLE)),
-    Placement("HOME_FEED_AD", "mobile", RECTANGLE),
+# One native card per desktop row starting on row 2, staggered across columns 3, 4 and 2.
+HOME_FEED_BREAKS = (
+    (6, 6, (
+        Placement("HOME_FEED_AD", "desktop", ("native", *RECTANGLE)),
+        Placement("HOME_FEED_AD", "mobile", RECTANGLE),
+    )),
+    (10, 10, (
+        Placement("HOME_FEED_AD_2", "desktop", ("native", *RECTANGLE)),
+    )),
+    (11, 12, (
+        Placement("HOME_FEED_AD_3", "desktop", ("native", *RECTANGLE)),
+    )),
 )
 # These configuration keys keep the existing ExoClick zones when moving them.
 WATCH_BANNER = Placement("PLAY_TOP_BANNER", "desktop", ("728x90", "970x90"))
@@ -105,9 +127,8 @@ def embed_origin(url):
 def _build_layout(
     configuration,
     video_count,
-    feed,
+    feed_specs,
     *,
-    feed_after,
     top=(),
     watch_banner=None,
     watch_sidebar=None,
@@ -136,13 +157,16 @@ def _build_layout(
             return AdSlot(placement.position, placement.device, ad_format)
         return None
 
-    feed_slots = ()
-    if video_count >= feed_after:
-        feed_slots = tuple(slot for placement in feed if (slot := get_slot(placement)))
+    feed_breaks = []
+    for after, min_videos, placements in feed_specs:
+        if video_count < min_videos:
+            continue
+        slots = tuple(slot for placement in placements if (slot := get_slot(placement)))
+        if slots:
+            feed_breaks.append(FeedBreak(after=after, slots=slots))
     return AdLayout(
         top_slots=tuple(slot for placement in top if (slot := get_slot(placement))),
-        feed_after=feed_after if feed_slots else None,
-        feed_slots=feed_slots,
+        feed_breaks=tuple(feed_breaks),
         watch_banner=get_slot(watch_banner) if watch_banner else None,
         watch_sidebar=get_slot(watch_sidebar) if watch_sidebar else None,
         bottom_slots=tuple(slot for placement in bottom if (slot := get_slot(placement))),
@@ -152,7 +176,7 @@ def _build_layout(
 def get_home_ad_layout(video_count, *, request=None):
     if not ads_allowed(request) or not video_count:
         return AdLayout()
-    return _build_layout(settings.HOME_ADS, video_count, HOME_FEED, feed_after=6, top=HOME_TOP, allow_live_preview=True)
+    return _build_layout(settings.HOME_ADS, video_count, HOME_FEED_BREAKS, top=HOME_TOP, allow_live_preview=True)
 
 
 def get_play_ad_layout(recommendation_count, *, request=None):
@@ -161,8 +185,7 @@ def get_play_ad_layout(recommendation_count, *, request=None):
     return _build_layout(
         settings.PLAY_ADS,
         recommendation_count,
-        PLAY_FEED,
-        feed_after=3,
+        ((3, 3, PLAY_FEED),),
         top=WATCH_MOBILE_BANNER,
         watch_banner=WATCH_BANNER,
         watch_sidebar=WATCH_SIDEBAR,
