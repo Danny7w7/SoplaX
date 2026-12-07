@@ -77,6 +77,26 @@ class ReproduccionesTests(TestCase):
         bucket.refresh_from_db()
         self.assertEqual(bucket.total, 2)
 
+    @override_settings(DISPLAY_VIEWS_BOOST_ENABLED=True)
+    def test_display_views_boost_is_variable_consistent_across_pages_and_preserves_real_studio_stats(self):
+        from ..reproducciones import visitas_estimadas
+        from ..templatetags.soplax import reproducciones as fmt_views
+
+        other = Videos.objects.create(nombre="Segundo video", video="sample2.mp4", visitas=0)
+        expected_one = visitas_estimadas(self.video.pk, 0)
+        expected_two = visitas_estimadas(other.pk, 0)
+        self.assertGreaterEqual(expected_one, 280)
+        self.assertNotEqual(expected_one, expected_two)
+
+        home = self.client.get(reverse("home"))
+        play = self.client.get(self.video.get_absolute_url())
+        self.assertContains(home, fmt_views(expected_one))
+        self.assertContains(play, fmt_views(expected_one))
+
+        # Las reproducciones reales se siguen sumando encima sin alterar la BD real.
+        ReproduccionesDiarias.objects.create(video=self.video, dia=timezone.now().date(), total=5)
+        self.assertEqual(visitas_estimadas(self.video.pk, 5), expected_one + 5)
+
 
 @skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL for concurrent writes.")
 class ReproduccionesConcurrentesTests(TransactionTestCase):

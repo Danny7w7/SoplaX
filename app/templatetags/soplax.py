@@ -6,6 +6,8 @@ from django.urls import reverse
 from django.utils.formats import get_format
 from django.utils.translation import gettext as _, override
 
+from app.reproducciones import visitas_publicas_video
+
 
 register = template.Library()
 
@@ -49,6 +51,11 @@ def vistas(value):
 @register.filter
 def reproducciones(value):
     return _contador_compacto(value, _("view"), _("views"), get_format("DECIMAL_SEPARATOR"))
+
+
+@register.filter
+def vistas_publicas(video):
+    return reproducciones(visitas_publicas_video(video))
 
 
 def _contador_compacto(value, singular, plural, decimal_separator=","):

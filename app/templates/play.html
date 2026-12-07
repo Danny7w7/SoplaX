@@ -138,7 +138,7 @@
       <h1 class="watch__title" id="video-title">{{ video.nombre }}</h1>
       <div class="watch__details">
         <ul class="watch__meta" role="list">
-          <li>{{ video.reproducciones|reproducciones }}</li>
+          <li>{{ video|vistas_publicas }}</li>
           {% if video.idioma %}<li>{{ video.idioma }}</li>{% endif %}
           {% if video.estudio.estado == "aprobado" %}<li>{{ video.estudio }}{% if video.estudio.red.estado == "aprobado" %} · {{ video.estudio.red }}{% endif %}</li>{% endif %}
           {% if video.fecha_estreno %}<li><time datetime="{{ video.fecha_estreno|date:'Y-m-d' }}">{{ video.fecha_estreno|date:"j F Y" }}</time></li>{% endif %}

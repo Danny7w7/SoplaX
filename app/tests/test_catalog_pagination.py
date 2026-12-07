@@ -132,7 +132,31 @@ class CatalogPaginationTests(TestCase):
                     path = metadata.links["next"]
                 else:
                     self.assertNotIn("next", metadata.links)
-        self.assertEqual(seen_ids, expected_ids)
+        self.assertEqual(len(seen_ids), len(expected_ids))
+        self.assertCountEqual(seen_ids, expected_ids)
+
+    def test_home_places_newest_videos_at_the_top_and_mixes_most_viewed(self):
+        older_popular = Videos.objects.create(nombre="Popular antiguo", video="upload/videos/p1.mp4", visitas=9000)
+        second_popular = Videos.objects.create(nombre="Segundo popular", video="upload/videos/p2.mp4", visitas=5000)
+        mid = [
+            Videos.objects.create(nombre=f"Intermedio {idx}", video="upload/videos/m.mp4", visitas=10)
+            for idx in range(5)
+        ]
+        newest = [
+            Videos.objects.create(nombre=f"Nuevo {idx}", video="upload/videos/n.mp4", visitas=0)
+            for idx in range(4)
+        ]
+        response = self.client.get(reverse("home"))
+        self.assertEqual(response.status_code, 200)
+        ordered = [video.pk for video in response.context["videos"]]
+        # Los 3 más nuevos siempre encabezan el inicio.
+        self.assertEqual(ordered[:3], [newest[3].pk, newest[2].pk, newest[1].pk])
+        # Los más vistos entran mezclados justo después de los más nuevos.
+        self.assertEqual(ordered[3:5], [older_popular.pk, second_popular.pk])
+        # El resto sigue intercalando nuevos y otros sin duplicados.
+        self.assertIn(newest[0].pk, ordered[5:])
+        self.assertEqual(len(ordered), len(set(ordered)))
+        self.assertEqual(len(ordered), 2 + len(mid) + len(newest))
 
     def test_catalog_canonical_normalizes_first_page_and_invalid_pages_are_404(self):
         self.create_videos(0, 25)

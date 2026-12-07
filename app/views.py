@@ -35,7 +35,7 @@ from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
 from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
 from .popunder import popunder_configuration
-from .reproducciones import con_reproducciones, token_reproduccion
+from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, token_reproduccion
 from .video_previews import queue_video_preview
 from .video_markers import editor_marcadores, guardar_marcadores
 from .seo.metadata import SEOContext, resolve as resolve_seo
@@ -88,7 +88,7 @@ def index(request):
         query = request.POST.get("search", "").strip()[:100]
         return redirect(_catalog_url(query=query))
     query = request.GET.get("search", "").strip()[:100]
-    results = con_reproducciones(Videos.objects.publicos().order_by("pk"))
+    results = con_reproducciones(Videos.objects.publicos())
     if query:
         searchable_title = F("nombre")
         for char, replacement in TITLE_SEARCH_REPLACEMENTS.items():
@@ -97,6 +97,9 @@ def index(request):
         for term in query.split():
             normalized_term = term.translate(TITLE_SEARCH_TRANSLATION) or term
             results = results.filter(searchable_title__icontains=normalized_term)
+        results = results.order_by(F("fecha_publicacion").desc(nulls_last=True), "-pk")
+    else:
+        results = ordenar_catalogo_inicio(results)
 
     try:
         page = Paginator(results, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))

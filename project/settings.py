@@ -39,6 +39,7 @@ DEBUG = DEVELOPMENT
 # Visual protection is opt-out per browser; live advertising is opt-in locally.
 SFW_ENABLED = os.getenv("SOPLAX_SFW_ENABLED", "1") == "1"
 ADS_ENABLED = os.getenv("SOPLAX_ADS_ENABLED", "0" if DEVELOPMENT else "1") == "1"
+DISPLAY_VIEWS_BOOST_ENABLED = os.getenv("SOPLAX_DISPLAY_VIEWS_BOOST", "0" if DEVELOPMENT else "1") == "1"
 
 # Browser-side deterrents. Keep management and account recovery independent.
 ACCESS_GATE_ENABLED = os.getenv("SOPLAX_ACCESS_GATE_ENABLED", "0" if DEVELOPMENT else "1") == "1"

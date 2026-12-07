@@ -244,7 +244,7 @@ class CatalogSecurityTests(TestCase):
 
         for query, expected in (
             ("  RIO   excurs  ", [titles[24]]),
-            ("río", [titles[24], titles[26]]),
+            ("río", [titles[26], titles[24]]),
             ("río inexistente", []),
         ):
             with self.subTest(query=query):

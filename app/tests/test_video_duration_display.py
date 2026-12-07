@@ -7,12 +7,11 @@ from ..models import Videos
 class VideoDurationDisplayTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.featured = Videos.objects.create(
-            nombre="Video destacado",
-            video="upload/videos/featured.mp4",
-            miniatura="upload/Miniaturas/Premium/featured.webp",
+        Videos.objects.create(
+            nombre="Video anterior",
+            video="upload/videos/legacy.mp4",
+            miniatura="upload/Miniaturas/Premium/legacy.webp",
             visitas=0,
-            duracion_segundos=487,
         )
         cls.long_video = Videos.objects.create(
             nombre="Video largo sin miniatura",
@@ -20,11 +19,12 @@ class VideoDurationDisplayTests(TestCase):
             visitas=0,
             duracion_segundos=3735,
         )
-        Videos.objects.create(
-            nombre="Video anterior",
-            video="upload/videos/legacy.mp4",
-            miniatura="upload/Miniaturas/Premium/legacy.webp",
+        cls.featured = Videos.objects.create(
+            nombre="Video destacado",
+            video="upload/videos/featured.mp4",
+            miniatura="upload/Miniaturas/Premium/featured.webp",
             visitas=0,
+            duracion_segundos=487,
         )
 
     def assert_duration(self, response, element_id, seconds, label):
