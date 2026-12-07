@@ -248,6 +248,8 @@ class IngestaAPITests(TestCase):
             "aplicar": True,
             "auto_aprobar": True,
             "publicar": True,
+            "nombre": "Auto Published Scene - Auto Studio",
+            "descripcion": "Descripción actualizada vía API",
         }
 
         # Sin permiso change_derechosvideo, publicar=True responde 403.
@@ -268,6 +270,8 @@ class IngestaAPITests(TestCase):
         self.assertGreater(body["vinculos"], 0)
 
         video = Videos.objects.select_related("estudio", "derechos").get(pk=video_id)
+        self.assertEqual(video.nombre, "Auto Published Scene - Auto Studio")
+        self.assertEqual(video.descripcion, "Descripción actualizada vía API")
         self.assertEqual(video.estudio.nombre, "Auto Studio")
         self.assertEqual(video.estudio.estado, EstadoRevision.APROBADO)
         self.assertEqual([actor.nombre for actor in video.actores.all()], ["Alex Auto"])

@@ -270,7 +270,7 @@ def importar_theporndb_video(request, video_id):
         raise EntradaIngestaError("El cuerpo debe ser un objeto JSON válido.") from None
     allowed_keys = {
         "escena_id", "respuesta", "marcadores", "completar_vacios", "aplicar", "auto_aprobar", "publicar",
-        "referencia_derechos",
+        "referencia_derechos", "nombre", "descripcion",
     }
     if not isinstance(payload, dict) or payload.keys() - allowed_keys:
         raise EntradaIngestaError("El cuerpo contiene campos no admitidos.")
@@ -282,6 +282,8 @@ def importar_theporndb_video(request, video_id):
     auto_approve = payload.get("auto_aprobar", False)
     publish = payload.get("publicar", False)
     rights_ref = payload.get("referencia_derechos", "")
+    new_name = payload.get("nombre")
+    new_description = payload.get("descripcion")
     if not isinstance(scene_id, str) or not isinstance(raw_response, dict):
         raise EntradaIngestaError("Envía escena_id (UUID) y respuesta (objeto JSON de ThePornDB).")
     if extra_markers is not None and not isinstance(extra_markers, list):
@@ -290,6 +292,12 @@ def importar_theporndb_video(request, video_id):
         raise EntradaIngestaError("completar_vacios, aplicar, auto_aprobar y publicar deben ser booleanos.")
     if not isinstance(rights_ref, str) or len(rights_ref) > 240:
         raise EntradaIngestaError("referencia_derechos debe ser un texto de hasta 240 caracteres.")
+    if new_name is not None and (not isinstance(new_name, str) or not new_name.strip() or len(new_name.strip()) > 100):
+        raise EntradaIngestaError("nombre debe ser un texto no vacío de hasta 100 caracteres.")
+    if new_description is not None and (
+        not isinstance(new_description, str) or not new_description.strip() or len(new_description.strip()) > 1000
+    ):
+        raise EntradaIngestaError("descripcion debe ser un texto no vacío de hasta 1000 caracteres.")
     if publish and not user.has_perm("app.change_derechosvideo"):
         return forbidden()
 
@@ -316,6 +324,17 @@ def importar_theporndb_video(request, video_id):
                     scene, video.pk, video.nombre, lock=True, complete=complete, auto_approve=auto_approve
                 )
                 plan.apply()
+                text_updates = []
+                if new_name is not None or new_description is not None:
+                    video.refresh_from_db(using=using)
+                    if new_name is not None and video.nombre != new_name.strip():
+                        video.nombre = new_name.strip()
+                        text_updates.append("nombre")
+                    if new_description is not None and video.descripcion != new_description.strip():
+                        video.descripcion = new_description.strip()
+                        text_updates.append("descripcion")
+                    if text_updates:
+                        video.save(update_fields=text_updates, using=using)
                 if publish:
                     video.refresh_from_db(using=using)
                     reference_label = rights_ref.strip() or f"API ThePornDB · {scene['id']}"
@@ -333,7 +352,7 @@ def importar_theporndb_video(request, video_id):
                     if video.fecha_publicacion is None:
                         video.fecha_publicacion = timezone.now()
                         video.save(update_fields=["fecha_publicacion"], using=using)
-                if plan.records or plan.relations or publish:
+                if plan.records or plan.relations or publish or text_updates:
                     suffix = " Publicado." if publish else ""
                     LogEntry.objects.log_actions(
                         user_id=user.pk,
