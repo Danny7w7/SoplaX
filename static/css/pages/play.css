@@ -580,11 +580,48 @@
 
   .watch__tags {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-    gap: var(--space-5);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space-4) var(--space-6);
+    padding-block: var(--space-4);
+    border-block: 1px solid var(--color-border);
+  }
+
+  .tag-group--wide {
+    grid-column: 1 / -1;
+  }
+
+  .tag-group__count {
+    font-weight: var(--font-weight-medium);
+    font-variant-numeric: tabular-nums;
   }
 
   .tag-group dd {
     margin: 0;
+  }
+
+  .watch__tags .chips.is-collapsed .chip--extra {
+    display: none;
+  }
+
+  .chip-toggle-item[hidden] {
+    display: none;
+  }
+
+  .chip--toggle {
+    border-color: var(--color-border-strong);
+    background: var(--color-primary-subtle);
+    color: var(--color-accent);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .chip--toggle:hover {
+    border-color: var(--color-accent);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
   }
 }

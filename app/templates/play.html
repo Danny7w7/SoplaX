@@ -152,12 +152,6 @@
     {% with categorias=video.categorias.all actores=video.actores.all posturas=video.posturas.all %}
       {% if categorias or actores or posturas %}
         <dl class="watch__tags">
-          {% if categorias %}
-            <div class="tag-group">
-              <dt>{% translate "Categories" %}</dt>
-              <dd><ul class="chips" role="list">{% for item in categorias %}<li class="chip">{{ item }}</li>{% endfor %}</ul></dd>
-            </div>
-          {% endif %}
           {% if actores %}
             <div class="tag-group">
               <dt>{% translate "Performers" %}</dt>
@@ -174,6 +168,28 @@
               <dt>{% translate "Positions" %}</dt>
               <dd><ul class="chips" role="list">{% for item in posturas %}<li class="chip">{{ item }}</li>{% endfor %}</ul></dd>
             </div>
+          {% endif %}
+          {% if categorias %}
+            {% with total_categorias=categorias|length %}
+            <div class="tag-group tag-group--wide">
+              <dt>{% translate "Categories" %}{% if total_categorias > 12 %} <span class="tag-group__count">({{ total_categorias }})</span>{% endif %}</dt>
+              <dd>
+                <ul class="chips" id="video-categories" role="list"{% if total_categorias > 12 %} data-chips-collapse{% endif %}>
+                  {% for item in categorias %}
+                    <li class="chip{% if total_categorias > 12 and forloop.counter > 10 %} chip--extra{% endif %}">{{ item }}</li>
+                  {% endfor %}
+                  {% if total_categorias > 12 %}
+                    <li class="chip-toggle-item" data-chips-toggle-item hidden>
+                      <button class="chip chip--toggle" type="button" aria-expanded="false" aria-controls="video-categories"
+                              data-chips-toggle data-show-less="{% translate 'Show less' %}">
+                        +{{ total_categorias|add:"-10" }} · {% translate "Show more" %}
+                      </button>
+                    </li>
+                  {% endif %}
+                </ul>
+              </dd>
+            </div>
+            {% endwith %}
           {% endif %}
         </dl>
       {% endif %}

@@ -278,6 +278,26 @@ class CatalogSecurityTests(TestCase):
         self.assertEqual(video.visitas, 2)
         self.assertEqual(self.client.get(reverse("play", args=[video.pk + 1])).status_code, 404)
 
+    def test_watch_page_collapses_large_category_lists_and_spans_full_width(self):
+        from ..models import Categoria
+
+        video = Videos.objects.create(nombre="Video con muchas categorías", video="upload/videos/tags.mp4", visitas=0)
+        few = Categoria.objects.bulk_create([Categoria(nombre=f"Tag {i}") for i in range(1, 5)])
+        video.categorias.add(*few)
+
+        small = self.client.get(video.get_absolute_url())
+        self.assertContains(small, "tag-group--wide")
+        self.assertNotContains(small, "data-chips-collapse")
+
+        more = Categoria.objects.bulk_create([Categoria(nombre=f"Tag {i}") for i in range(5, 17)])
+        video.categorias.add(*more)
+
+        large = self.client.get(video.get_absolute_url())
+        self.assertContains(large, "data-chips-collapse")
+        self.assertContains(large, 'class="chip chip--extra"', count=6)
+        self.assertContains(large, "+6 · Show more")
+        self.assertContains(large, 'aria-controls="video-categories"')
+
 
 class FrontendTests(TestCase):
     def test_pages_use_native_design_system(self):

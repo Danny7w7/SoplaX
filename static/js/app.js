@@ -328,3 +328,22 @@ document.querySelectorAll('.field__control input[type="password"]').forEach((inp
 document.querySelectorAll("[data-dismiss-toast]").forEach((button) => {
   button.addEventListener("click", () => button.closest(".toast")?.remove());
 });
+
+// Listas extensas de etiquetas: colapsa tras las primeras y expande bajo demanda.
+document.querySelectorAll("[data-chips-collapse]").forEach((list) => {
+  const toggleItem = list.querySelector("[data-chips-toggle-item]");
+  const toggle = list.querySelector("[data-chips-toggle]");
+  if (!toggleItem || !toggle) {
+    return;
+  }
+  const showMore = toggle.textContent.trim();
+  const showLess = toggle.dataset.showLess || "Show less";
+  list.classList.add("is-collapsed");
+  toggleItem.hidden = false;
+
+  toggle.addEventListener("click", () => {
+    const expanded = !list.classList.toggle("is-collapsed");
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? showLess : showMore;
+  });
+});
