@@ -543,3 +543,35 @@ class PublicHTMLTests(SEOTestCase):
         expected_es = "Mira Khloe Star Full Scene con Khloe Star de Prime Studio completamente gratis en HD en SoplaX. Escena completa en POV."
         self.assertIn(f'name="description" content="{expected_es}"', es_html)
         self.assertIn(f'<p class="watch__text" id="video-description">{expected_es}</p>', es_html)
+
+    def test_long_video_description_and_actor_bio_are_cleanly_trimmed_for_meta_tags(self):
+        from ..models import Actor, EstadoRevision
+
+        long_video_desc = (
+            "Competition for class president heats up in this full HD scene with non-stop action from start to finish. "
+            "Later the rivals team up for a wild finale that keeps the cameras rolling. "
+            "Estudio: Work Me Harder | Intérpretes: Gem Jewels, Khloe Kapri | Estreno: 2023-08-06 | Etiquetas: Anal, POV"
+        )
+        video = Videos.objects.create(nombre="Long Meta Clip", descripcion=long_video_desc, video="qa/long.mp4", visitas=1)
+        video_resp = self.client.get(video.get_absolute_url())
+        video_html = video_resp.content.decode()
+        video_desc_meta = HeadParser(video_html).matching("meta", "name", "description")[0]["content"]
+        self.assertLessEqual(len(video_desc_meta), 158)
+        self.assertNotIn("Estudio:", video_desc_meta)
+        self.assertNotIn("Intérpretes:", video_desc_meta)
+        self.assertTrue(video_desc_meta.endswith("."))
+        # Full description stays visible in the page body.
+        self.assertIn("wild finale", video_html)
+
+        long_bio = (
+            "Khloe Star is a petite blonde performer known for high-energy scenes across top studios worldwide. "
+            + ("She has starred in dozens of acclaimed full-length HD releases over the past decade. " * 25)
+        )
+        actor = Actor.objects.create(nombre="Khloe Star", biografia=long_bio, estado=EstadoRevision.APROBADO)
+        actor_resp = self.client.get(actor.get_absolute_url())
+        actor_html = actor_resp.content.decode()
+        actor_head = HeadParser(actor_html)
+        actor_desc_meta = actor_head.matching("meta", "name", "description")[0]["content"]
+        self.assertLessEqual(len(actor_desc_meta), 158)
+        self.assertIn("<title>Khloe Star Free HD Porn Videos · SoplaX</title>", actor_html)
+        self.assertIn("dozens of acclaimed", actor_html)

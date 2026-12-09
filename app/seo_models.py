@@ -79,9 +79,21 @@ class SEOTemplate(SEOText, SEOEditable):
         clean_metadata(self, templates=True, page_type=self.page_type)
 
 
+PAGE_KEY_CHOICES = [
+    ("home", "Inicio"),
+    ("popular", "Videos populares"),
+    ("latest", "Videos recientes"),
+    ("categories", "Categorías"),
+    ("actors", "Actores"),
+    ("studios", "Estudios"),
+    ("positions", "Posiciones"),
+    ("privacy", "Privacidad y cookies"),
+]
+
+
 class SEOOverride(SEOText, SEOEditable):
     video = models.OneToOneField("app.Videos", on_delete=models.CASCADE, null=True, blank=True, related_name="seo_override")
-    page_key = models.CharField("Página", max_length=40, blank=True, choices=[(key, value[0]) for key, value in PAGE_REGISTRY.items()])
+    page_key = models.CharField("Página", max_length=40, blank=True, choices=PAGE_KEY_CHOICES)
     active = models.BooleanField("Personalización activa", default=True)
     social_image = models.URLField("Imagen social autorizada", max_length=1000, blank=True)
     image_approved = models.BooleanField("Imagen autorizada, de marca y no explícita", default=False)

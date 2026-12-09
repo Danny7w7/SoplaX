@@ -172,7 +172,7 @@ def resolve(context, *, video=None, override=None, bundle=None):
             "separador": plain(config.get("separator")) or "·",
         }
         default_home_tagline = _("Premium Porn Videos Completely Free in HD")
-        default_hub_suffix = _("Adult Videos")
+        default_hub_suffix = _("Free HD Porn Videos")
         default_page_label = _("Page %(page)s") % {"page": context.page_number} if context.page_number > 1 else ""
         default_description = _("Watch premium porn videos completely free in HD on SoplaX. Stream full-length XXX scenes, verified pornstars, and top studios updated daily with no signup.")
     values, origins = {}, {}
@@ -206,7 +206,7 @@ def resolve(context, *, video=None, override=None, bundle=None):
         if name == "title":
             if context.page_type == PageType.HOME:
                 fallback = substitute("{{marca}} {{separador}} " + default_home_tagline, variables) or brand
-            elif context.page_type in {PageType.CATEGORY, PageType.STUDIO, PageType.POSITION} and variables["titulo"]:
+            elif context.page_type in {PageType.CATEGORY, PageType.STUDIO, PageType.ACTOR, PageType.POSITION} and variables["titulo"]:
                 pattern = (
                     "{{titulo}} " + default_hub_suffix + " {{separador}} " + default_page_label + " {{separador}} {{marca}}"
                     if default_page_label

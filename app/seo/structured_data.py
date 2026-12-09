@@ -150,7 +150,7 @@ def video_structured_data(video, seo, *, canonical_url, language):
     if actors:
         video_object["actor"] = actors
 
-    keywords = [item.nombre for item in video.categorias.all()] + [item.nombre for item in video.posturas.all()]
+    keywords = [item.nombre for item in video.categorias.all()]
     if keywords:
         video_object["keywords"] = ", ".join(dict.fromkeys(keywords))
 

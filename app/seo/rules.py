@@ -32,7 +32,6 @@ PAGE_REGISTRY = {
     "categories": ("Categorías", "categories_index", PageType.CATALOG),
     "actors": ("Actores", "actors_index", PageType.CATALOG),
     "studios": ("Estudios", "studios_index", PageType.CATALOG),
-    "positions": ("Posiciones", "positions_index", PageType.CATALOG),
     "privacy": ("Privacidad y cookies", "privacy", PageType.INSTITUTIONAL),
 }
 PAGINATED_TYPES = (
@@ -72,9 +71,35 @@ def validate_pattern(value, page_type=None):
         raise ValidationError("Solo se permite la sintaxis {{variable}}; no se admiten expresiones ni etiquetas.")
 
 
+METADATA_DUMP_RE = re.compile(
+    r"\s*(?:\|\s*)?Estudio:\s*[^|]+(?:\|\s*(?:Intérpretes|Estreno|Etiquetas):.*)?$",
+    re.IGNORECASE,
+)
+
+
 def plain(value):
     """Stored source descriptions may predate the SEO editor. Never trust them as HTML."""
     return " ".join(strip_tags(str(value or "")).split())
+
+
+def summarize_meta_description(value, *, max_length=158):
+    """Trim long source descriptions/bios cleanly to a search-snippet length."""
+    text = plain(value)
+    if not text:
+        return ""
+    stripped = METADATA_DUMP_RE.sub("", text).strip(" |·-")
+    if stripped:
+        text = stripped
+    if len(text) <= max_length:
+        return text
+    window = text[:max_length]
+    sentence_end = max(window.rfind(". "), window.rfind("! "), window.rfind("? "))
+    if sentence_end >= int(max_length * 0.55):
+        return window[: sentence_end + 1].strip()
+    cut = text[: max_length - 1].rsplit(" ", 1)[0].rstrip(" ,;:-—–|")
+    if not cut:
+        cut = text[: max_length - 1]
+    return f"{cut}…"
 
 
 def substitute(pattern, values):

@@ -1,6 +1,8 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils.translation import override
@@ -19,7 +21,6 @@ EN_STATIC_PATHS = (
     "/en/categories/",
     "/en/actors/",
     "/en/studios/",
-    "/en/positions/",
     "/en/privacy/",
 )
 ES_STATIC_PATHS = (
@@ -29,13 +30,14 @@ ES_STATIC_PATHS = (
     "/es/categorias/",
     "/es/actores/",
     "/es/estudios/",
-    "/es/posturas/",
     "/es/privacidad/",
 )
 
 
 @override_settings(PUBLIC_BASE_URL=PUBLIC_ORIGIN, ALLOWED_HOSTS=["preview.example", "soplax.example"])
 class VideoSitemapTests(TestCase):
+    def setUp(self):
+        cache.clear()
     def _get(self, path):
         return self.client.get(path, HTTP_HOST="preview.example")
 
@@ -57,7 +59,7 @@ class VideoSitemapTests(TestCase):
             spanish_paths = [video.get_absolute_url() for video in (first, second, third)]
 
         with patch("app.video_sitemaps.VIDEOS_PER_SITEMAP", 2):
-            with self.assertNumQueries(5):
+            with self.assertNumQueries(4):
                 index = self._get(reverse("sitemap_index"))
             with self.assertNumQueries(2):
                 first_response = self._get(first_page)
@@ -92,30 +94,32 @@ class VideoSitemapTests(TestCase):
         studio = Estudio.objects.create(nombre="Velvet Films", estado=EstadoRevision.APROBADO)
         Estudio.objects.create(nombre="Draft Studio", estado=EstadoRevision.PENDIENTE)
         category = Categoria.objects.create(nombre="POV")
+        cat_thin = Categoria.objects.create(nombre="Thin Category")
         Categoria.objects.create(nombre="Empty Category")
-        pos_thin = Postura.objects.create(nombre="Single Video Pos")
         pos_rich = Postura.objects.create(nombre="Doggy Style")
 
         v1 = Videos.objects.create(nombre="Scene One", video="one.mp4", visitas=0, estudio=studio)
         v2 = Videos.objects.create(nombre="Scene Two", video="two.mp4", visitas=0, estudio=studio)
-        v1.categorias.add(category)
-        v1.posturas.add(pos_thin, pos_rich)
+        v1.categorias.add(category, cat_thin)
+        v2.categorias.add(category)
+        v1.posturas.add(pos_rich)
         v2.posturas.add(pos_rich)
 
         index_locs = self._locations(self._get(reverse("sitemap_index")), "sitemapindex", "sitemap")
-        for route in ("sitemap_actors", "sitemap_categories", "sitemap_studios", "sitemap_positions"):
+        for route in ("sitemap_actors", "sitemap_categories", "sitemap_studios"):
             self.assertIn(f"{PUBLIC_ORIGIN}{reverse(route, kwargs={'page': 1})}", index_locs)
+        self.assertNotIn(f"{PUBLIC_ORIGIN}{reverse('sitemap_positions', kwargs={'page': 1})}", index_locs)
 
         with override("es"):
             es_actor = approved.get_absolute_url()
             es_cat = category.get_absolute_url()
             es_studio = studio.get_absolute_url()
-            es_pos = pos_rich.get_absolute_url()
 
         self.assertEqual(
             self._locations(self._get(reverse("sitemap_actors", kwargs={"page": 1})), "urlset", "url"),
             [f"{PUBLIC_ORIGIN}{approved.get_absolute_url()}", f"{PUBLIC_ORIGIN}{es_actor}"],
         )
+        # Category with only 1 video stays out of sitemap until >= 2 public videos.
         self.assertEqual(
             self._locations(self._get(reverse("sitemap_categories", kwargs={"page": 1})), "urlset", "url"),
             [f"{PUBLIC_ORIGIN}{category.get_absolute_url()}", f"{PUBLIC_ORIGIN}{es_cat}"],
@@ -124,17 +128,30 @@ class VideoSitemapTests(TestCase):
             self._locations(self._get(reverse("sitemap_studios", kwargs={"page": 1})), "urlset", "url"),
             [f"{PUBLIC_ORIGIN}{studio.get_absolute_url()}", f"{PUBLIC_ORIGIN}{es_studio}"],
         )
-        # Position with only 1 video stays out of sitemap until >= 2 public videos.
-        self.assertEqual(
-            self._locations(self._get(reverse("sitemap_positions", kwargs={"page": 1})), "urlset", "url"),
-            [f"{PUBLIC_ORIGIN}{pos_rich.get_absolute_url()}", f"{PUBLIC_ORIGIN}{es_pos}"],
-        )
+        # Retired positions sitemap responds 410 Gone.
+        gone = self._get(reverse("sitemap_positions", kwargs={"page": 1}))
+        self.assertEqual(gone.status_code, 410)
+        self.assertEqual(gone["X-Robots-Tag"], "noindex, nofollow")
+
+    def test_sitemap_responses_are_cached_outside_transactions(self):
+        category = Categoria.objects.create(nombre="Anal")
+        v1 = Videos.objects.create(nombre="Clip A", video="a.mp4", visitas=0)
+        v2 = Videos.objects.create(nombre="Clip B", video="b.mp4", visitas=0)
+        v1.categorias.add(category)
+        v2.categorias.add(category)
+        url = reverse("sitemap_categories", kwargs={"page": 1})
+        with patch("app.video_sitemaps.connection", SimpleNamespace(in_atomic_block=False)):
+            first = self._get(url)
+            self.assertEqual(first.status_code, 200)
+            with self.assertNumQueries(0):
+                second = self._get(url)
+            self.assertEqual(second.content, first.content)
 
     @override_settings(PUBLIC_THUMBNAIL_BASE_URL="https://thumbs.soplax.example")
     def test_video_sitemap_metadata_activates_only_with_stable_thumbnail_and_preview(self):
         Videos.objects.create(
             nombre="HD Scene",
-            descripcion="High definition stream.",
+            descripcion="High definition stream. Estudio: Test Studio | Intérpretes: Jane Doe | Estreno: 2025-01-01 | Etiquetas: POV",
             video="scene.mp4",
             miniatura="upload/Miniaturas/Premium/hd-scene.webp",
             preview="upload/previews/hd-scene.mp4",
@@ -166,6 +183,7 @@ class VideoSitemapTests(TestCase):
         )
         self.assertEqual(video_tags[0].find(f"{VIDEO_NS}family_friendly").text, "no")
         self.assertEqual(video_tags[0].find(f"{VIDEO_NS}duration").text, "610")
+        self.assertEqual(video_tags[0].find(f"{VIDEO_NS}description").text, "High definition stream.")
 
     def test_empty_catalog_still_lists_directory_routes(self):
         first_page = reverse("sitemap_videos", kwargs={"page": 1})
@@ -178,8 +196,9 @@ class VideoSitemapTests(TestCase):
             [f"{PUBLIC_ORIGIN}{path}" for path in (*EN_STATIC_PATHS, *ES_STATIC_PATHS)],
         )
         self.assertEqual(self._get(reverse("sitemap_videos", kwargs={"page": 0})).status_code, 404)
-        for route in ("sitemap_actors", "sitemap_categories", "sitemap_studios", "sitemap_positions"):
+        for route in ("sitemap_actors", "sitemap_categories", "sitemap_studios"):
             self.assertEqual(self._get(reverse(route, kwargs={"page": 1})).status_code, 404)
+        self.assertEqual(self._get(reverse("sitemap_positions", kwargs={"page": 1})).status_code, 410)
 
     def test_robots_advertises_sitemap_disallows_internal_routes_and_allows_old_paths(self):
         response = self._get(reverse("robots_txt"))

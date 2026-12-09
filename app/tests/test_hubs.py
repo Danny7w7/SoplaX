@@ -38,6 +38,7 @@ class SEOPhase2HubTests(TestCase):
         cls.actor = Actor.objects.create(nombre="Elena Cross", biografia="Award-winning performer.", estado=EstadoRevision.APROBADO)
         cls.pending_actor = Actor.objects.create(nombre="Pending Actor", estado=EstadoRevision.PENDIENTE)
         cls.cat_pov = Categoria.objects.create(nombre="POV", descripcion="First-person HD scenes.")
+        cls.cat_thin = Categoria.objects.create(nombre="Single Tag")
         cls.cat_empty = Categoria.objects.create(nombre="Empty Niche")
         cls.pos_rich = Postura.objects.create(nombre="Doggy Style")
         cls.pos_thin = Postura.objects.create(nombre="Rare Position")
@@ -48,7 +49,7 @@ class SEOPhase2HubTests(TestCase):
         cls.v2 = Videos.objects.create(
             nombre="Second Scene", descripcion="Most watched scene.", video="qa/v2.mp4", visitas=500, estudio=cls.studio,
         )
-        cls.v1.categorias.add(cls.cat_pov)
+        cls.v1.categorias.add(cls.cat_pov, cls.cat_thin)
         cls.v2.categorias.add(cls.cat_pov)
         cls.v1.actores.add(cls.actor)
         cls.v2.actores.add(cls.actor)
@@ -81,8 +82,6 @@ class SEOPhase2HubTests(TestCase):
             ("/en/actors/", "/es/actores/"),
             ("/en/studios/", "/es/estudios/"),
             (f"/en/studios/velvet-studios-{self.studio.pk}/", f"/es/estudios/velvet-studios-{self.studio.pk}/"),
-            ("/en/positions/", "/es/posturas/"),
-            ("/en/positions/doggy-style/", "/es/posturas/doggy-style/"),
         ]
         for en_path, es_path in routes:
             for current in (en_path, es_path):
@@ -101,21 +100,32 @@ class SEOPhase2HubTests(TestCase):
                     self.assertNotIn('style="', html)
                     self.assertIn('class="site-nav"', html)
                     self.assertIn('aria-current="page"', html)
+                    self.assertNotIn("/positions/", html)
+                    self.assertNotIn("/posturas/", html)
 
-    def test_anti_thin_content_rules_for_positions_empty_categories_and_actor_search(self):
-        # Position with 1 video is accessible to visitors, but noindex until >= 2 public videos.
-        thin = self.client.get(self.pos_thin.get_absolute_url())
-        self.assertEqual(thin.status_code, 200)
+    def test_retired_positions_return_410_and_categories_enforce_anti_thin_content_and_plurals(self):
+        for retired in ("/en/positions/", "/es/posturas/", "/en/positions/doggy-style/", "/es/posturas/doggy-style/"):
+            with self.subTest(path=retired):
+                gone = self.client.get(retired)
+                self.assertEqual(gone.status_code, 410)
+                self.assertEqual(gone["X-Robots-Tag"], "noindex, nofollow")
+
+        # Category with only 1 video is accessible to visitors, uses singular grammar, and stays noindex until >= 2 videos.
+        thin_cat = self.client.get(self.cat_thin.get_absolute_url())
+        self.assertEqual(thin_cat.status_code, 200)
+        thin_html = thin_cat.content.decode()
         self.assertEqual(
-            HeadParser(thin.content.decode()).matching("meta", "name", "robots"),
+            HeadParser(thin_html).matching("meta", "name", "robots"),
             [{"name": "robots", "content": "noindex, follow"}],
         )
+        self.assertIn("Watch 1 free HD Single Tag porn video on SoplaX. Full scene updated daily.", thin_html)
+        self.assertNotIn('"@type":"CollectionPage"', thin_html)
 
-        # Position with 2 videos is indexable.
-        rich = self.client.get(self.pos_rich.get_absolute_url())
-        self.assertEqual(HeadParser(rich.content.decode()).matching("meta", "name", "robots"), [])
+        # Category with >= 2 videos is indexable.
+        rich_cat = self.client.get(self.cat_pov.get_absolute_url())
+        self.assertEqual(HeadParser(rich_cat.content.decode()).matching("meta", "name", "robots"), [])
 
-        # Empty category is noindex and hidden from directory.
+        # Empty category is noindex and hidden from directory; thin 1-video category is hidden when rich categories exist.
         empty_cat = self.client.get(self.cat_empty.get_absolute_url())
         self.assertEqual(
             HeadParser(empty_cat.content.decode()).matching("meta", "name", "robots"),
@@ -123,7 +133,14 @@ class SEOPhase2HubTests(TestCase):
         )
         cat_dir = self.client.get(reverse("categories_index"))
         self.assertContains(cat_dir, "POV")
+        self.assertNotContains(cat_dir, "Single Tag")
         self.assertNotContains(cat_dir, "Empty Niche")
+
+        # Single-video studio uses singular grammar.
+        solo_studio = Estudio.objects.create(nombre="Solo Films", estado=EstadoRevision.APROBADO)
+        Videos.objects.create(nombre="Solo Studio Clip", video="qa/solo-s.mp4", visitas=0, estudio=solo_studio)
+        solo_resp = self.client.get(solo_studio.get_absolute_url())
+        self.assertContains(solo_resp, "Watch 1 free HD porn video from Solo Films on SoplaX.")
 
         # Actor directory hides pending actors and sets noindex on search query.
         actor_dir = self.client.get(reverse("actors_index"))
@@ -148,11 +165,12 @@ class SEOPhase2HubTests(TestCase):
         self.assertEqual([v.pk for v in popular.context["videos"]], [self.v2.pk, self.v1.pk])
         self.assertEqual([v.pk for v in latest.context["videos"]], [self.v2.pk, self.v1.pk])
 
-    def test_watch_page_links_categories_positions_studio_breadcrumbs_and_places_description_above_recommended(self):
+    def test_watch_page_links_categories_studio_breadcrumbs_omits_positions_and_places_description_above_recommended(self):
         response = self.client.get(self.v1.get_absolute_url())
         html = response.content.decode()
         self.assertContains(response, f'href="{self.cat_pov.get_absolute_url()}"')
-        self.assertContains(response, f'href="{self.pos_rich.get_absolute_url()}"')
+        self.assertNotContains(response, f'href="{self.pos_rich.get_absolute_url()}"')
+        self.assertNotContains(response, "Doggy Style")
         self.assertContains(response, f'href="{self.studio.get_absolute_url()}"')
         self.assertContains(response, f'href="{self.network.get_absolute_url()}"')
         self.assertContains(response, 'class="breadcrumbs"')
@@ -247,9 +265,10 @@ class SEOPhase2HubTests(TestCase):
         urls = collect_public_urls(languages=["en"])
         self.assertIn("https://soplax.example/en/categories/", urls)
         self.assertIn("https://soplax.example/en/categories/pov/", urls)
+        self.assertNotIn("https://soplax.example/en/categories/single-tag/", urls)
         self.assertIn(f"https://soplax.example{self.studio.get_absolute_url()}", urls)
-        self.assertIn("https://soplax.example/en/positions/doggy-style/", urls)
-        self.assertNotIn("https://soplax.example/en/positions/rare-position/", urls)
+        self.assertNotIn("https://soplax.example/en/positions/", urls)
+        self.assertNotIn("https://soplax.example/en/positions/doggy-style/", urls)
 
 
 @override_settings(

@@ -39,7 +39,7 @@ from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, token_r
 from .video_previews import queue_video_preview
 from .video_markers import editor_marcadores, guardar_marcadores
 from .seo.metadata import SEOContext, resolve as resolve_seo
-from .seo.rules import PageType
+from .seo.rules import PageType, summarize_meta_description
 from .seo.structured_data import actor_structured_data, home_structured_data, video_structured_data
 from .video_uploads import (
     VideoManagementForm, VideoUploadForm, guardar_video_cargado, iniciar_revision_derechos, store_video_uploads, thumbnail_webp_content,
@@ -634,7 +634,6 @@ def play_(request, id, slug=None):
     videos = Videos.objects.publicos().exclude(video="").select_related("seo_override", "estudio__red").prefetch_related(
         Prefetch("actores", queryset=cast),
         "categorias",
-        "posturas",
     )
     video = get_object_or_404(con_reproducciones(videos), pk=id)
     canonical_path = video.get_absolute_url()
@@ -650,9 +649,10 @@ def play_(request, id, slug=None):
     request.pause_ad_enabled = pause_ad_enabled(request)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
     video_summary = "" if (video.descripcion or "").strip() else video_fallback_description(video)
+    meta_description = summarize_meta_description(video.descripcion) if (video.descripcion or "").strip() else video_summary
     seo = resolve_seo(
         SEOContext(
-            PageType.VIDEO, video.nombre, video.descripcion or video_summary, video.nombre,
+            PageType.VIDEO, video.nombre, meta_description, video.nombre,
             canonical=canonical_url, public_url=canonical_url,
             language=request.LANGUAGE_CODE, og_type="video.other",
         ),
@@ -705,12 +705,15 @@ def actor_detail(request, id, slug):
         previous_url = f"{path}?page={previous}" if previous > 1 else path
     canonical_path = f"{path}?page={page.number}" if page.number > 1 else path
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
-    actor_title = actor.nombre if page.number == 1 else _("%(name)s · Page %(page)s") % {"name": actor.nombre, "page": page.number}
-    actor_description = actor.biografia or _("Videos featuring %(name)s on SoplaX.") % {"name": actor.nombre}
+    actor_description = (
+        summarize_meta_description(actor.biografia)
+        if (actor.biografia or "").strip()
+        else _("Watch free HD porn videos featuring %(name)s on SoplaX. Stream full-length scenes updated daily.") % {"name": actor.nombre}
+    )
     seo = resolve_seo(
         SEOContext(
             PageType.ACTOR,
-            title=actor_title,
+            title=actor.nombre,
             description=actor_description,
             page_name=actor.nombre,
             page_number=page.number,

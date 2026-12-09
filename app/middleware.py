@@ -110,8 +110,6 @@ class ContentSecurityPolicyMiddleware:
         "actor_detail",
         "studios_index",
         "studio_detail",
-        "positions_index",
-        "position_detail",
     })
 
     def process_view(self, request, view_func, view_args, view_kwargs):

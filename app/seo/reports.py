@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from app.models import SEOOverride, Videos
 from .metadata import CACHE_ERRORS, FIELD_LABELS, ORIGIN_LABELS, SEOContext, cache_epoch, load_bundle, resolve
-from .rules import META_FIELDS, PAGE_REGISTRY, PageType
+from .rules import META_FIELDS, PAGE_REGISTRY, PageType, summarize_meta_description
 
 
 def fingerprint(value):
@@ -19,33 +19,29 @@ def fingerprint(value):
 
 def video_context(video):
     url = f"{settings.PUBLIC_BASE_URL}{video.get_absolute_url()}"
-    return SEOContext(PageType.VIDEO, video.nombre, video.descripcion, video.nombre, canonical=url, public_url=url)
+    return SEOContext(PageType.VIDEO, video.nombre, summarize_meta_description(video.descripcion), video.nombre, canonical=url, public_url=url)
 
 
 PAGE_DEFAULTS = {
     "popular": (
-        _("Popular Adult Videos"),
-        _("Watch the most popular HD adult videos on SoplaX, ranked by viewer activity and updated daily."),
+        _("Popular Free HD Porn Videos"),
+        _("Watch the most popular premium porn videos completely free in HD on SoplaX, ranked by viewer activity and updated daily."),
     ),
     "latest": (
-        _("Latest Adult Videos"),
-        _("Stream the newest HD adult videos added to SoplaX. Fresh scenes uploaded daily."),
+        _("Latest Free HD Porn Videos"),
+        _("Stream the newest premium porn videos completely free in HD on SoplaX. Fresh full-length XXX scenes uploaded daily."),
     ),
     "categories": (
-        _("Adult Video Categories"),
-        _("Browse all adult video categories on SoplaX and explore curated HD scenes by niche."),
+        _("Free HD Porn Categories"),
+        _("Browse all free HD porn video categories on SoplaX and explore full-length premium XXX scenes by niche."),
     ),
     "actors": (
-        _("Adult Performers"),
-        _("Explore verified adult performers and pornstars on SoplaX with full video filmographies."),
+        _("Verified Pornstars & Performers"),
+        _("Explore verified pornstars and adult performers on SoplaX with full-length HD video filmographies completely free."),
     ),
     "studios": (
-        _("Adult Studios & Networks"),
-        _("Browse adult studios and networks featured on SoplaX and stream their full HD scenes."),
-    ),
-    "positions": (
-        _("Sex Positions & Tags"),
-        _("Browse adult videos by sex position and scene style on SoplaX."),
+        _("Premium Porn Studios & Networks"),
+        _("Browse top adult studios and networks on SoplaX and stream full-length premium HD porn scenes completely free."),
     ),
     "privacy": (
         _("Privacy and cookies"),

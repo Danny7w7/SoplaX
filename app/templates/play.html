@@ -150,8 +150,8 @@
       </div>
     </header>
 
-    {% with categorias=video.categorias.all actores=video.actores.all posturas=video.posturas.all %}
-      {% if categorias or actores or posturas %}
+    {% with categorias=video.categorias.all actores=video.actores.all %}
+      {% if categorias or actores %}
         <dl class="watch__tags">
           {% if actores %}
             <div class="tag-group">
@@ -162,12 +162,6 @@
                   {% else %}<li class="chip">{{ item }}</li>{% endif %}
                 {% endfor %}
               </ul></dd>
-            </div>
-          {% endif %}
-          {% if posturas %}
-            <div class="tag-group">
-              <dt>{% translate "Positions" %}</dt>
-              <dd><ul class="chips" role="list">{% for item in posturas %}<li class="chip"><a class="chip__link" href="{{ item.get_absolute_url }}">{{ item }}</a></li>{% endfor %}</ul></dd>
             </div>
           {% endif %}
           {% if categorias %}

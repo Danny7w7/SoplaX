@@ -12,7 +12,7 @@ from django.utils.translation import override
 from django.views.decorators.http import require_safe
 
 from app.hubs import public_videos_relation_filter
-from app.models import Actor, Categoria, EstadoRevision, Estudio, Postura, Videos
+from app.models import Actor, Categoria, EstadoRevision, Estudio, Videos
 
 
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
@@ -24,7 +24,6 @@ DIRECTORY_ROUTES = (
     "categories_index",
     "actors_index",
     "studios_index",
-    "positions_index",
     "privacy",
 )
 
@@ -57,9 +56,10 @@ def collect_public_urls(*, languages=None, since=None, limit=None):
     if since is not None:
         actors = actors.filter(actualizado_en__gte=since)
 
+    min_categories = getattr(settings, "SEO_CATEGORY_MIN_INDEXABLE_VIDEOS", 2)
     categories = (
         Categoria.objects.annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
-        .filter(video_count__gte=1)
+        .filter(video_count__gte=min_categories)
         .only("pk", "slug", "nombre")
         .order_by("pk")
     )
@@ -70,17 +70,10 @@ def collect_public_urls(*, languages=None, since=None, limit=None):
         .only("pk", "nombre")
         .order_by("pk")
     )
-    min_positions = getattr(settings, "SEO_POSITION_MIN_INDEXABLE_VIDEOS", 2)
-    positions = (
-        Postura.objects.annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
-        .filter(video_count__gte=min_positions)
-        .only("pk", "slug", "nombre")
-        .order_by("pk")
-    )
 
     for code in selected:
         with override(code):
-            for queryset in (videos, actors, categories, studios, positions):
+            for queryset in (videos, actors, categories, studios):
                 for item in queryset.iterator(chunk_size=250):
                     urls.append(f"{base}{item.get_absolute_url()}")
                     if limit and len(urls) >= limit:

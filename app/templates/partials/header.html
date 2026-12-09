@@ -68,7 +68,6 @@
         <li><a class="site-nav__link" href="{% url 'categories_index' %}"{% if current_route == 'categories_index' or current_route == 'category_detail' %} aria-current="page"{% endif %}>{% translate "Categories" %}</a></li>
         <li><a class="site-nav__link" href="{% url 'actors_index' %}"{% if current_route == 'actors_index' or current_route == 'actor_detail' %} aria-current="page"{% endif %}>{% translate "Performers" %}</a></li>
         <li><a class="site-nav__link" href="{% url 'studios_index' %}"{% if current_route == 'studios_index' or current_route == 'studio_detail' %} aria-current="page"{% endif %}>{% translate "Studios" %}</a></li>
-        <li><a class="site-nav__link" href="{% url 'positions_index' %}"{% if current_route == 'positions_index' or current_route == 'position_detail' %} aria-current="page"{% endif %}>{% translate "Positions" %}</a></li>
       </ul>
     </div>
   </nav>

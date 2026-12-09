@@ -73,8 +73,9 @@ class BrowserAccessTests(TestCase):
     def test_video_first_response_contains_content_tags_metadata_and_media(self):
         response = self.check_page(self.video.get_absolute_url())
         self.assertTemplateUsed(response, "play.html")
-        for value in (self.video.nombre, self.video.descripcion, "Categoría de prueba", "Actor de prueba", "Etiqueta de prueba"):
+        for value in (self.video.nombre, self.video.descripcion, "Categoría de prueba", "Actor de prueba"):
             self.assertContains(response, value)
+        self.assertNotContains(response, "Etiqueta de prueba")
         self.assertContains(response, f'<title>{self.video.nombre} · SoplaX</title>')
         self.assertContains(response, f'name="description" content="{self.video.descripcion}"')
         self.assertContains(response, f'rel="canonical" href="http://testserver{self.video.get_absolute_url()}"')

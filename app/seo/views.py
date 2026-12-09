@@ -326,7 +326,6 @@ def preview(request):
                 PageType.CATEGORY: "categories",
                 PageType.ACTOR: "actors",
                 PageType.STUDIO: "studios",
-                PageType.POSITION: "positions",
             }
             sample_titles = {
                 PageType.PAGINATED: "Catalog",

@@ -1,20 +1,20 @@
-"""Public indexable SEO hub views: categories, performers, studios, positions, popular & latest."""
+"""Public indexable SEO hub views: categories, performers, studios, popular & latest."""
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.paginator import InvalidPage, Paginator
 from django.db.models import Count, Q
-from django.http import Http404, HttpResponsePermanentRedirect
+from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, ngettext
 from django.views.decorators.http import require_safe
 
-from .models import Actor, Categoria, EstadoRevision, Estudio, Postura, RecursoMetadato, Videos
+from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, Videos
 from .reproducciones import con_reproducciones, ordenar_mas_recientes, ordenar_por_popularidad
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.reports import page_context
-from .seo.rules import PageType
+from .seo.rules import PageType, summarize_meta_description
 from .seo.structured_data import collection_structured_data
 
 
@@ -79,13 +79,27 @@ def _pagination_links(base_path, page, extra=None):
     return canonical_path, previous_url, next_url
 
 
+def _min_category_videos():
+    return getattr(settings, "SEO_CATEGORY_MIN_INDEXABLE_VIDEOS", 2)
+
+
+def _gone_response():
+    response = HttpResponse("Gone", status=410, content_type="text/plain; charset=utf-8")
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    response["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
 def _top_categories(limit=12, exclude_pk=None):
-    qs = Categoria.objects.annotate(
+    base = Categoria.objects.annotate(
         video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
-    ).filter(video_count__gte=1)
+    )
     if exclude_pk is not None:
-        qs = qs.exclude(pk=exclude_pk)
-    return list(qs.order_by("-video_count", "nombre")[:limit])
+        base = base.exclude(pk=exclude_pk)
+    rich = list(base.filter(video_count__gte=_min_category_videos()).order_by("-video_count", "nombre")[:limit])
+    if rich:
+        return rich
+    return list(base.filter(video_count__gte=1).order_by("-video_count", "nombre")[:limit])
 
 
 def _item_list_entries(items, *, label_attr="nombre"):
@@ -100,13 +114,13 @@ def _absolute_breadcrumbs(crumbs):
 
 @require_safe
 def categories_index(request):
-    items = (
-        Categoria.objects.annotate(
-            video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
-        )
-        .filter(video_count__gte=1)
-        .order_by("-video_count", "nombre")
+    annotated = Categoria.objects.annotate(
+        video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
     )
+    min_videos = _min_category_videos()
+    items = annotated.filter(video_count__gte=min_videos).order_by("-video_count", "nombre")
+    if min_videos > 1 and not items.exists():
+        items = annotated.filter(video_count__gte=1).order_by("-video_count", "nombre")
     page = _paginate(items, request, DIRECTORY_PAGE_SIZE, _("This categories page does not exist."))
     base_path = reverse("categories_index")
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
@@ -133,8 +147,8 @@ def categories_index(request):
         {
             "hub_kind": "categories",
             "eyebrow": _("Explore by niche"),
-            "heading": _("Adult Video Categories"),
-            "lead": _("Browse curated HD adult video categories on SoplaX."),
+            "heading": _("Free HD Porn Categories"),
+            "lead": _("Browse curated free HD porn categories and full-length scenes on SoplaX."),
             "empty_message": _("No categories with public videos yet."),
             "page": page,
             "items": page.object_list,
@@ -157,9 +171,16 @@ def category_detail(request, slug):
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
     total = page.paginator.count
-    description = category.descripcion or _(
-        "Watch free HD %(name)s adult videos on SoplaX. Explore %(count)s full scenes updated daily."
-    ) % {"name": category.nombre, "count": total}
+    indexable = total >= _min_category_videos()
+    description = (
+        summarize_meta_description(category.descripcion)
+        if (category.descripcion or "").strip()
+        else ngettext(
+            "Watch 1 free HD %(name)s porn video on SoplaX. Full scene updated daily.",
+            "Watch %(count)s free HD %(name)s porn videos on SoplaX. Full scenes updated daily.",
+            total,
+        ) % {"name": category.nombre, "count": total}
+    )
     seo = resolve_seo(
         SEOContext(
             PageType.CATEGORY,
@@ -169,7 +190,7 @@ def category_detail(request, slug):
             page_number=page.number,
             canonical=canonical_url,
             public_url=canonical_url,
-            robots="noindex, follow" if total == 0 else "",
+            robots="" if indexable else "noindex, follow",
             language=request.LANGUAGE_CODE,
         )
     )
@@ -187,7 +208,7 @@ def category_detail(request, slug):
             breadcrumbs=_absolute_breadcrumbs(breadcrumbs),
             items=_item_list_entries(page.object_list),
         )
-        if page.number == 1 and total > 0
+        if page.number == 1 and indexable
         else ()
     )
     return render(
@@ -281,8 +302,8 @@ def actors_index(request):
         {
             "hub_kind": "actors",
             "eyebrow": _("Verified profiles"),
-            "heading": _("Adult Performers"),
-            "lead": _("Explore performers and pornstars with full HD video collections on SoplaX."),
+            "heading": _("Verified Pornstars & Performers"),
+            "lead": _("Explore verified pornstars and performers with full-length HD video collections completely free on SoplaX."),
             "empty_message": _("No performers found."),
             "searchable": True,
             "search_query": query,
@@ -335,8 +356,8 @@ def studios_index(request):
         {
             "hub_kind": "studios",
             "eyebrow": _("Studios & networks"),
-            "heading": _("Adult Studios & Networks"),
-            "lead": _("Stream full HD scenes organized by verified studios and networks on SoplaX."),
+            "heading": _("Premium Porn Studios & Networks"),
+            "lead": _("Stream full-length premium HD scenes organized by verified studios and networks completely free on SoplaX."),
             "empty_message": _("No studios with public videos yet."),
             "page": page,
             "items": page.object_list,
@@ -371,9 +392,15 @@ def studio_detail(request, slug, id):
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
     total = page.paginator.count
-    description = studio.descripcion or _(
-        "Watch %(count)s HD adult videos from %(name)s on SoplaX."
-    ) % {"name": studio.nombre, "count": total}
+    description = (
+        summarize_meta_description(studio.descripcion)
+        if (studio.descripcion or "").strip()
+        else ngettext(
+            "Watch 1 free HD porn video from %(name)s on SoplaX.",
+            "Watch %(count)s free HD porn videos from %(name)s on SoplaX.",
+            total,
+        ) % {"name": studio.nombre, "count": total}
+    )
     seo = resolve_seo(
         SEOContext(
             PageType.STUDIO,
@@ -433,124 +460,12 @@ def studio_detail(request, slug, id):
 
 @require_safe
 def positions_index(request):
-    items = (
-        Postura.objects.annotate(
-            video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
-        )
-        .filter(video_count__gte=1)
-        .order_by("-video_count", "nombre")
-    )
-    page = _paginate(items, request, DIRECTORY_PAGE_SIZE, _("This positions page does not exist."))
-    base_path = reverse("positions_index")
-    canonical_path, previous_url, next_url = _pagination_links(base_path, page)
-    canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
-    seo = resolve_seo(
-        page_context("positions", language=request.LANGUAGE_CODE, page_number=page.number, canonical=canonical_url, public_url=canonical_url)
-    )
-    breadcrumbs = [(_("Home"), reverse("home")), (_("Positions"), base_path)]
-    structured_data = (
-        collection_structured_data(
-            seo.title,
-            seo.description,
-            canonical_url=canonical_url,
-            language=request.LANGUAGE_CODE,
-            breadcrumbs=_absolute_breadcrumbs(breadcrumbs),
-            items=_item_list_entries(page.object_list),
-        )
-        if page.number == 1
-        else ()
-    )
-    return render(
-        request,
-        "hub_directory.html",
-        {
-            "hub_kind": "positions",
-            "eyebrow": _("Browse by style"),
-            "heading": _("Sex Positions & Tags"),
-            "lead": _("Explore adult videos organized by position and scene style on SoplaX."),
-            "empty_message": _("No positions with public videos yet."),
-            "page": page,
-            "items": page.object_list,
-            "canonical_url": canonical_url,
-            "seo": seo,
-            "structured_data": structured_data,
-            "breadcrumbs": breadcrumbs,
-            "previous_page_url": previous_url,
-            "next_page_url": next_url,
-        },
-    )
+    return _gone_response()
 
 
 @require_safe
 def position_detail(request, slug):
-    position = get_object_or_404(Postura, slug=slug)
-    videos = ordenar_mas_recientes(con_reproducciones(public_videos_qs().filter(posturas=position)))
-    page = _paginate(videos, request, HUB_PAGE_SIZE, _("This position page does not exist."))
-    base_path = position.get_absolute_url()
-    canonical_path, previous_url, next_url = _pagination_links(base_path, page)
-    canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
-    total = page.paginator.count
-    min_videos = getattr(settings, "SEO_POSITION_MIN_INDEXABLE_VIDEOS", 2)
-    indexable = total >= min_videos
-    description = _(
-        "Watch %(count)s HD %(name)s adult videos on SoplaX. Updated daily with fast streaming."
-    ) % {"name": position.nombre, "count": total}
-    seo = resolve_seo(
-        SEOContext(
-            PageType.POSITION,
-            title=position.nombre,
-            description=description,
-            page_name=position.nombre,
-            page_number=page.number,
-            canonical=canonical_url,
-            public_url=canonical_url,
-            robots="" if indexable else "noindex, follow",
-            language=request.LANGUAGE_CODE,
-        )
-    )
-    related_positions = list(
-        Postura.objects.exclude(pk=position.pk)
-        .annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
-        .filter(video_count__gte=1)
-        .order_by("-video_count", "nombre")[:12]
-    )
-    breadcrumbs = [
-        (_("Home"), reverse("home")),
-        (_("Positions"), reverse("positions_index")),
-        (position.nombre, base_path),
-    ]
-    structured_data = (
-        collection_structured_data(
-            seo.title,
-            seo.description,
-            canonical_url=canonical_url,
-            language=request.LANGUAGE_CODE,
-            breadcrumbs=_absolute_breadcrumbs(breadcrumbs),
-            items=_item_list_entries(page.object_list),
-        )
-        if page.number == 1 and indexable
-        else ()
-    )
-    return render(
-        request,
-        "hub_videos.html",
-        {
-            "hub_kind": "position",
-            "eyebrow": _("Position"),
-            "heading": position.nombre,
-            "lead": "",
-            "videos": page.object_list,
-            "page": page,
-            "related_heading": _("More positions"),
-            "related_links": [(item.nombre, item.get_absolute_url()) for item in related_positions],
-            "canonical_url": canonical_url,
-            "seo": seo,
-            "structured_data": structured_data,
-            "breadcrumbs": breadcrumbs,
-            "previous_page_url": previous_url,
-            "next_page_url": next_url,
-        },
-    )
+    return _gone_response()
 
 
 def _discovery_feed(request, *, key, eyebrow, heading, lead, ordering):
@@ -603,8 +518,8 @@ def popular_videos(request):
         request,
         key="popular",
         eyebrow=_("Most watched"),
-        heading=_("Popular Adult Videos"),
-        lead=_("Top HD adult videos on SoplaX ranked by viewer activity."),
+        heading=_("Popular Free HD Porn Videos"),
+        lead=_("Most-watched premium porn videos completely free in HD on SoplaX."),
         ordering=ordenar_por_popularidad,
     )
 
@@ -615,7 +530,7 @@ def latest_videos(request):
         request,
         key="latest",
         eyebrow=_("Fresh releases"),
-        heading=_("Latest Adult Videos"),
-        lead=_("Newest HD adult videos added to the SoplaX catalog."),
+        heading=_("Latest Free HD Porn Videos"),
+        lead=_("Newest full-length premium porn videos added daily completely free in HD on SoplaX."),
         ordering=ordenar_mas_recientes,
     )
