@@ -84,28 +84,58 @@ docker compose --env-file .env.production --dry-run up -d --no-deps --wait web w
 
 ---
 
-## Fase 3 — Miniaturas Públicas en CDN, Video Sitemap y Velocidad USA/UK (Pendiente)
+## Fase 3 — Miniaturas y Previews Públicos en CDN, Video Sitemap y Caché HTTP (Completada en código)
 
-Decisión confirmada: **servir miniaturas públicas y cacheables en CDN (R2/S3), manteniendo los archivos de video privados con firma temporal**.
+Implementado y verificado en código:
 
-### Tareas pendientes de Fase 3
+1. **Storage público CDN dedicado (`project/media_storage.py`, `project/settings.py`, `app/models.py`, migración `app.0020`):**
+   - `Videos.miniatura` y `Videos.preview` usan `almacenamiento_medios_publicos()` (proxy `LazyObject` con fallback automático a `default_storage` cuando el bucket público no está activo).
+   - Al definir `R2_PUBLIC_MEDIA_BUCKET_NAME` y `SOPLAX_PUBLIC_THUMBNAIL_BASE_URL` en `.env.production`, las miniaturas (`upload/Miniaturas/`) y vistas previas cortas de 10 s sin audio (`upload/previews/`) se sirven desde el dominio CDN propio sin firmas temporales y con `Cache-Control: public, max-age=31536000, immutable`.
+   - `Videos.video` (`upload/videos/*.mp4`) y `DerechosVideo.evidencia` (`derechos-privados/*.pdf`) permanecen **100% privados** en el bucket original con URLs firmadas de 1 hora.
+   - `ContentSecurityPolicyMiddleware` permite automáticamente el origen CDN en `img-src` y `media-src`.
+2. **Google/Bing Video Sitemap 100% válido y `VideoObject` completo:**
+   - `app/seo/structured_data.py` añade `contentUrl` (tráiler público de 10 s) junto a `thumbnailUrl` estable en `VideoObject`.
+   - `app/video_sitemaps.py` emite `<video:video>` solo cuando existen tanto `<video:thumbnail_loc>` como `<video:content_loc>` (cumpliendo las 4 etiquetas obligatorias de Google Search Central: `thumbnail_loc`, `title`, `description`, `content_loc`, más `duration`, `publication_date` y `family_friendly=no`).
+   - Sitemaps (`/sitemap*.xml`) y `/robots.txt` devuelven `Cache-Control: public, max-age=300, stale-while-revalidate=600`. El HTML dinámico conserva `private, no-store` para proteger tokens CSRF, cookies de edad y tokens de reproducción.
+3. **Comando seguro de publicación inicial (`publicar_medios_publicos`):**
+   - Copia únicamente `upload/Miniaturas/` y `upload/previews/` desde el bucket privado hacia el bucket público CDN con `--dry-run` por defecto, verificación SHA-256, `Cache-Control: public, max-age=31536000, immutable` y `ContentType` correcto (`image/webp` / `video/mp4`). Rechaza usar el mismo bucket privado como destino y nunca toca `upload/videos/` ni `derechos-privados/`.
+4. **Pendientes opcionales dejados para después (`docs/rendimiento-web.md`):**
+   - Optimización responsiva del logo (`soplax-logo.webp` → `srcset` 2×) y revisión de Google Tag Manager con analítica aceptada.
 
-1. **Separar almacenamiento público de miniaturas (R2/S3):**
-   - Configurar un bucket o prefijo público en Cloudflare R2 (o S3 + CloudFront) detrás de un subdominio propio (por ejemplo `https://thumbs.soplax.com`) con `Cache-Control: public, max-age=31536000, immutable` y formato WebP.
-   - Crear un storage dedicado en Django (`thumbnail_storage`) para `Videos.miniatura` (y opcionalmente retratos aprobados), manteniendo `Videos.video` en el storage privado con `querystring_auth=True`.
-   - Planificar comando de migración segura de miniaturas existentes al bucket público (validado con `--dry-run` antes de aplicar en VPS).
-2. **Activar Video Sitemap y `VideoObject.thumbnailUrl` real:**
-   - Configurar `SOPLAX_PUBLIC_THUMBNAIL_BASE_URL=https://thumbs.soplax.com` en `.env.production`.
-   - Al definir esta variable, el código de Fase 1 **activa automáticamente**:
-     - `<video:video>` con `<video:thumbnail_loc>` estable en `sitemap-videos-<page>.xml`.
-     - `thumbnailUrl` real de cada video en el JSON-LD `VideoObject`.
-   - Actualizar también `ContentSecurityPolicyMiddleware` (`img-src`) para permitir el subdominio público de miniaturas.
-   - Reemplazar las URLs firmadas en `index.html`, `video_card.html` y `play.html` por la URL pública cacheable (resuelve también el pendiente #4 de `docs/rendimiento-web.md`).
-3. **Caché HTTP / Edge CDN para bajar TTFB en USA y UK:**
-   - Revisar `app/middleware.py` y `app/sfw.py`: actualmente todas las respuestas HTML emiten `Cache-Control: private, no-store` + `Vary: Cookie`.
-   - Diseñar estrategia segura (por ejemplo, caché corta `s-maxage=60, stale-while-revalidate=300` en Cloudflare solo para visitantes anónimos sin cookies de sesión/SFW/staff, manteniendo `private, no-store` en usuarios autenticados y admin) para servir HTML desde nodos edge en USA y Reino Unido.
-4. **Pendientes heredados de rendimiento (`docs/rendimiento-web.md`):**
-   - Optimizar dimensiones/peso del logo (`soplax-logo.webp`) y revisar carga de Google Tag Manager con analítica aceptada.
+### Corte seguro en producción (Cloudflare R2 + VPS)
+
+1. **En Cloudflare R2:**
+   - Crear un **segundo bucket dedicado** (ej. `soplax-thumbs`), distinto al bucket privado de videos.
+   - En *Settings → Public Access → Custom Domains*, conectar un subdominio propio (ej. `thumbs.soplax.com`).
+   - *(Opcional recomendado)* Crear un token R2 con *Object Read & Write* limitado solo al bucket nuevo (o reutilizar el token R2 actual si tiene acceso a ambos buckets).
+2. **En `.env.production` (PASO 1 — todavía SIN activar `SOPLAX_PUBLIC_THUMBNAIL_BASE_URL`):**
+   ```dotenv
+   R2_PUBLIC_MEDIA_BUCKET_NAME=soplax-thumbs
+   # Opcionales si usas un token separado solo para el bucket público:
+   # R2_PUBLIC_MEDIA_ACCESS_KEY_ID=...
+   # R2_PUBLIC_MEDIA_SECRET_ACCESS_KEY=...
+   ```
+3. **Construir, aplicar `app.0020` y copiar miniaturas + previews existentes (siempre `--dry-run` primero):**
+   ```sh
+   docker compose -f compose.yaml --env-file .env.production build web
+   docker compose -f compose.yaml --env-file .env.production run -T --rm --no-deps web python manage.py migrate app 0020 --plan
+   docker compose -f compose.yaml --env-file .env.production run -T --rm --no-deps web python manage.py migrate app 0020 --noinput
+   docker compose -f compose.yaml --env-file .env.production run -T --rm --no-deps web python manage.py publicar_medios_publicos --dry-run
+   ```
+   Tras revisar la salida del `--dry-run`, aplicar y verificar:
+   ```sh
+   docker compose -f compose.yaml --env-file .env.production run -T --rm --no-deps web python manage.py publicar_medios_publicos --aplicar
+   docker compose -f compose.yaml --env-file .env.production run -T --rm --no-deps web python manage.py publicar_medios_publicos --verificar
+   ```
+4. **Activar el CDN en vivo (PASO 2):** agregar en `.env.production`:
+   ```dotenv
+   SOPLAX_PUBLIC_THUMBNAIL_BASE_URL=https://thumbs.soplax.com
+   ```
+   Y recrear los servicios:
+   ```sh
+   docker compose -f compose.yaml --env-file .env.production up -d --no-build --wait web worker preview_worker
+   ```
+5. **Verificación final:** comprobar `<video:video>` en `https://soplax.com/sitemap-videos-1.xml`, `Cache-Control: public, max-age=31536000, immutable` en una miniatura de `https://thumbs.soplax.com/...` y re-enviar `sitemap.xml` en Google Search Console y Bing Webmaster Tools.
 
 ---
 

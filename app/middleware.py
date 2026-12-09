@@ -78,7 +78,13 @@ class AuthThrottleMiddleware:
 class ContentSecurityPolicyMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
-        media = f" {settings.MEDIA_ORIGIN}" if settings.MEDIA_ORIGIN else ""
+        origins = []
+        if settings.MEDIA_ORIGIN:
+            origins.append(settings.MEDIA_ORIGIN)
+        public_origin = getattr(settings, "PUBLIC_MEDIA_ORIGIN", "")
+        if public_origin and public_origin not in origins:
+            origins.append(public_origin)
+        media = f" {' '.join(origins)}" if origins else ""
         self.image_sources = f"'self' data:{media}"
         self.policy = "; ".join(
             [

@@ -26,13 +26,22 @@ def serialize_json_ld(payload):
     return mark_safe(raw.translate(JSON_SCRIPT_ESCAPES))
 
 
-def public_thumbnail_url(video):
-    """Return a non-expiring CDN thumbnail URL only when explicitly configured."""
+def _public_asset_url(video, field_name):
     base = getattr(settings, "PUBLIC_THUMBNAIL_BASE_URL", "")
-    name = getattr(getattr(video, "miniatura", None), "name", "")
+    name = getattr(getattr(video, field_name, None), "name", "")
     if not base or not name:
         return ""
     return f"{base}/{quote(name.lstrip('/'), safe='/')}"
+
+
+def public_thumbnail_url(video):
+    """Return a non-expiring CDN thumbnail URL only when explicitly configured."""
+    return _public_asset_url(video, "miniatura")
+
+
+def public_preview_url(video):
+    """Return a non-expiring CDN short preview clip URL only when explicitly configured."""
+    return _public_asset_url(video, "preview")
 
 
 def iso_duration(seconds):
@@ -127,6 +136,10 @@ def video_structured_data(video, seo, *, canonical_url, language):
     duration = iso_duration(video.duracion_segundos or video.duracion_original_segundos)
     if duration:
         video_object["duration"] = duration
+
+    preview_url = public_preview_url(video)
+    if preview_url:
+        video_object["contentUrl"] = preview_url
 
     actors = []
     for actor in video.actores.all():

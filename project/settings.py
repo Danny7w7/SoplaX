@@ -9,7 +9,7 @@ from django.core.validators import URLValidator
 from dotenv import load_dotenv
 
 from .ad_zones import DEFAULT_HOME_ADS, DEFAULT_PAUSE_AD_VAST_URL, DEFAULT_PLAY_ADS, DEFAULT_POPUNDER_ZONE_ID, DEFAULT_PREROLL_VAST_URL
-from .media_storage import media_origin, r2_storage_options, s3_storage_options
+from .media_storage import media_origin, public_r2_storage_options, r2_storage_options, s3_storage_options
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -54,16 +54,19 @@ _raw_indexnow_key = os.getenv("SOPLAX_INDEXNOW_KEY", "").strip()
 INDEXNOW_KEY = _raw_indexnow_key if re.fullmatch(r"[A-Za-z0-9-]{8,128}", _raw_indexnow_key) else ""
 SEO_POSITION_MIN_INDEXABLE_VIDEOS = max(1, int(os.getenv("SOPLAX_SEO_POSITION_MIN_VIDEOS", "2")))
 PUBLIC_THUMBNAIL_BASE_URL = os.getenv("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL", "").strip().rstrip("/")
+PUBLIC_MEDIA_ORIGIN = ""
 if PUBLIC_THUMBNAIL_BASE_URL:
     _thumb_url = urlsplit(PUBLIC_THUMBNAIL_BASE_URL)
     if (
         _thumb_url.scheme not in ({"http", "https"} if DEVELOPMENT else {"https"})
         or not _thumb_url.netloc
         or _thumb_url.username is not None
+        or _thumb_url.path not in {"", "/"}
         or _thumb_url.query
         or _thumb_url.fragment
     ):
-        raise ImproperlyConfigured("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL debe ser una URL base válida sin parámetros.")
+        raise ImproperlyConfigured("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL debe ser una URL base válida sin ruta ni parámetros.")
+    PUBLIC_MEDIA_ORIGIN = f"{_thumb_url.scheme}://{_thumb_url.netloc}"
 
 PLAY_AD_PREVIEW = DEVELOPMENT and os.getenv("SOPLAX_PLAY_AD_PREVIEW") == "1"
 PREROLL_VAST_URL = os.getenv("SOPLAX_PREROLL_VAST_URL", DEFAULT_PREROLL_VAST_URL)
@@ -251,6 +254,11 @@ if not DEVELOPMENT or os.getenv("DJANGO_USE_S3") == "1" or MEDIA_STORAGE_PROVIDE
         },
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
+    if PUBLIC_THUMBNAIL_BASE_URL and os.getenv("R2_PUBLIC_MEDIA_BUCKET_NAME", "").strip():
+        STORAGES["public_media"] = {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": public_r2_storage_options(public_base_url=PUBLIC_THUMBNAIL_BASE_URL),
+        }
 
 if not DEVELOPMENT:
     INSTALLED_APPS += ["django_ratelimit", "django_rq"]

@@ -14,6 +14,7 @@ PRIVATE_OPTIONS = {
     "querystring_auth": True,
     "querystring_expire": 3600,
 }
+PUBLIC_MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 
 def required(environ, name):
@@ -74,6 +75,46 @@ def r2_storage_options(environ=None):
             request_checksum_calculation="when_required", response_checksum_validation="when_required",
         ),
     }
+
+
+def public_r2_storage_options(environ=None, *, public_base_url=""):
+    environ = os.environ if environ is None else environ
+    endpoint = (environ.get("R2_PUBLIC_MEDIA_ENDPOINT_URL") or required(environ, "R2_ENDPOINT_URL")).strip().rstrip("/")
+    if not re.fullmatch(
+        r"https://[0-9a-f]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com", endpoint,
+    ):
+        raise ImproperlyConfigured("R2_ENDPOINT_URL debe ser el endpoint HTTPS de R2, sin /bucket ni parámetros.")
+    access_key = (environ.get("R2_PUBLIC_MEDIA_ACCESS_KEY_ID") or required(environ, "R2_ACCESS_KEY_ID")).strip()
+    secret_key = (environ.get("R2_PUBLIC_MEDIA_SECRET_ACCESS_KEY") or required(environ, "R2_SECRET_ACCESS_KEY")).strip()
+    if not access_key or not secret_key:
+        raise ImproperlyConfigured("Configura credenciales R2 válidas para el bucket público de medios.")
+    options = {
+        "signature_version": "s3v4",
+        "default_acl": None,
+        "file_overwrite": False,
+        "querystring_auth": False,
+        "bucket_name": bucket_name(environ, "R2_PUBLIC_MEDIA_BUCKET_NAME"),
+        "region_name": "auto",
+        "endpoint_url": endpoint,
+        "addressing_style": "path",
+        "access_key": access_key,
+        "secret_key": secret_key,
+        "security_token": None,
+        "session_profile": None,
+        "location": "",
+        "object_parameters": {"CacheControl": PUBLIC_MEDIA_CACHE_CONTROL},
+        "client_config": Config(
+            signature_version="s3v4", s3={"addressing_style": "path"},
+            request_checksum_calculation="when_required", response_checksum_validation="when_required",
+        ),
+    }
+    if public_base_url:
+        parsed = urlsplit(public_base_url)
+        options["custom_domain"] = parsed.netloc
+        options["url_protocol"] = f"{parsed.scheme}:"
+    else:
+        options["custom_domain"] = None
+    return options
 
 
 def media_origin(options):

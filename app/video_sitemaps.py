@@ -11,12 +11,13 @@ from django.views.decorators.http import require_safe
 from .hubs import public_videos_relation_filter
 from .models import Actor, Categoria, EstadoRevision, Estudio, Postura, Videos
 from .seo.rules import plain
-from .seo.structured_data import public_thumbnail_url
+from .seo.structured_data import public_preview_url, public_thumbnail_url
 
 
 SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml"
 VIDEO_NAMESPACE = "http://www.google.com/schemas/sitemap-video/1.1"
+SITEMAP_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=600"
 VIDEOS_PER_SITEMAP = 10_000
 ACTORS_PER_SITEMAP = 10_000
 TAXONOMY_PER_SITEMAP = 10_000
@@ -49,6 +50,7 @@ def _video_paginator():
             "nombre",
             "descripcion",
             "miniatura",
+            "preview",
             "duracion_segundos",
             "duracion_original_segundos",
             "fecha_publicacion",
@@ -126,13 +128,14 @@ def _add_hreflang(entry, alternates):
         )
 
 
-def _add_video_metadata(entry, video, thumbnail_url):
+def _add_video_metadata(entry, video, thumbnail_url, preview_url):
     tag = SubElement(entry, f"{{{VIDEO_NAMESPACE}}}video")
     SubElement(tag, f"{{{VIDEO_NAMESPACE}}}thumbnail_loc").text = thumbnail_url
     title = plain(video.nombre)[:100] or "SoplaX"
     description = plain(video.descripcion)[:2048] or title
     SubElement(tag, f"{{{VIDEO_NAMESPACE}}}title").text = title
     SubElement(tag, f"{{{VIDEO_NAMESPACE}}}description").text = description
+    SubElement(tag, f"{{{VIDEO_NAMESPACE}}}content_loc").text = preview_url
     duration = video.duracion_segundos or video.duracion_original_segundos
     if duration and duration > 0:
         SubElement(tag, f"{{{VIDEO_NAMESPACE}}}duration").text = str(int(duration))
@@ -145,10 +148,12 @@ def _add_video_metadata(entry, video, thumbnail_url):
 
 
 def _xml_response(root):
-    return HttpResponse(
+    response = HttpResponse(
         tostring(root, encoding="utf-8", xml_declaration=True),
         content_type="application/xml",
     )
+    response["Cache-Control"] = SITEMAP_CACHE_CONTROL
+    return response
 
 
 def _s(tag):
@@ -211,9 +216,7 @@ def sitemap_videos(request, page):
         raise Http404 from exc
 
     languages = [code for code, _ in settings.PUBLIC_LANGUAGES]
-    include_video_ns = bool(getattr(settings, "PUBLIC_THUMBNAIL_BASE_URL", "")) and any(
-        public_thumbnail_url(video) for video in video_page
-    )
+    public_cdn_enabled = bool(getattr(settings, "PUBLIC_THUMBNAIL_BASE_URL", ""))
     root = Element(_s("urlset"))
 
     static_routes = []
@@ -236,21 +239,23 @@ def sitemap_videos(request, page):
             lastmod = video.fecha_publicacion.date().isoformat()
         elif video.fecha_estreno:
             lastmod = video.fecha_estreno.isoformat()
-        video_alternates.append((video, alternates, lastmod, public_thumbnail_url(video) if include_video_ns else ""))
+        thumbnail_url = public_thumbnail_url(video) if public_cdn_enabled else ""
+        preview_url = public_preview_url(video) if public_cdn_enabled else ""
+        video_alternates.append((video, alternates, lastmod, thumbnail_url, preview_url))
 
     for code in languages:
         for alternates in static_routes:
             entry = SubElement(root, _s("url"))
             SubElement(entry, _s("loc")).text = alternates[code]
             _add_hreflang(entry, alternates)
-        for video, alternates, lastmod, thumbnail_url in video_alternates:
+        for video, alternates, lastmod, thumbnail_url, preview_url in video_alternates:
             entry = SubElement(root, _s("url"))
             SubElement(entry, _s("loc")).text = alternates[code]
             if lastmod:
                 SubElement(entry, _s("lastmod")).text = lastmod
             _add_hreflang(entry, alternates)
-            if thumbnail_url:
-                _add_video_metadata(entry, video, thumbnail_url)
+            if thumbnail_url and preview_url:
+                _add_video_metadata(entry, video, thumbnail_url, preview_url)
 
     return _xml_response(root)
 
@@ -309,7 +314,9 @@ def robots_txt(request):
         "Disallow: /*&search=",
         f"Sitemap: {sitemap_url}",
     ]
-    return HttpResponse(
+    response = HttpResponse(
         "\n".join(lines) + "\n",
         content_type="text/plain; charset=utf-8",
     )
+    response["Cache-Control"] = SITEMAP_CACHE_CONTROL
+    return response

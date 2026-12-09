@@ -1,12 +1,41 @@
 from pathlib import PurePosixPath
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.files.storage import default_storage, storages
+from django.core.signals import setting_changed
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.functional import LazyObject, empty
 from django.utils.text import slugify
+
+
+class PublicMediaStorage(LazyObject):
+    """Uses the public CDN storage when configured, otherwise falls back to default_storage."""
+
+    def _setup(self):
+        if "public_media" in settings.STORAGES:
+            self._wrapped = storages["public_media"]
+        else:
+            self._wrapped = default_storage
+
+
+public_media_storage = PublicMediaStorage()
+
+
+def _reset_public_media_storage(*, setting, **kwargs):
+    if setting == "STORAGES":
+        public_media_storage._wrapped = empty
+
+
+setting_changed.connect(_reset_public_media_storage)
+
+
+def almacenamiento_medios_publicos():
+    return public_media_storage
 
 
 def normalize_account_email(email):
@@ -177,14 +206,20 @@ class Videos(models.Model):
     nombre = models.CharField(max_length=100, null=False)
     descripcion = models.CharField(max_length=1000, null=False)
     es_premium = models.BooleanField(default=True, verbose_name="contenido premium")
-    miniatura = models.FileField(upload_to=miniatura_upload_to)
+    miniatura = models.FileField(upload_to=miniatura_upload_to, storage=almacenamiento_medios_publicos)
     video = models.FileField(upload_to='upload/videos')
     duracion_segundos = models.PositiveIntegerField(null=True, blank=True, editable=False)
     duracion_original_segundos = models.PositiveIntegerField(
         "duración original (segundos)", null=True, blank=True, validators=[MinValueValidator(1)],
         help_text="Duración declarada para el lanzamiento original.",
     )
-    preview = models.FileField(upload_to="upload/previews", blank=True, editable=False, verbose_name="vista previa")
+    preview = models.FileField(
+        upload_to="upload/previews",
+        storage=almacenamiento_medios_publicos,
+        blank=True,
+        editable=False,
+        verbose_name="vista previa",
+    )
     visitas = models.IntegerField("aperturas históricas")
     categorias = models.ManyToManyField(Categoria, blank=True, related_name="videos", verbose_name="categorías")
     actores = models.ManyToManyField(Actor, blank=True, related_name="videos")

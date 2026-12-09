@@ -131,22 +131,38 @@ class VideoSitemapTests(TestCase):
         )
 
     @override_settings(PUBLIC_THUMBNAIL_BASE_URL="https://thumbs.soplax.example")
-    def test_video_sitemap_metadata_activates_with_public_thumbnail_origin(self):
+    def test_video_sitemap_metadata_activates_only_with_stable_thumbnail_and_preview(self):
         Videos.objects.create(
             nombre="HD Scene",
             descripcion="High definition stream.",
             video="scene.mp4",
             miniatura="upload/Miniaturas/Premium/hd-scene.webp",
+            preview="upload/previews/hd-scene.mp4",
             duracion_segundos=610,
             visitas=0,
         )
+        Videos.objects.create(
+            nombre="No Preview Yet",
+            descripcion="Waiting on preview worker.",
+            video="scene2.mp4",
+            miniatura="upload/Miniaturas/Premium/no-preview.webp",
+            preview="",
+            duracion_segundos=300,
+            visitas=0,
+        )
         response = self._get(reverse("sitemap_videos", kwargs={"page": 1}))
+        self.assertEqual(response["Cache-Control"], "public, max-age=300, stale-while-revalidate=600")
         root = fromstring(response.content)
         video_tags = root.findall(f".//{VIDEO_NS}video")
+        # Only the video with BOTH thumbnail and preview emits <video:video> (2 entries: en + es).
         self.assertEqual(len(video_tags), 2)
         self.assertEqual(
             video_tags[0].find(f"{VIDEO_NS}thumbnail_loc").text,
             "https://thumbs.soplax.example/upload/Miniaturas/Premium/hd-scene.webp",
+        )
+        self.assertEqual(
+            video_tags[0].find(f"{VIDEO_NS}content_loc").text,
+            "https://thumbs.soplax.example/upload/previews/hd-scene.mp4",
         )
         self.assertEqual(video_tags[0].find(f"{VIDEO_NS}family_friendly").text, "no")
         self.assertEqual(video_tags[0].find(f"{VIDEO_NS}duration").text, "610")
@@ -174,3 +190,4 @@ class VideoSitemapTests(TestCase):
         for old_path in ("/play/", "/videos/", "/watch/"):
             self.assertNotIn(f"Disallow: {old_path}", body)
         self.assertEqual(response["Content-Type"].split(";", 1)[0], "text/plain")
+        self.assertEqual(response["Cache-Control"], "public, max-age=300, stale-while-revalidate=600")
