@@ -197,7 +197,7 @@ class AuditAndCacheTests(SEOTestCase):
 
     def test_redis_outage_falls_back_to_database(self):
         with patch("app.seo.metadata.cache.get_or_set", side_effect=RedisConnectionError):
-            self.assertEqual(resolve(SEOContext(PageType.HOME)).title, "SoplaX")
+            self.assertEqual(resolve(SEOContext(PageType.HOME)).title, "SoplaX · Free HD Adult Videos & Streaming")
 
     def test_public_catalog_has_five_cold_queries_and_retains_two_warm_queries(self):
         with patch("app.seo.metadata.connection", SimpleNamespace(in_atomic_block=False)):
@@ -376,9 +376,8 @@ class RetentionTests(SEOTestCase):
 
 class PublicHTMLTests(SEOTestCase):
     def test_html_has_exactly_one_metadata_tag_and_existing_canonical_and_adult_rating(self):
-        self.save(SEOOverride(video=self.video), title='Un título con "comillas" & símbolos')
-        with override("es"):
-            url = self.video.get_absolute_url()
+        self.save(SEOOverride(video=self.video), title='A title with "quotes" & symbols')
+        url = self.video.get_absolute_url()
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
@@ -386,11 +385,17 @@ class PublicHTMLTests(SEOTestCase):
         self.assertEqual(len([tag for tag, _ in head.tags if tag == "title"]), 1)
         self.assertEqual(len(head.matching("meta", "name", "description")), 1)
         self.assertEqual(head.matching("meta", "name", "rating"), [{"name": "rating", "content": "adult"}])
+        self.assertEqual(head.matching("meta", "name", "RATING"), [{"name": "RATING", "content": "RTA-5042-1996-1400-1577-RTA"}])
         self.assertEqual(head.matching("link", "rel", "canonical"), [{"rel": "canonical", "href": "https://soplax.example" + url}])
         self.assertEqual(len(head.matching("meta", "property", "og:title")), 1)
+        self.assertEqual(head.matching("meta", "property", "og:type"), [{"property": "og:type", "content": "video.other"}])
+        self.assertEqual(head.matching("meta", "property", "og:site_name"), [{"property": "og:site_name", "content": "SoplaX"}])
         self.assertEqual(len(head.matching("meta", "name", "twitter:title")), 1)
-        self.assertIn("&quot;comillas&quot; &amp; símbolos", html)
-        self.assertNotIn("application/ld+json", html)
+        self.assertIn("&quot;quotes&quot; &amp; symbols", html)
+        self.assertIn('type="application/ld+json"', html)
+        self.assertIn('"@type":"VideoObject"', html)
+        self.assertIn('"isFamilyFriendly":false', html)
+        self.assertIn('"@type":"BreadcrumbList"', html)
 
     def test_search_remains_noindex_without_canonical_and_pagination_keeps_self_canonical(self):
         head = HeadParser(self.client.get(reverse("home"), {"search": "título"}).content.decode())
@@ -422,3 +427,65 @@ class PublicHTMLTests(SEOTestCase):
         self.assertContains(response, 'id="age-gate"')
         self.assertNotContains(response, "gtm.js?id=")
         self.assertNotIn("unsafe-eval", response["Content-Security-Policy"])
+
+    def test_home_and_actor_emit_english_locales_structured_data_and_panel_noindex(self):
+        from ..models import Actor, AliasActor, EstadoRevision
+
+        home = self.client.get("/en/")
+        html = home.content.decode()
+        head = HeadParser(html)
+        self.assertEqual(head.matching("meta", "property", "og:locale"), [{"property": "og:locale", "content": "en_US"}])
+        self.assertIn({"property": "og:locale:alternate", "content": "en_GB"}, head.matching("meta", "property", "og:locale:alternate"))
+        self.assertIn('"@type":"WebSite"', html)
+        self.assertIn('"@type":"SearchAction"', html)
+        self.assertIn('"@type":"Organization"', html)
+        self.assertIn("Free HD Adult Videos &amp; Streaming", html)
+
+        actor = Actor.objects.create(nombre="Jane Star", biografia="Featured performer.", estado=EstadoRevision.APROBADO)
+        AliasActor.objects.create(actor=actor, nombre="J. Star", estado=EstadoRevision.APROBADO)
+        actor_response = self.client.get(actor.get_absolute_url())
+        actor_html = actor_response.content.decode()
+        actor_head = HeadParser(actor_html)
+        self.assertEqual(actor_head.matching("meta", "property", "og:type"), [{"property": "og:type", "content": "profile"}])
+        self.assertIn('"@type":"Person"', actor_html)
+        self.assertIn('"alternateName":["J. Star"]', actor_html)
+        self.assertIn('"@type":"BreadcrumbList"', actor_html)
+
+        for route in ("login", "register", "recover", "redirect"):
+            with self.subTest(route=route):
+                panel = self.client.get(reverse(route))
+                panel_head = HeadParser(panel.content.decode())
+                self.assertEqual(panel_head.matching("meta", "name", "robots"), [{"name": "robots", "content": "noindex, nofollow"}])
+
+    @override_settings(PUBLIC_THUMBNAIL_BASE_URL="https://thumbs.soplax.example")
+    def test_public_thumbnail_origin_populates_video_schema_without_signed_urls(self):
+        video = Videos.objects.create(
+            nombre="Scene </script> Test",
+            descripcion="Clean description.",
+            video="qa/scene.mp4",
+            miniatura="upload/Miniaturas/Premium/scene.webp",
+            duracion_segundos=754,
+            visitas=42,
+        )
+        response = self.client.get(video.get_absolute_url())
+        html = response.content.decode()
+        self.assertIn('"thumbnailUrl":["https://thumbs.soplax.example/upload/Miniaturas/Premium/scene.webp"]', html)
+        self.assertIn('"duration":"PT12M34S"', html)
+        self.assertNotIn("Scene </script> Test", html)
+
+    @override_settings(INDEXNOW_KEY="abcdef1234567890")
+    def test_indexnow_key_verification_and_dry_run_command(self):
+        from io import StringIO
+        from django.core.management import call_command
+
+        ok = self.client.get("/abcdef1234567890.txt")
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.content.decode(), "abcdef1234567890")
+        self.assertEqual(self.client.get("/wrong-key-999999.txt").status_code, 404)
+
+        out = StringIO()
+        call_command("enviar_indexnow", "--dry-run", "--idioma=en", stdout=out)
+        output = out.getvalue()
+        self.assertIn("[DRY-RUN]", output)
+        self.assertIn("https://soplax.example/abcdef1234567890.txt", output)
+        self.assertIn("https://soplax.example/en/", output)

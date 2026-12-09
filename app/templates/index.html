@@ -23,7 +23,7 @@
 
 {% block content %}
 {% if not query %}
-<h1 class="visually-hidden">{% translate "SoplaX catalog" %}</h1>
+<h1 class="visually-hidden">{% translate "SoplaX — Free HD Adult Videos & Streaming" %}</h1>
 {% endif %}
 
 {% if not query and page.number == 1 and videos %}
@@ -52,7 +52,7 @@
        {% if featured.duracion_segundos %}aria-describedby="featured-video-duration-{{ featured.pk }}"{% endif %}
        {% if featured.preview and not sfw_active %}data-preview-src="{{ featured.preview.url }}"{% endif %}>
       {% if featured_thumbnail %}
-      <img src="{{ featured_thumbnail }}" alt="" width="1280" height="720" fetchpriority="high" decoding="async">
+      <img src="{{ featured_thumbnail }}" alt="{{ featured.nombre }}" width="1280" height="720" fetchpriority="high" decoding="async">
       {% else %}
       <span class="icon-play" aria-hidden="true"></span>
       {% endif %}

@@ -317,7 +317,7 @@ class FrontendTests(TestCase):
                 html = response.content.decode()
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "css/site.min.css")
-                self.assertContains(response, "Hecho por un aprendiz del SENA")
+                self.assertNotContains(response, "Hecho por un aprendiz del SENA")
                 self.assertNotIn("bootstrap", html.lower())
                 self.assertNotIn("data-bs-", html)
                 self.assertNotIn('style="', html)
@@ -353,7 +353,8 @@ class FrontendTests(TestCase):
     def test_missing_page_uses_branded_template(self):
         response = self.client.get("/no-existe/")
         self.assertContains(response, "We couldn't find this page", status_code=404)
-        self.assertContains(response, "Hecho por un aprendiz del SENA", status_code=404)
+        self.assertContains(response, "SoplaX", status_code=404)
+        self.assertNotContains(response, "Hecho por un aprendiz del SENA", status_code=404)
 
     def test_view_counts_are_compact(self):
         from ..templatetags.soplax import vistas

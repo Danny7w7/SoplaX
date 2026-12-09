@@ -40,6 +40,7 @@ from .video_previews import queue_video_preview
 from .video_markers import editor_marcadores, guardar_marcadores
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.rules import PageType
+from .seo.structured_data import actor_structured_data, home_structured_data, video_structured_data
 from .video_uploads import (
     VideoManagementForm, VideoUploadForm, guardar_video_cargado, iniciar_revision_derechos, store_video_uploads, thumbnail_webp_content,
     upload_error_response, upload_success_response, wants_upload_json,
@@ -134,6 +135,7 @@ def index(request):
             "query": query,
             "canonical_url": canonical_url,
             "seo": seo,
+            "structured_data": home_structured_data(seo, language=request.LANGUAGE_CODE) if not query and page.number == 1 else (),
             "previous_page_url": _catalog_url(page.previous_page_number(), query) if page.has_previous() else "",
             "next_page_url": _catalog_url(page.next_page_number(), query) if page.has_next() else "",
             "ads": ads,
@@ -601,6 +603,8 @@ def play_(request, id, slug=None):
     cast = Actor.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO))
     videos = Videos.objects.publicos().exclude(video="").select_related("seo_override", "estudio__red").prefetch_related(
         Prefetch("actores", queryset=cast),
+        "categorias",
+        "posturas",
     )
     video = get_object_or_404(con_reproducciones(videos), pk=id)
     canonical_path = video.get_absolute_url()
@@ -614,15 +618,25 @@ def play_(request, id, slug=None):
     request.ad_frame_origins = ads.origins
     request.preroll_enabled = preroll_enabled(request)
     request.pause_ad_enabled = pause_ad_enabled(request)
+    canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
+    seo = resolve_seo(
+        SEOContext(
+            PageType.VIDEO, video.nombre, video.descripcion, video.nombre,
+            canonical=canonical_url, public_url=canonical_url,
+            language=request.LANGUAGE_CODE, og_type="video.other",
+        ),
+        video=video,
+    )
     return render(
         request,
         "play.html",
         {
             "video": video,
-            "canonical_url": f"{settings.PUBLIC_BASE_URL}{canonical_path}",
-            "seo": resolve_seo(SEOContext(PageType.VIDEO, video.nombre, video.descripcion, video.nombre,
-                canonical=f"{settings.PUBLIC_BASE_URL}{canonical_path}", public_url=f"{settings.PUBLIC_BASE_URL}{canonical_path}",
-                language=request.LANGUAGE_CODE), video=video),
+            "canonical_url": canonical_url,
+            "seo": seo,
+            "structured_data": video_structured_data(
+                video, seo, canonical_url=canonical_url, language=request.LANGUAGE_CODE,
+            ),
             "recommended_videos": recommended_videos,
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,
@@ -651,6 +665,27 @@ def actor_detail(request, id, slug):
         previous = page.previous_page_number()
         previous_url = f"{path}?page={previous}" if previous > 1 else path
     canonical_path = f"{path}?page={page.number}" if page.number > 1 else path
+    canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
+    actor_title = actor.nombre if page.number == 1 else _("%(name)s · Page %(page)s") % {"name": actor.nombre, "page": page.number}
+    actor_description = actor.biografia or _("Videos featuring %(name)s on SoplaX.") % {"name": actor.nombre}
+    seo = resolve_seo(
+        SEOContext(
+            PageType.PUBLIC,
+            title=actor_title,
+            description=actor_description,
+            page_name=actor.nombre,
+            page_number=page.number,
+            canonical=canonical_url,
+            public_url=canonical_url,
+            language=request.LANGUAGE_CODE,
+            og_type="profile",
+        )
+    )
+    aliases = ()
+    if page.number == 1:
+        aliases = tuple(
+            actor.alias_profesionales.filter(estado=EstadoRevision.APROBADO).values_list("nombre", flat=True)
+        )
     portrait, gallery = None, []
     if not request.sfw_active:
         assets = actor.recursos_metadatos.filter(
@@ -666,7 +701,11 @@ def actor_detail(request, id, slug):
         "portrait": portrait,
         "gallery": gallery,
         "page": page,
-        "canonical_url": f"{settings.PUBLIC_BASE_URL}{canonical_path}",
+        "canonical_url": canonical_url,
+        "seo": seo,
+        "structured_data": actor_structured_data(
+            actor, seo, canonical_url=canonical_url, aliases=aliases,
+        ) if page.number == 1 else (),
         "previous_page_url": previous_url,
         "next_page_url": f"{path}?page={page.next_page_number()}" if page.has_next() else "",
     })

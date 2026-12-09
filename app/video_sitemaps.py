@@ -1,4 +1,4 @@
-from xml.etree.ElementTree import Element, SubElement, tostring
+from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 
 from django.conf import settings
 from django.core.paginator import EmptyPage, Paginator
@@ -7,11 +7,20 @@ from django.urls import reverse
 from django.utils.translation import override
 from django.views.decorators.http import require_safe
 
-from .models import Videos
+from .models import Actor, EstadoRevision, Videos
+from .seo.rules import plain
+from .seo.structured_data import public_thumbnail_url
 
 
 SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
+XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml"
+VIDEO_NAMESPACE = "http://www.google.com/schemas/sitemap-video/1.1"
 VIDEOS_PER_SITEMAP = 10_000
+ACTORS_PER_SITEMAP = 10_000
+
+register_namespace("", SITEMAP_NAMESPACE)
+register_namespace("xhtml", XHTML_NAMESPACE)
+register_namespace("video", VIDEO_NAMESPACE)
 
 
 def _public_url(path):
@@ -19,50 +28,212 @@ def _public_url(path):
 
 
 def _video_paginator():
-    videos = Videos.objects.publicos().exclude(video="").only("pk", "nombre").order_by("pk")
+    videos = (
+        Videos.objects.publicos()
+        .exclude(video="")
+        .only(
+            "pk",
+            "nombre",
+            "descripcion",
+            "miniatura",
+            "duracion_segundos",
+            "duracion_original_segundos",
+            "fecha_publicacion",
+            "fecha_estreno",
+        )
+        .order_by("pk")
+    )
     return Paginator(videos, VIDEOS_PER_SITEMAP)
 
 
-def _xml_response(root_tag, entry_tag, locations):
-    root = Element(root_tag, xmlns=SITEMAP_NAMESPACE)
-    for location in locations:
-        entry = SubElement(root, entry_tag)
-        SubElement(entry, "loc").text = location
+def _actor_paginator():
+    actors = (
+        Actor.objects.filter(estado=EstadoRevision.APROBADO)
+        .only("pk", "nombre", "actualizado_en")
+        .order_by("pk")
+    )
+    return Paginator(actors, ACTORS_PER_SITEMAP)
+
+
+def _add_hreflang(entry, alternates):
+    for code, url in alternates.items():
+        SubElement(
+            entry,
+            f"{{{XHTML_NAMESPACE}}}link",
+            rel="alternate",
+            hreflang=code,
+            href=url,
+        )
+    default_url = alternates.get("en") or next(iter(alternates.values()), "")
+    if default_url:
+        SubElement(
+            entry,
+            f"{{{XHTML_NAMESPACE}}}link",
+            rel="alternate",
+            hreflang="x-default",
+            href=default_url,
+        )
+
+
+def _add_video_metadata(entry, video, thumbnail_url):
+    tag = SubElement(entry, f"{{{VIDEO_NAMESPACE}}}video")
+    SubElement(tag, f"{{{VIDEO_NAMESPACE}}}thumbnail_loc").text = thumbnail_url
+    title = plain(video.nombre)[:100] or "SoplaX"
+    description = plain(video.descripcion)[:2048] or title
+    SubElement(tag, f"{{{VIDEO_NAMESPACE}}}title").text = title
+    SubElement(tag, f"{{{VIDEO_NAMESPACE}}}description").text = description
+    duration = video.duracion_segundos or video.duracion_original_segundos
+    if duration and duration > 0:
+        SubElement(tag, f"{{{VIDEO_NAMESPACE}}}duration").text = str(int(duration))
+    if video.fecha_publicacion:
+        SubElement(tag, f"{{{VIDEO_NAMESPACE}}}publication_date").text = video.fecha_publicacion.isoformat()
+    elif video.fecha_estreno:
+        SubElement(tag, f"{{{VIDEO_NAMESPACE}}}publication_date").text = video.fecha_estreno.isoformat()
+    SubElement(tag, f"{{{VIDEO_NAMESPACE}}}family_friendly").text = "no"
+    SubElement(tag, f"{{{VIDEO_NAMESPACE}}}live").text = "no"
+
+
+def _xml_response(root):
     return HttpResponse(
         tostring(root, encoding="utf-8", xml_declaration=True),
         content_type="application/xml",
     )
 
 
+def _s(tag):
+    return f"{{{SITEMAP_NAMESPACE}}}{tag}"
+
+
 @require_safe
 def sitemap_index(request):
-    locations = (
-        _public_url(reverse("sitemap_videos", kwargs={"page": page}))
-        for page in _video_paginator().page_range
-    )
-    return _xml_response("sitemapindex", "sitemap", locations)
+    root = Element(_s("sitemapindex"))
+    for page in _video_paginator().page_range:
+        entry = SubElement(root, _s("sitemap"))
+        SubElement(entry, _s("loc")).text = _public_url(reverse("sitemap_videos", kwargs={"page": page}))
+    actor_paginator = _actor_paginator()
+    if actor_paginator.count:
+        for page in actor_paginator.page_range:
+            entry = SubElement(root, _s("sitemap"))
+            SubElement(entry, _s("loc")).text = _public_url(reverse("sitemap_actors", kwargs={"page": page}))
+    return _xml_response(root)
 
 
 @require_safe
 def sitemap_videos(request, page):
     try:
-        video_page = _video_paginator().page(page)
+        video_page = list(_video_paginator().page(page))
     except EmptyPage as exc:
         raise Http404 from exc
 
-    locations = []
-    for language, _ in settings.PUBLIC_LANGUAGES:
-        with override(language):
-            if page == 1:
-                locations.append(_public_url(reverse("home")))
-            locations.extend(_public_url(video.get_absolute_url()) for video in video_page)
-    return _xml_response("urlset", "url", locations)
+    languages = [code for code, _ in settings.PUBLIC_LANGUAGES]
+    include_video_ns = bool(getattr(settings, "PUBLIC_THUMBNAIL_BASE_URL", "")) and any(
+        public_thumbnail_url(video) for video in video_page
+    )
+    root = Element(_s("urlset"))
+
+    static_routes = []
+    if page == 1:
+        for route_name in ("home", "privacy"):
+            alternates = {}
+            for code in languages:
+                with override(code):
+                    alternates[code] = _public_url(reverse(route_name))
+            static_routes.append(alternates)
+
+    video_alternates = []
+    for video in video_page:
+        alternates = {}
+        for code in languages:
+            with override(code):
+                alternates[code] = _public_url(video.get_absolute_url())
+        lastmod = ""
+        if video.fecha_publicacion:
+            lastmod = video.fecha_publicacion.date().isoformat()
+        elif video.fecha_estreno:
+            lastmod = video.fecha_estreno.isoformat()
+        video_alternates.append((video, alternates, lastmod, public_thumbnail_url(video) if include_video_ns else ""))
+
+    for code in languages:
+        for alternates in static_routes:
+            entry = SubElement(root, _s("url"))
+            SubElement(entry, _s("loc")).text = alternates[code]
+            _add_hreflang(entry, alternates)
+        for video, alternates, lastmod, thumbnail_url in video_alternates:
+            entry = SubElement(root, _s("url"))
+            SubElement(entry, _s("loc")).text = alternates[code]
+            if lastmod:
+                SubElement(entry, _s("lastmod")).text = lastmod
+            _add_hreflang(entry, alternates)
+            if thumbnail_url:
+                _add_video_metadata(entry, video, thumbnail_url)
+
+    return _xml_response(root)
+
+
+@require_safe
+def sitemap_actors(request, page):
+    paginator = _actor_paginator()
+    if not paginator.count:
+        raise Http404
+    try:
+        actor_page = list(paginator.page(page))
+    except EmptyPage as exc:
+        raise Http404 from exc
+
+    languages = [code for code, _ in settings.PUBLIC_LANGUAGES]
+    root = Element(_s("urlset"))
+
+    actor_entries = []
+    for actor in actor_page:
+        alternates = {}
+        for code in languages:
+            with override(code):
+                alternates[code] = _public_url(actor.get_absolute_url())
+        lastmod = actor.actualizado_en.date().isoformat() if actor.actualizado_en else ""
+        actor_entries.append((alternates, lastmod))
+
+    for code in languages:
+        for alternates, lastmod in actor_entries:
+            entry = SubElement(root, _s("url"))
+            SubElement(entry, _s("loc")).text = alternates[code]
+            if lastmod:
+                SubElement(entry, _s("lastmod")).text = lastmod
+            _add_hreflang(entry, alternates)
+
+    return _xml_response(root)
 
 
 @require_safe
 def robots_txt(request):
     sitemap_url = _public_url(reverse("sitemap_index"))
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /admin/",
+        "Disallow: /api/",
+        "Disallow: /healthz/",
+        "Disallow: /ads/",
+        "Disallow: /en/ads/",
+        "Disallow: /es/ads/",
+        "Disallow: /redirect/",
+        "Disallow: /en/redirect/",
+        "Disallow: /es/redirect/",
+        "Disallow: /en/accounts/",
+        "Disallow: /es/accounts/",
+        "Disallow: /en/register/",
+        "Disallow: /es/register/",
+        "Disallow: /en/recover_password/",
+        "Disallow: /es/recover_password/",
+        "Disallow: /en/logout/",
+        "Disallow: /es/logout/",
+        "Disallow: /preferencias/",
+        "Disallow: /en/preferencias/",
+        "Disallow: /es/preferencias/",
+        "Disallow: /*?search=",
+        "Disallow: /*&search=",
+        f"Sitemap: {sitemap_url}",
+    ]
     return HttpResponse(
-        f"User-agent: *\nAllow: /\nSitemap: {sitemap_url}\n",
+        "\n".join(lines) + "\n",
         content_type="text/plain; charset=utf-8",
     )

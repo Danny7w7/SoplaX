@@ -834,3 +834,23 @@ msgid "%(total)s video available"
 msgid_plural "%(total)s videos available"
 msgstr[0] "%(total)s video"
 msgstr[1] "%(total)s videos"
+
+msgid "Free HD Adult Videos & Streaming"
+msgstr "Videos para adultos en HD gratis y streaming"
+
+#, python-format
+msgid "%(name)s · Page %(page)s"
+msgstr "%(name)s · Página %(page)s"
+
+msgid "Home"
+msgstr "Inicio"
+
+msgid "SoplaX — Free HD Adult Videos & Streaming"
+msgstr "SoplaX — Videos para adultos en HD gratis y streaming"
+
+msgid ""
+"Watch free HD adult videos, exclusive scenes, and top performers on SoplaX. "
+"Updated daily with fast streaming."
+msgstr ""
+"Mira videos para adultos en HD gratis, escenas exclusivas y tus actores "
+"favoritos en SoplaX. Actualizado todos los días."

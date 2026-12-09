@@ -49,6 +49,21 @@ DEVTOOLS_GUARD_ENABLED = os.getenv("SOPLAX_DEVTOOLS_GUARD_ENABLED", "0" if DEVEL
 GOOGLE_TAG_MANAGER_ENABLED = os.getenv("SOPLAX_GOOGLE_TAG_MANAGER_ENABLED", "0" if DEVELOPMENT else "1") == "1"
 PRIVACY_CONTACT_EMAIL = os.getenv("SOPLAX_PRIVACY_CONTACT_EMAIL", "contact@soplax.com")
 
+# Optional SEO integration settings (IndexNow key & stable public thumbnail CDN origin).
+_raw_indexnow_key = os.getenv("SOPLAX_INDEXNOW_KEY", "").strip()
+INDEXNOW_KEY = _raw_indexnow_key if re.fullmatch(r"[A-Za-z0-9-]{8,128}", _raw_indexnow_key) else ""
+PUBLIC_THUMBNAIL_BASE_URL = os.getenv("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL", "").strip().rstrip("/")
+if PUBLIC_THUMBNAIL_BASE_URL:
+    _thumb_url = urlsplit(PUBLIC_THUMBNAIL_BASE_URL)
+    if (
+        _thumb_url.scheme not in ({"http", "https"} if DEVELOPMENT else {"https"})
+        or not _thumb_url.netloc
+        or _thumb_url.username is not None
+        or _thumb_url.query
+        or _thumb_url.fragment
+    ):
+        raise ImproperlyConfigured("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL debe ser una URL base válida sin parámetros.")
+
 PLAY_AD_PREVIEW = DEVELOPMENT and os.getenv("SOPLAX_PLAY_AD_PREVIEW") == "1"
 PREROLL_VAST_URL = os.getenv("SOPLAX_PREROLL_VAST_URL", DEFAULT_PREROLL_VAST_URL)
 PAUSE_AD_VAST_URL = os.getenv("SOPLAX_PAUSE_AD_VAST_URL", DEFAULT_PAUSE_AD_VAST_URL)

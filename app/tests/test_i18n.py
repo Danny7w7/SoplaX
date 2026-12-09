@@ -46,8 +46,11 @@ class PublicLanguageTests(TestCase):
                 home = self.client.get(f"/{lang}/")
                 self.assertContains(home, f'<p class="catalog__count">{plural}</p>', html=True)
                 self.assertContains(home, f'<p class="video-card__meta">{views}</p>', html=True, count=2)
-                self.assertContains(home, 'class="site-footer__credit" lang="es"')
-                self.assertContains(home, "Hecho por un aprendiz del SENA")
+                if lang == "es":
+                    self.assertContains(home, 'class="site-footer__credit" lang="es"')
+                    self.assertContains(home, "Hecho por un aprendiz del SENA")
+                else:
+                    self.assertNotContains(home, "Hecho por un aprendiz del SENA")
                 search = self.client.get(f"/{lang}/", {"search": "Paisaje"})
                 self.assertContains(search, f'<p class="catalog__count">{singular}</p>', html=True)
 
@@ -74,7 +77,10 @@ class PublicLanguageTests(TestCase):
     def test_english_uses_english_defaults_when_saved_seo_copy_is_spanish(self):
         SEOSettings.objects.create(language_code="es", description="Descripción guardada en Studio.")
         english = self.client.get("/en/")
-        self.assertContains(english, 'name="description" content="Stream adult entertainment on SoplaX."')
+        self.assertContains(
+            english,
+            'name="description" content="Watch free HD adult videos, exclusive scenes, and top performers on SoplaX. Updated daily with fast streaming."',
+        )
         self.assertNotContains(english, "Descripción guardada en Studio.")
         self.assertContains(self.client.get("/es/"), 'name="description" content="Descripción guardada en Studio."')
         self.assertEqual(resolve(page_context("privacy")).public_url, "https://soplax.example/es/privacidad/")

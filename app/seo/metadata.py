@@ -85,6 +85,13 @@ class SEOContext:
     robots: str = ""
     page_key: str = ""
     language: str = ""
+    og_type: str = ""
+
+
+OG_LOCALE_BY_LANGUAGE = {
+    "en": ("en_US", ("en_GB", "es_ES")),
+    "es": ("es_ES", ("en_US", "en_GB")),
+}
 
 
 @dataclass
@@ -98,11 +105,23 @@ class Metadata:
     og_enabled: bool
     twitter_enabled: bool
     warnings: list = field(default_factory=list)
+    brand: str = "SoplaX"
+    og_type: str = "website"
 
     @property
     def locale(self):
         from django.utils.translation import to_locale
-        return to_locale(self.language) if "-" in self.language or "_" in self.language else ""
+        if "-" in self.language or "_" in self.language:
+            return to_locale(self.language)
+        base = (self.language or "").split("-", 1)[0].lower()
+        return OG_LOCALE_BY_LANGUAGE.get(base, ("", ()))[0]
+
+    @property
+    def alternate_locales(self):
+        primary = self.locale
+        base = (self.language or "").split("-", 1)[0].lower()
+        alternates = OG_LOCALE_BY_LANGUAGE.get(base, ("", ()))[1]
+        return tuple(item for item in alternates if item and item != primary)
 
     def __getattr__(self, name):
         try:
@@ -135,7 +154,7 @@ def resolve(context, *, video=None, override=None, bundle=None):
     if not custom.get("active", False):
         custom = {}
     brand = plain(config.get("brand")) or "SoplaX"
-    configured_language = config.get("language_code", "es") or get_language() or settings.LANGUAGE_CODE
+    configured_language = config.get("language_code", "en") or get_language() or settings.LANGUAGE_CODE
     use_configured_text = not context.language or configured_language.split("-", 1)[0].lower() == context.language
     language = configured_language if use_configured_text else context.language
     with use_language(language):
@@ -145,7 +164,8 @@ def resolve(context, *, video=None, override=None, bundle=None):
             "numero_pagina": str(context.page_number) if context.page_type in {PageType.PAGINATED, PageType.CATALOG} else "",
             "separador": plain(config.get("separator")) or "·",
         }
-        default_description = _("Stream adult entertainment on SoplaX.")
+        default_home_tagline = _("Free HD Adult Videos & Streaming")
+        default_description = _("Watch free HD adult videos, exclusive scenes, and top performers on SoplaX. Updated daily with fast streaming.")
     values, origins = {}, {}
 
     def render_pattern(value, scope=None):
@@ -167,7 +187,7 @@ def resolve(context, *, video=None, override=None, bundle=None):
             candidates.append((plain(config.get(name)), "global"))
         if name == "title":
             if context.page_type == PageType.HOME:
-                fallback = brand
+                fallback = substitute("{{marca}} {{separador}} " + default_home_tagline, variables) or brand
             else:
                 fallback = substitute("{{titulo}} {{separador}} {{marca}}", variables) or brand
             candidates.append((fallback, "default"))
@@ -208,5 +228,7 @@ def resolve(context, *, video=None, override=None, bundle=None):
         # Studio previews and reports open the locale where the configured copy appears.
         canonical = translate_url(canonical, public_language) if canonical else ""
         url = translate_url(url, public_language) if url else ""
+    og_type = context.og_type or ("video.other" if context.page_type == PageType.VIDEO else "website")
     return Metadata(values, origins, canonical, url, context.robots, language,
-                    bool(config.get("og_enabled", True)), bool(config.get("twitter_enabled", True)), warnings)
+                    bool(config.get("og_enabled", True)), bool(config.get("twitter_enabled", True)),
+                    warnings, brand=brand, og_type=og_type)

@@ -3,12 +3,14 @@
 {% if seo.canonical %}<link rel="canonical" href="{{ seo.canonical }}">{% endif %}
 {% if seo.robots %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
 {% if seo.og_enabled %}
-<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ seo.brand }}">
+<meta property="og:type" content="{{ seo.og_type }}">
 <meta property="og:title" content="{{ seo.og_title }}">
 <meta property="og:description" content="{{ seo.og_description }}">
 <meta property="og:image" content="{{ seo.social_image }}">
 {% if seo.public_url %}<meta property="og:url" content="{{ seo.public_url }}">{% endif %}
 {% if seo.locale %}<meta property="og:locale" content="{{ seo.locale }}">{% endif %}
+{% for alt_locale in seo.alternate_locales %}<meta property="og:locale:alternate" content="{{ alt_locale }}">{% endfor %}
 {% endif %}
 {% if seo.twitter_enabled %}
 <meta name="twitter:card" content="summary_large_image">

@@ -347,8 +347,17 @@
     }
   }
 
+  function isHeadlessCrawler() {
+    return Boolean(navigator.webdriver) || window.outerWidth === 0 || window.outerHeight === 0;
+  }
+
   function inspectDevtools() {
     if (!checkDevtools || redirected || document.hidden) return;
+    if (isHeadlessCrawler()) {
+      devtoolsReady = true;
+      releaseMedia();
+      return;
+    }
     inspectConsole();
     if (consoleSamples >= 2) {
       redirectForDevtools();

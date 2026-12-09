@@ -170,7 +170,7 @@ function browser(options = {}) {
   win.clearTimeout = (id) => timers.delete(id);
   win.setInterval = (handler, delay) => { const id = nextTimer++; intervals.set(id, { handler, delay, previous: time }); return id; };
   win.clearInterval = (id) => intervals.delete(id);
-  const navigator = { onLine: options.offline ? false : true };
+  const navigator = { onLine: options.offline ? false : true, webdriver: Boolean(options.webdriver) };
   const context = {
     window: win, document: doc, navigator, Event, URL, AbortController,
     MutationObserver: class {
@@ -705,4 +705,16 @@ test("fallback makes the entire background inert and restores only its own attri
   assert.equal(page.ageGate.hasAttribute("inert"), false);
   assert.equal(page.header.hasAttribute("inert"), true);
   assert.equal(page.guard.open, false);
+});
+
+test("headless crawlers never get redirected away from video pages by devtools heuristics", async () => {
+  for (const options of [
+    { ads: false, devtools: true, consoleProbe: true, consoleOpen: true, webdriver: true },
+    { ads: false, devtools: true, consoleProbe: true, consoleOpen: true, geometry: { outerWidth: 0, outerHeight: 0 } },
+  ]) {
+    const page = browser(options);
+    await page.advance(4000);
+    assert.deepEqual(page.redirects, []);
+    assert.equal(page.source.attributes.src, "/media/local-test.mp4");
+  }
 });

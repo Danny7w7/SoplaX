@@ -9,6 +9,7 @@ from django.views.generic import RedirectView
 
 from app import ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, video_sitemaps, views
 from app.forms import EmailLoginForm
+from app.seo import indexnow
 
 from .local_media import serve_local_media
 
@@ -94,8 +95,10 @@ urlpatterns = [
     path("admin/avanzado/", studio_ops.advanced_hub, name="studio_advanced"),
     path("admin/", admin.site.urls),
     path("robots.txt", video_sitemaps.robots_txt, name="robots_txt"),
+    path("<slug:key>.txt", indexnow.key_file, name="indexnow_key"),
     path("sitemap.xml", video_sitemaps.sitemap_index, name="sitemap_index"),
     path("sitemap-videos-<int:page>.xml", video_sitemaps.sitemap_videos, name="sitemap_videos"),
+    path("sitemap-actors-<int:page>.xml", video_sitemaps.sitemap_actors, name="sitemap_actors"),
     path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
     # Send unprefixed and old links to the canonical page in the default language.
     path("watch/<slug:slug>-<int:id>/", views.play_),

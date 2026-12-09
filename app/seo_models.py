@@ -36,7 +36,7 @@ class SEOSettings(SEOText, SEOEditable):
     image_approved = models.BooleanField("Imagen autorizada, de marca y no explícita", default=False)
     og_enabled = models.BooleanField("Publicar Open Graph", default=True)
     twitter_enabled = models.BooleanField("Publicar Twitter Cards", default=True)
-    language_code = models.CharField("Idioma (vacío: configuración de Django)", max_length=20, blank=True, default="es")
+    language_code = models.CharField("Idioma (vacío: configuración de Django)", max_length=20, blank=True, default="en")
 
     class Meta:
         default_permissions = ()
