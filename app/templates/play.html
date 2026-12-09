@@ -2,7 +2,7 @@
 {% load i18n static soplax %}
 
 {% block title %}{{ video.nombre }} · SoplaX{% endblock %}
-{% block description %}{{ video.descripcion|truncatechars:155 }}{% endblock %}
+{% block description %}{{ video.descripcion|default:video_summary|truncatechars:155 }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
 
 {% block styles %}
@@ -40,7 +40,7 @@
   {% if breadcrumbs %}<div class="play-breadcrumbs">{% include "partials/breadcrumbs.html" %}</div>{% endif %}
   <article class="watch" aria-labelledby="video-title">
     {% if sfw_active %}
-    <div class="sfw-player">
+    <div class="sfw-player" data-nosnippet>
       {% if poster_url %}<img class="sfw-player__poster" src="{{ poster_url }}" alt="" width="1280" height="720">{% endif %}
       <p class="sfw-player__message"><strong>{% translate "SFW mode is on" %}</strong>{% translate "Turn off SFW in the header to play this video." %}</p>
     </div>
@@ -72,7 +72,7 @@
           <span class="player__volume-percent" data-player-volume-percent></span>
         </div>
         {% if preroll_enabled %}
-          <div class="player__preroll" data-preroll hidden>
+          <div class="player__preroll" data-preroll data-nosnippet hidden>
             <p class="player__preroll-status" role="status" data-preroll-status>{% translate "Loading advertisement…" %}</p>
           </div>
         {% endif %}
@@ -196,12 +196,16 @@
       {% endif %}
     {% endwith %}
 
-    {% if video.descripcion %}
+    {% if video.descripcion or video_summary %}
       <section class="watch__description" aria-labelledby="description-title">
         <h2 class="watch__subtitle" id="description-title">{% translate "Description" %}</h2>
+        {% if video.descripcion %}
         <p class="watch__text" id="video-description" data-clamp>{{ video.descripcion|linebreaksbr }}</p>
         <button class="watch__more" type="button" aria-expanded="false" aria-controls="video-description"
                 data-clamp-toggle data-show-less="{% translate 'Show less' %}" hidden>{% translate "Show more" %}</button>
+        {% else %}
+        <p class="watch__text" id="video-description">{{ video_summary }}</p>
+        {% endif %}
       </section>
     {% endif %}
 

@@ -157,4 +157,42 @@
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
+
+  .home-intro {
+    padding-block: var(--space-10) var(--space-4);
+  }
+
+  .home-intro__panel {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-6);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .home-intro__title {
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-snug);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .home-intro__text {
+    max-width: 72ch;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .home-intro__text a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  .home-intro__text a:hover {
+    color: var(--color-primary-hover);
+  }
 }

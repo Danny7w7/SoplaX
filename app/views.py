@@ -598,6 +598,36 @@ def video_recommendations(video):
     return recommendations
 
 
+def video_fallback_description(video):
+    title = " ".join((video.nombre or "").split()) or "SoplaX"
+    performers = [actor.nombre for actor in video.actores.all() if actor.nombre][:3]
+    studio = video.estudio.nombre if video.estudio_id and video.estudio.estado == EstadoRevision.APROBADO else ""
+    categories = [cat.nombre for cat in video.categorias.all() if cat.nombre][:3]
+
+    if performers and studio:
+        summary = _("Watch %(title)s starring %(performers)s from %(studio)s completely free in HD on SoplaX.") % {
+            "title": title,
+            "performers": ", ".join(performers),
+            "studio": studio,
+        }
+    elif performers:
+        summary = _("Watch %(title)s starring %(performers)s completely free in HD on SoplaX.") % {
+            "title": title,
+            "performers": ", ".join(performers),
+        }
+    elif studio:
+        summary = _("Watch %(title)s from %(studio)s completely free in HD on SoplaX.") % {
+            "title": title,
+            "studio": studio,
+        }
+    else:
+        summary = _("Watch %(title)s completely free in HD on SoplaX.") % {"title": title}
+
+    if categories:
+        summary = f"{summary} " + _("Full scene in %(categories)s.") % {"categories": ", ".join(categories)}
+    return summary
+
+
 @require_safe
 def play_(request, id, slug=None):
     cast = Actor.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO))
@@ -619,9 +649,10 @@ def play_(request, id, slug=None):
     request.preroll_enabled = preroll_enabled(request)
     request.pause_ad_enabled = pause_ad_enabled(request)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
+    video_summary = "" if (video.descripcion or "").strip() else video_fallback_description(video)
     seo = resolve_seo(
         SEOContext(
-            PageType.VIDEO, video.nombre, video.descripcion, video.nombre,
+            PageType.VIDEO, video.nombre, video.descripcion or video_summary, video.nombre,
             canonical=canonical_url, public_url=canonical_url,
             language=request.LANGUAGE_CODE, og_type="video.other",
         ),
@@ -638,6 +669,7 @@ def play_(request, id, slug=None):
         "play.html",
         {
             "video": video,
+            "video_summary": video_summary,
             "canonical_url": canonical_url,
             "seo": seo,
             "structured_data": video_structured_data(

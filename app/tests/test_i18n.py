@@ -79,7 +79,7 @@ class PublicLanguageTests(TestCase):
         english = self.client.get("/en/")
         self.assertContains(
             english,
-            'name="description" content="Watch free HD adult videos, exclusive scenes, and top performers on SoplaX. Updated daily with fast streaming."',
+            'name="description" content="Watch premium porn videos completely free in HD on SoplaX. Stream full-length XXX scenes, verified pornstars, and top studios updated daily with no signup."',
         )
         self.assertNotContains(english, "Descripción guardada en Studio.")
         self.assertContains(self.client.get("/es/"), 'name="description" content="Descripción guardada en Studio."')

@@ -5,7 +5,7 @@
 {% endcomment %}
 {% if not request.COOKIES.soplax_age_ok %}
 <dialog class="age-gate" id="age-gate" open aria-labelledby="age-gate-title" aria-describedby="age-gate-text">
-  <div class="age-gate__panel">
+  <div class="age-gate__panel" data-nosnippet>
     <p class="age-gate__badge" aria-hidden="true">18+</p>
     <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{% translate "Adult content" %}</p>
     <h2 class="age-gate__title" id="age-gate-title">{% translate "Adults only (18+)" %}</h2>

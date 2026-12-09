@@ -835,8 +835,8 @@ msgid_plural "%(total)s videos available"
 msgstr[0] "%(total)s video"
 msgstr[1] "%(total)s videos"
 
-msgid "Free HD Adult Videos & Streaming"
-msgstr "Videos para adultos en HD gratis y streaming"
+msgid "Premium Porn Videos Completely Free in HD"
+msgstr "Videos Porno Premium Completamente Gratis en HD"
 
 #, python-format
 msgid "%(name)s · Page %(page)s"
@@ -845,15 +845,15 @@ msgstr "%(name)s · Página %(page)s"
 msgid "Home"
 msgstr "Inicio"
 
-msgid "SoplaX — Free HD Adult Videos & Streaming"
-msgstr "SoplaX — Videos para adultos en HD gratis y streaming"
+msgid "SoplaX — Premium Porn Videos Completely Free in HD"
+msgstr "SoplaX — Videos Porno Premium Completamente Gratis en HD"
 
 msgid ""
-"Watch free HD adult videos, exclusive scenes, and top performers on SoplaX. "
-"Updated daily with fast streaming."
+"Watch premium porn videos completely free in HD on SoplaX. Stream full-length "
+"XXX scenes, verified pornstars, and top studios updated daily with no signup."
 msgstr ""
-"Mira videos para adultos en HD gratis, escenas exclusivas y tus actores "
-"favoritos en SoplaX. Actualizado todos los días."
+"Mira videos porno premium completamente gratis en HD en SoplaX. Escenas XXX "
+"completas, actrices verificadas y los mejores estudios actualizados cada día."
 
 msgid "popular/"
 msgstr "populares/"
@@ -1109,3 +1109,50 @@ msgid "%(total)s video"
 msgid_plural "%(total)s videos"
 msgstr[0] "%(total)s video"
 msgstr[1] "%(total)s videos"
+
+msgid "Premium porn videos, completely free in HD"
+msgstr "Videos porno premium, completamente gratis en HD"
+
+#, python-format
+msgid ""
+"Watch full-length premium porn videos completely free on SoplaX with fast HD "
+"streaming and no signup required. Explore daily updates across "
+"<a href=\"%(categories_url)s\">categories</a>, "
+"<a href=\"%(actors_url)s\">verified pornstars</a>, "
+"<a href=\"%(studios_url)s\">top studios</a>, and "
+"<a href=\"%(positions_url)s\">positions</a>, or jump into "
+"<a href=\"%(popular_url)s\">popular</a> and "
+"<a href=\"%(latest_url)s\">latest</a> scenes."
+msgstr ""
+"Mira videos porno premium completos y gratis en SoplaX con streaming rápido "
+"en HD y sin registro. Explora novedades diarias por "
+"<a href=\"%(categories_url)s\">categorías</a>, "
+"<a href=\"%(actors_url)s\">actores verificados</a>, "
+"<a href=\"%(studios_url)s\">estudios</a> y "
+"<a href=\"%(positions_url)s\">posturas</a>, o entra directo a los videos "
+"<a href=\"%(popular_url)s\">populares</a> y "
+"<a href=\"%(latest_url)s\">recientes</a>."
+
+#, python-format
+msgid ""
+"Watch %(title)s starring %(performers)s from %(studio)s completely free in HD "
+"on SoplaX."
+msgstr ""
+"Mira %(title)s con %(performers)s de %(studio)s completamente gratis en HD en "
+"SoplaX."
+
+#, python-format
+msgid "Watch %(title)s starring %(performers)s completely free in HD on SoplaX."
+msgstr "Mira %(title)s con %(performers)s completamente gratis en HD en SoplaX."
+
+#, python-format
+msgid "Watch %(title)s from %(studio)s completely free in HD on SoplaX."
+msgstr "Mira %(title)s de %(studio)s completamente gratis en HD en SoplaX."
+
+#, python-format
+msgid "Watch %(title)s completely free in HD on SoplaX."
+msgstr "Mira %(title)s completamente gratis en HD en SoplaX."
+
+#, python-format
+msgid "Full scene in %(categories)s."
+msgstr "Escena completa en %(categories)s."

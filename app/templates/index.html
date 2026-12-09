@@ -23,7 +23,7 @@
 
 {% block content %}
 {% if not query %}
-<h1 class="visually-hidden">{% translate "SoplaX — Free HD Adult Videos & Streaming" %}</h1>
+<h1 class="visually-hidden">{% translate "SoplaX — Premium Porn Videos Completely Free in HD" %}</h1>
 {% endif %}
 
 {% if not query and page.number == 1 and videos %}
@@ -37,7 +37,7 @@
       <p class="hero__description">{{ featured.descripcion }}</p>
       {% endif %}
       {% if popunder %}
-      <p class="hero__ad-note" data-popunder-notice hidden>{% translate "Advertisement: playing the video may open an advertiser's tab." %}</p>
+      <p class="hero__ad-note" data-popunder-notice hidden><span data-nosnippet>{% translate "Advertisement: playing the video may open an advertiser's tab." %}</span></p>
       {% endif %}
       <div class="hero__actions">
         <a class="button button--primary button--lg" href="{{ featured.get_absolute_url }}"{% if popunder %} data-popunder-trigger{% endif %}>
@@ -109,4 +109,22 @@
 
   {% include "partials/pagination.html" %}
 </section>
+
+{% if not query and page.number == 1 %}
+{% url 'categories_index' as categories_url %}
+{% url 'actors_index' as actors_url %}
+{% url 'studios_index' as studios_url %}
+{% url 'positions_index' as positions_url %}
+{% url 'popular_videos' as popular_url %}
+{% url 'latest_videos' as latest_url %}
+<section class="home-intro container" aria-labelledby="home-intro-title">
+  <div class="home-intro__panel">
+    <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>SoplaX</p>
+    <h2 class="home-intro__title" id="home-intro-title">{% translate "Premium porn videos, completely free in HD" %}</h2>
+    <p class="home-intro__text">
+      {% blocktranslate %}Watch full-length premium porn videos completely free on SoplaX with fast HD streaming and no signup required. Explore daily updates across <a href="{{ categories_url }}">categories</a>, <a href="{{ actors_url }}">verified pornstars</a>, <a href="{{ studios_url }}">top studios</a>, and <a href="{{ positions_url }}">positions</a>, or jump into <a href="{{ popular_url }}">popular</a> and <a href="{{ latest_url }}">latest</a> scenes.{% endblocktranslate %}
+    </p>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

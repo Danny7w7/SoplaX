@@ -197,7 +197,7 @@ class AuditAndCacheTests(SEOTestCase):
 
     def test_redis_outage_falls_back_to_database(self):
         with patch("app.seo.metadata.cache.get_or_set", side_effect=RedisConnectionError):
-            self.assertEqual(resolve(SEOContext(PageType.HOME)).title, "SoplaX · Free HD Adult Videos & Streaming")
+            self.assertEqual(resolve(SEOContext(PageType.HOME)).title, "SoplaX · Premium Porn Videos Completely Free in HD")
 
     def test_public_catalog_has_five_cold_queries_and_retains_two_warm_queries(self):
         with patch("app.seo.metadata.connection", SimpleNamespace(in_atomic_block=False)):
@@ -440,7 +440,7 @@ class PublicHTMLTests(SEOTestCase):
         self.assertIn('"@type":"WebSite"', html)
         self.assertIn('"@type":"SearchAction"', html)
         self.assertIn('"@type":"Organization"', html)
-        self.assertIn("Free HD Adult Videos &amp; Streaming", html)
+        self.assertIn("Premium Porn Videos Completely Free in HD", html)
 
         actor = Actor.objects.create(nombre="Jane Star", biografia="Featured performer.", estado=EstadoRevision.APROBADO)
         AliasActor.objects.create(actor=actor, nombre="J. Star", estado=EstadoRevision.APROBADO)
@@ -490,3 +490,56 @@ class PublicHTMLTests(SEOTestCase):
         self.assertIn("[DRY-RUN]", output)
         self.assertIn("https://soplax.example/abcdef1234567890.txt", output)
         self.assertIn("https://soplax.example/en/", output)
+
+    @override_settings(ACCESS_GATE_ENABLED=True, GOOGLE_TAG_MANAGER_ID="GTM-TEST123")
+    def test_modals_use_data_nosnippet_and_home_renders_localized_editorial_intro(self):
+        home_en = self.client.get("/en/")
+        html_en = home_en.content.decode()
+        self.assertIn('<div class="age-gate__panel" data-nosnippet>', html_en)
+        self.assertIn('data-cookie-consent data-nosnippet', html_en)
+        self.assertIn('<div class="access-check__panel" data-nosnippet>', html_en)
+        self.assertIn('class="home-intro container"', html_en)
+        self.assertIn("Premium porn videos, completely free in HD", html_en)
+        self.assertIn('href="/en/categories/"', html_en)
+        self.assertIn('href="/en/actors/"', html_en)
+        self.assertIn('href="/en/studios/"', html_en)
+
+        home_es = self.client.get("/es/")
+        html_es = home_es.content.decode()
+        self.assertIn("Videos Porno Premium Completamente Gratis en HD", html_es)
+        self.assertIn("Videos porno premium, completamente gratis en HD", html_es)
+        self.assertIn("Mira videos porno premium completos y gratis en SoplaX", html_es)
+        self.assertIn('href="/es/categorias/"', html_es)
+
+        search = self.client.get("/en/", {"search": "título"})
+        self.assertNotContains(search, 'class="home-intro container"')
+
+    def test_video_without_description_generates_unique_fallback_summary(self):
+        from ..models import Actor, Categoria, EstadoRevision, Estudio
+
+        studio = Estudio.objects.create(nombre="Prime Studio", estado=EstadoRevision.APROBADO)
+        actor = Actor.objects.create(nombre="Khloe Star", estado=EstadoRevision.APROBADO)
+        category = Categoria.objects.create(nombre="POV")
+        video = Videos.objects.create(
+            nombre="Khloe Star Full Scene",
+            descripcion="",
+            video="qa/no-desc.mp4",
+            estudio=studio,
+            visitas=5,
+        )
+        video.actores.add(actor)
+        video.categorias.add(category)
+
+        en_response = self.client.get(f"/en/watch/khloe-star-full-scene-{video.pk}/")
+        en_html = en_response.content.decode()
+        expected_en = "Watch Khloe Star Full Scene starring Khloe Star from Prime Studio completely free in HD on SoplaX. Full scene in POV."
+        self.assertIn(f'name="description" content="{expected_en}"', en_html)
+        self.assertIn(f'<p class="watch__text" id="video-description">{expected_en}</p>', en_html)
+        self.assertIn(f'"description":"{expected_en}"', en_html)
+        self.assertIn('<div class="age-gate__panel" data-nosnippet>', en_html)
+
+        es_response = self.client.get(f"/es/watch/khloe-star-full-scene-{video.pk}/")
+        es_html = es_response.content.decode()
+        expected_es = "Mira Khloe Star Full Scene con Khloe Star de Prime Studio completamente gratis en HD en SoplaX. Escena completa en POV."
+        self.assertIn(f'name="description" content="{expected_es}"', es_html)
+        self.assertIn(f'<p class="watch__text" id="video-description">{expected_es}</p>', es_html)
