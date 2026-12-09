@@ -79,8 +79,12 @@ def create_clients():
     return source_client, source["bucket_name"], target_client, target["bucket_name"]
 
 
+def _whole_seconds(dt):
+    return dt.replace(microsecond=0)
+
+
 def fingerprint(bucket, key, head):
-    value = [bucket, key, head["ETag"], head["ContentLength"], head["LastModified"].isoformat()]
+    value = [bucket, key, head["ETag"], head["ContentLength"], _whole_seconds(head["LastModified"]).isoformat()]
     return sha256(json.dumps(value, ensure_ascii=True).encode()).hexdigest()
 
 
@@ -109,8 +113,8 @@ def inventory(source, source_bucket, destination, target_bucket, prefixes):
                     raise CommandError(f"Clave fuera del alcance público permitido: {key!r}.")
                 seen.add(key)
                 head = source.head_object(Bucket=source_bucket, Key=key)
-                if (head["ETag"], head["ContentLength"], head["LastModified"]) != (
-                    item["ETag"], item["Size"], item["LastModified"],
+                if (head["ETag"], head["ContentLength"], _whole_seconds(head["LastModified"])) != (
+                    item["ETag"], item["Size"], _whole_seconds(item["LastModified"]),
                 ):
                     raise CommandError("El origen cambió durante el inventario. Detén las cargas y repite.")
                 metadata = head.get("Metadata", {})

@@ -172,6 +172,21 @@ class PublishPublicMediaCommandTests(SimpleTestCase):
         self.assertEqual(self.destination.files, {})
         self.assertEqual(self.source.reads, [])
 
+    def test_r2_subsecond_list_timestamp_matches_whole_second_head_timestamp(self):
+        # Cloudflare R2 ListObjectsV2 returns milliseconds while HeadObject HTTP headers truncate to whole seconds.
+        original_paginate = self.source.paginate
+
+        def paginate_with_ms(*, Bucket, Prefix):
+            for page in original_paginate(Bucket=Bucket, Prefix=Prefix):
+                for item in page["Contents"]:
+                    item["LastModified"] = item["LastModified"].replace(microsecond=483000)
+                yield page
+
+        with patch.object(self.source, "paginate", side_effect=paginate_with_ms):
+            output = self.run_command("--dry-run")
+        self.assertIn("2 objetos", output)
+        self.assertIn("Por copiar: 2", output)
+
     def test_apply_sets_immutable_cache_control_content_types_verifies_sha256_and_is_idempotent(self):
         output = self.run_command("--aplicar")
         self.assertIn("Copiados: 2", output)
