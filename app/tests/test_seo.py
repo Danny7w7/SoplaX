@@ -207,10 +207,11 @@ class AuditAndCacheTests(SEOTestCase):
                 self.client.get(reverse("home"))
 
     def test_diagnostics_find_real_duplicates_and_use_bounded_queries(self):
+        from ..seo.rules import PAGE_REGISTRY
         Videos.objects.bulk_create([Videos(nombre="Título repetido", descripcion="Texto repetido", video="qa.mp4", visitas=0) for _ in range(35)])
         with self.assertNumQueries(4):
             report = diagnostics()
-        self.assertEqual(report["total"], 38)
+        self.assertEqual(report["total"], 36 + len(PAGE_REGISTRY))
         self.assertGreaterEqual(len(report["duplicate_title"]), 35)
 
 

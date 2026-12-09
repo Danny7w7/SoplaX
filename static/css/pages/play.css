@@ -48,15 +48,26 @@
     }
   }
 
+  .play-breadcrumbs {
+    grid-column: 1 / -1;
+  }
+
   .watch {
     display: grid;
     min-width: 0;
     gap: var(--space-5);
   }
 
-  .watch__actor-link:hover {
+  .watch__actor-link:hover,
+  .watch__meta-link:hover {
     color: var(--color-accent);
     border-color: var(--color-accent);
+  }
+
+  .watch__meta-link {
+    color: var(--color-text);
+    text-decoration: none;
+    transition: color var(--duration-fast) var(--ease-standard);
   }
 
   /* Reproductor: controles superpuestos sobre el video, con los nativos como respaldo. */
@@ -533,7 +544,6 @@
   }
 
   .watch__description {
-    grid-column: 1 / -1;
     padding: var(--space-5);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);

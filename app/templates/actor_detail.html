@@ -8,7 +8,8 @@
 
 {% block content %}
 <div class="container actor-page">
-  <a class="button button--sm actor-page__back" href="{% url 'home' %}"><span aria-hidden="true">←</span> {% translate "Catalog" %}</a>
+  {% include "partials/breadcrumbs.html" %}
+  <a class="button button--sm actor-page__back" href="{% url 'actors_index' %}"><span aria-hidden="true">←</span> {% translate "Performers" %}</a>
   <header class="actor-hero" aria-labelledby="actor-name">
     <div class="actor-hero__photo" aria-hidden="true">
       {% if portrait %}

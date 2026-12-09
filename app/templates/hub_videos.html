@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load i18n static soplax %}
+
+{% block styles %}<link rel="stylesheet" href="{% static 'css/pages/hub.css' %}">{% endblock %}
+
+{% block content %}
+<div class="container hub-page">
+  {% include "partials/breadcrumbs.html" %}
+
+  <header class="hub-header">
+    <div class="hub-header__copy">
+      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{{ eyebrow }}</p>
+      <h1 class="hub-header__title">{{ heading }}</h1>
+      {% if lead %}<p class="hub-header__lead">{{ lead }}</p>{% endif %}
+    </div>
+    <p class="hub-header__count">
+      {% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}
+    </p>
+  </header>
+
+  {% if videos %}
+  <ul class="video-grid" role="list">
+    {% for video in videos %}
+      <li>{% include "partials/video_card.html" with video=video lazy_thumbnail=forloop.counter0 sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <p class="empty-state__title">{% translate "No videos found." %}</p>
+    <a class="button" href="{% url 'home' %}">{% translate "View the full catalog" %}</a>
+  </div>
+  {% endif %}
+
+  {% if related_links %}
+  <section class="hub-related" aria-labelledby="hub-related-title">
+    <h2 class="hub-related__title" id="hub-related-title">{{ related_heading }}</h2>
+    <ul class="chips" role="list">
+      {% for label, url in related_links %}
+        <li class="chip"><a class="chip__link" href="{{ url }}">{{ label }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

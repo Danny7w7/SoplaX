@@ -141,12 +141,24 @@ def video_structured_data(video, seo, *, canonical_url, language):
     if keywords:
         video_object["keywords"] = ", ".join(dict.fromkeys(keywords))
 
-    breadcrumbs = breadcrumb_schema([(_("Home"), home_url), (plain(video.nombre), canonical_url)])
+    categories = list(video.categorias.all())
+    if categories:
+        first_category = categories[0]
+        crumbs = [
+            (_("Home"), home_url),
+            (_("Categories"), f"{settings.PUBLIC_BASE_URL}{reverse('categories_index')}"),
+            (plain(first_category.nombre), f"{settings.PUBLIC_BASE_URL}{first_category.get_absolute_url()}"),
+            (plain(video.nombre), canonical_url),
+        ]
+    else:
+        crumbs = [(_("Home"), home_url), (plain(video.nombre), canonical_url)]
+    breadcrumbs = breadcrumb_schema(crumbs)
     return [serialize_json_ld(video_object), serialize_json_ld(breadcrumbs)]
 
 
 def actor_structured_data(actor, seo, *, canonical_url, aliases=()):
     home_url = f"{settings.PUBLIC_BASE_URL}{reverse('home')}"
+    actors_url = f"{settings.PUBLIC_BASE_URL}{reverse('actors_index')}"
     person = {
         "@context": "https://schema.org",
         "@type": "Person",
@@ -156,5 +168,31 @@ def actor_structured_data(actor, seo, *, canonical_url, aliases=()):
     }
     if aliases:
         person["alternateName"] = list(aliases)
-    breadcrumbs = breadcrumb_schema([(_("Home"), home_url), (plain(actor.nombre), canonical_url)])
+    breadcrumbs = breadcrumb_schema([(_("Home"), home_url), (_("Performers"), actors_url), (plain(actor.nombre), canonical_url)])
     return [serialize_json_ld(person), serialize_json_ld(breadcrumbs)]
+
+
+def collection_structured_data(title, description, *, canonical_url, language, breadcrumbs, items=()):
+    collection = {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        "name": plain(title),
+        "description": plain(description),
+        "url": canonical_url,
+        "inLanguage": language,
+    }
+    if items:
+        collection["mainEntity"] = {
+            "@type": "ItemList",
+            "numberOfItems": len(items),
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": index,
+                    "name": plain(name),
+                    "url": url,
+                }
+                for index, (name, url) in enumerate(items, start=1)
+            ],
+        }
+    return [serialize_json_ld(collection), serialize_json_ld(breadcrumb_schema(breadcrumbs))]

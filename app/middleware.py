@@ -93,13 +93,28 @@ class ContentSecurityPolicyMiddleware:
             ]
         )
 
+    PUBLIC_ANALYTICS_ROUTES = frozenset({
+        "home",
+        "video_detail",
+        "popular_videos",
+        "latest_videos",
+        "categories_index",
+        "category_detail",
+        "actors_index",
+        "actor_detail",
+        "studios_index",
+        "studio_detail",
+        "positions_index",
+        "position_detail",
+    })
+
     def process_view(self, request, view_func, view_args, view_kwargs):
         # Account URLs can contain recovery tokens; only measure public content.
         route = request.resolver_match
         request.google_tag_manager_enabled = (
             settings.GOOGLE_TAG_MANAGER_ENABLED
             and route is not None
-            and route.view_name in {"home", "video_detail"}
+            and route.view_name in self.PUBLIC_ANALYTICS_ROUTES
             and not request.user.is_staff
             and preferences_for(request).analytics
         )

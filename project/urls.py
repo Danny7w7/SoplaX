@@ -7,7 +7,7 @@ from django.urls import include, path
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import RedirectView
 
-from app import ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, video_sitemaps, views
+from app import hubs, ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, video_sitemaps, views
 from app.forms import EmailLoginForm
 from app.seo import indexnow
 
@@ -99,6 +99,9 @@ urlpatterns = [
     path("sitemap.xml", video_sitemaps.sitemap_index, name="sitemap_index"),
     path("sitemap-videos-<int:page>.xml", video_sitemaps.sitemap_videos, name="sitemap_videos"),
     path("sitemap-actors-<int:page>.xml", video_sitemaps.sitemap_actors, name="sitemap_actors"),
+    path("sitemap-categories-<int:page>.xml", video_sitemaps.sitemap_categories, name="sitemap_categories"),
+    path("sitemap-studios-<int:page>.xml", video_sitemaps.sitemap_studios, name="sitemap_studios"),
+    path("sitemap-positions-<int:page>.xml", video_sitemaps.sitemap_positions, name="sitemap_positions"),
     path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
     # Send unprefixed and old links to the canonical page in the default language.
     path("watch/<slug:slug>-<int:id>/", views.play_),
@@ -116,8 +119,17 @@ urlpatterns = [
 
 urlpatterns += i18n_patterns(
     path("", views.index, name="home"),
-    path(_("privacy/"), privacy.privacy_policy, name="privacy"),
+    path(_("popular/"), hubs.popular_videos, name="popular_videos"),
+    path(_("latest/"), hubs.latest_videos, name="latest_videos"),
+    path(_("categories/"), hubs.categories_index, name="categories_index"),
+    path(_("categories/<slug:slug>/"), hubs.category_detail, name="category_detail"),
+    path(_("actors/"), hubs.actors_index, name="actors_index"),
     path(_("actors/<slug:slug>-<int:id>/"), views.actor_detail, name="actor_detail"),
+    path(_("studios/"), hubs.studios_index, name="studios_index"),
+    path(_("studios/<slug:slug>-<int:id>/"), hubs.studio_detail, name="studio_detail"),
+    path(_("positions/"), hubs.positions_index, name="positions_index"),
+    path(_("positions/<slug:slug>/"), hubs.position_detail, name="position_detail"),
+    path(_("privacy/"), privacy.privacy_policy, name="privacy"),
     path("watch/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
     path("watch/<slug:slug>-<int:id>", views.play_),
     path("videos/<slug:slug>-<int:id>/", views.play_),

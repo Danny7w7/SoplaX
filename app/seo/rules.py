@@ -11,6 +11,10 @@ from django.utils.html import strip_tags
 class PageType(TextChoices):
     HOME = "home", "Página principal"
     VIDEO = "video", "Video individual"
+    CATEGORY = "category", "Categoría"
+    ACTOR = "actor", "Perfil de actor"
+    STUDIO = "studio", "Estudio"
+    POSITION = "position", "Posición"
     CATALOG = "catalog", "Catálogo y búsquedas"
     PAGINATED = "paginated", "Página paginada"
     INSTITUTIONAL = "institutional", "Página institucional"
@@ -18,15 +22,34 @@ class PageType(TextChoices):
 
 
 TEXT_FIELDS = ("title", "description", "og_title", "og_description", "twitter_title", "twitter_description")
-META_FIELDS = (*TEXT_FIELDS, "social_image", "image_approved")
-PAGE_REGISTRY = {"home": ("Inicio", "home", PageType.HOME), "privacy": ("Privacidad y cookies", "privacy", PageType.INSTITUTIONAL)}
+ES_TEXT_FIELDS = tuple(f"{name}_es" for name in TEXT_FIELDS)
+ALL_TEXT_FIELDS = (*TEXT_FIELDS, *ES_TEXT_FIELDS)
+META_FIELDS = (*ALL_TEXT_FIELDS, "social_image", "image_approved")
+PAGE_REGISTRY = {
+    "home": ("Inicio", "home", PageType.HOME),
+    "popular": ("Videos populares", "popular_videos", PageType.CATALOG),
+    "latest": ("Videos recientes", "latest_videos", PageType.CATALOG),
+    "categories": ("Categorías", "categories_index", PageType.CATALOG),
+    "actors": ("Actores", "actors_index", PageType.CATALOG),
+    "studios": ("Estudios", "studios_index", PageType.CATALOG),
+    "positions": ("Posiciones", "positions_index", PageType.CATALOG),
+    "privacy": ("Privacidad y cookies", "privacy", PageType.INSTITUTIONAL),
+}
+PAGINATED_TYPES = (
+    PageType.PAGINATED,
+    PageType.CATALOG,
+    PageType.CATEGORY,
+    PageType.ACTOR,
+    PageType.STUDIO,
+    PageType.POSITION,
+)
 VARIABLES = {
     "marca": ("Nombre público de la marca", "SoplaX", tuple(PageType.values)),
     "titulo": ("Título del contenido o de la página", "Título del video", tuple(PageType.values)),
     "descripcion": ("Descripción del contenido o de la página", "Descripción del contenido", tuple(PageType.values)),
     "nombre_pagina": ("Nombre de la página", "Catálogo", tuple(PageType.values)),
-    "idioma": ("Idioma de los metadatos", "es", tuple(PageType.values)),
-    "numero_pagina": ("Número de página", "2", (PageType.PAGINATED, PageType.CATALOG)),
+    "idioma": ("Idioma de los metadatos", "en", tuple(PageType.values)),
+    "numero_pagina": ("Número de página", "2", PAGINATED_TYPES),
     "separador": ("Separador configurado", "·", tuple(PageType.values)),
 }
 TOKEN = re.compile(r"{{\s*([a-z_]+)\s*}}", re.ASCII)
@@ -91,7 +114,7 @@ def validate_social_image(value):
 
 def clean_metadata(instance, *, templates=False, page_type=None):
     errors = {}
-    for field in TEXT_FIELDS:
+    for field in ALL_TEXT_FIELDS:
         value = getattr(instance, field, "")
         try:
             if templates:

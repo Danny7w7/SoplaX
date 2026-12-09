@@ -50,31 +50,37 @@ Cambios implementados y verificados en esta entrega:
 
 ---
 
-## Fase 2 — Arquitectura de Tráfico Orgánico (Pendiente — Máximo impacto)
+## Fase 2 — Arquitectura de Tráfico Orgánico (Completada en código)
 
-En nicho adulto para USA y UK, la mayoría de búsquedas orgánicas de alto volumen y baja/media competencia llegan por **categorías, performers, estudios y etiquetas**, no por títulos individuales de videos.
+Implementado y verificado en código:
 
-### Tareas pendientes de Fase 2
+1. **Páginas públicas indexables de Categorías, Actores, Estudios, Posiciones y Descubrimiento (`app/hubs.py`):**
+   - Categorías: `/en/categories/` y `/en/categories/<slug>/` (`/es/categorias/` y `/es/categorias/<slug>/`) con `slug` único persistido y `descripcion` SEO opcional editable en Studio.
+   - Directorio de Performers / Actores: `/en/actors/` (`/es/actores/`) con retratos aprobados sin N+1, paginación y filtro `?q=` (`noindex, follow`).
+   - Estudios y Redes: `/en/studios/` y `/en/studios/<slug>-<id>/` (`/es/estudios/...`) solo para estudios aprobados, con 301 canónico y consolidación de videos de red.
+   - Posiciones / Etiquetas: `/en/positions/` y `/en/positions/<slug>/` (`/es/posturas/...`) con regla anti *thin content*: indexables y en sitemap desde `≥ 2` videos públicos (`SOPLAX_SEO_POSITION_MIN_VIDEOS`, navegables con `noindex, follow` por debajo del umbral).
+   - Feeds de descubrimiento: `/en/popular/` y `/en/latest/` (`/es/populares/` y `/es/recientes/`).
+2. **Navegación, Breadcrumbs e Interlinking interno (`System Design Rules`):**
+   - Barra `.site-nav` minimalista en `header.html` (scroll horizontal contenido en móvil) y enlaces en `footer.html`.
+   - Breadcrumbs visibles (`partials/breadcrumbs.html`) y conversión de categorías, posiciones y estudio/red en enlaces reales dentro de `play.html`.
+   - `.watch__description` reubicada dentro del bloque principal del video (arriba de recomendados y anuncios inferiores).
+3. **Studio SEO bilingüe simultáneo (`en` + `es`), JSON-LD, Sitemaps e IndexNow:**
+   - Campos espejo `*_es` en `SEOSettings`, `SEOTemplate` y `SEOOverride` (migración `app.0019_seo_phase2_taxonomies_and_bilingual_seo`) + selector `EN / ES` en la vista previa en vivo de Studio SEO.
+   - Nuevos tipos de plantilla (`CATEGORY`, `ACTOR`, `STUDIO`, `POSITION`) y directorios registrados en `PAGE_REGISTRY`.
+   - JSON-LD `CollectionPage` + `ItemList` + `BreadcrumbList` en todos los hubs y breadcrumbs enriquecidos en videos y actores.
+   - Sitemaps `sitemap-categories-1.xml`, `sitemap-studios-1.xml` y `sitemap-positions-1.xml` añadidos a `sitemap.xml` + inclusión automática en `enviar_indexnow`.
 
-1. **Páginas públicas indexables de Categorías:**
-   - Rutas localizadas: `/en/categories/` y `/en/categories/<slug>/` (con equivalentes `/es/categorias/`).
-   - Añadir campo `slug` (o slug persistido + redirección 301 canónica) y descripción editorial corta opcional por categoría en `Categoria`.
-   - Paginación con `rel="prev"/"next"`, canónica propia, `hreflang` y JSON-LD (`CollectionPage` + `ItemList` + `BreadcrumbList`).
-   - Enlazar las chips de categorías en `play.html` (hoy son texto plano) y añadir acceso desde cabecera/navegación respetando `docs/system-design-rules.md`.
-2. **Directorio público de Performers / Actores:**
-   - Ruta `/en/actors/` (y `/es/actores/`) paginada, ordenada por cantidad de videos/popularidad, con buscador o filtro alfabético.
-   - Enlazar desde la navegación principal para que Google/Bing descubran todos los perfiles aprobados sin depender solo del sitemap.
-3. **Páginas públicas de Estudios y Redes (`Estudio`):**
-   - Rutas `/en/studios/` y `/en/studios/<slug>-<id>/` para estudios con `estado=aprobado`.
-   - Convertir el nombre del estudio en `play.html` en un enlace real hacia su hub.
-4. **Páginas de Posiciones / Etiquetas (`Postura`) y feeds de descubrimiento:**
-   - Rutas `/en/positions/<slug>/` (solo indexar etiquetas con un mínimo de videos publicados, por ejemplo ≥ 3, para evitar *thin content* / páginas vacías).
-   - Evaluar vistas indexables de descubrimiento (`/en/popular/`, `/en/latest/`) con títulos y canónicas claras.
-5. **Integración con Sitemaps y SEO Studio:**
-   - Agregar `sitemap-categories.xml` y `sitemap-studios.xml` al índice `sitemap.xml`.
-   - Incluir categorías y estudios en `enviar_indexnow` y permitir plantillas dedicadas en Studio SEO (`PageType.CATEGORY`, `PageType.ACTOR`, `PageType.STUDIO`) y soporte bilingüe real (`en` + `es` simultáneos en `SEOSettings` / `SEOTemplate` / `SEOOverride`).
-6. **Jerarquía de contenido en `play.html`:**
-   - Evaluar mover la descripción del video o un extracto arriba de los videos recomendados para dar más señal semántica en el bloque principal de la página.
+### Despliegue en producción de Fase 2 (VPS)
+
+Primero simular con `--dry-run` y compartir la salida antes de aplicar:
+
+```sh
+docker compose --env-file .env.production --dry-run build web
+docker compose --env-file .env.production --dry-run run -T --rm --no-deps web python manage.py migrate app 0019 --plan
+docker compose --env-file .env.production --dry-run up -d --no-deps --wait web worker preview_worker
+```
+
+*(Después de aplicar `app.0019` y recrear los servicios, ejecutar `enviar_indexnow --dry-run --idioma=en` y luego `--enviar` para notificar todos los nuevos hubs a Bing/DuckDuckGo/Yandex.)*
 
 ---
 

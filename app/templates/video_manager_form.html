@@ -110,7 +110,13 @@
     <p class="field__help">Cada campo vacío hereda su valor. Se guarda junto con el video, dentro de la misma transacción.</p>
     {{ seo_form.revision }}
     {% if seo_form.non_field_errors %}<div class="form-alert" role="alert">{{ seo_form.non_field_errors }}</div>{% endif %}
-    {% for field in seo_form.visible_fields %}{% include "studio/partials/field.html" with field=field only %}{% endfor %}
+    {% for field in seo_form.visible_fields %}
+      {% if field.name|slice:"-3:" != "_es" %}{% include "studio/partials/field.html" with field=field only %}{% endif %}
+    {% endfor %}
+    <h3 class="studio-card__title">Versión en español (/es/)</h3>
+    {% for field in seo_form.visible_fields %}
+      {% if field.name|slice:"-3:" == "_es" %}{% include "studio/partials/field.html" with field=field only %}{% endif %}
+    {% endfor %}
     {% include "studio/seo/preview.html" %}
   </details>
   {% endif %}

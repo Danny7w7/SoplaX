@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load i18n static %}
+
+{% block styles %}<link rel="stylesheet" href="{% static 'css/pages/hub.css' %}">{% endblock %}
+
+{% block content %}
+<div class="container hub-page">
+  {% include "partials/breadcrumbs.html" %}
+
+  <header class="hub-header">
+    <div class="hub-header__copy">
+      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{{ eyebrow }}</p>
+      <h1 class="hub-header__title">{{ heading }}</h1>
+      {% if lead %}<p class="hub-header__lead">{{ lead }}</p>{% endif %}
+    </div>
+    <p class="hub-header__count">
+      {% blocktranslate count total=page.paginator.count %}{{ total }} item available{% plural %}{{ total }} items available{% endblocktranslate %}
+    </p>
+  </header>
+
+  {% if searchable %}
+  <form class="hub-search" method="get" action="{{ search_action }}" role="search">
+    <label class="visually-hidden" for="hub-search-input">{{ search_placeholder }}</label>
+    <input class="input hub-search__input" id="hub-search-input" type="search" name="q" value="{{ search_query }}"
+           placeholder="{{ search_placeholder }}" maxlength="100" autocomplete="off">
+    <button class="button button--primary button--sm" type="submit">{% translate "Filter" %}</button>
+    {% if search_query %}<a class="button button--ghost button--sm" href="{{ search_action }}">{% translate "Clear" %}</a>{% endif %}
+  </form>
+  {% endif %}
+
+  {% if items %}
+  <ul class="hub-grid{% if hub_kind == 'actors' %} hub-grid--actors{% endif %}" role="list">
+    {% for item in items %}
+      <li>
+        <a class="hub-card{% if hub_kind == 'actors' %} hub-card--actor{% endif %}" href="{{ item.get_absolute_url }}">
+          {% if hub_kind == 'actors' %}
+            <span class="hub-card__avatar" aria-hidden="true">
+              {% if item.public_portrait %}
+                <img src="{{ item.public_portrait.url }}" alt="{{ item.nombre }}" width="160" height="160" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+              {% else %}
+                <span>{{ item.nombre|slice:":1"|upper }}</span>
+              {% endif %}
+            </span>
+          {% endif %}
+          <span class="hub-card__body">
+            {% if hub_kind == 'studios' and item.red and item.red.estado == 'aprobado' %}
+              <span class="hub-card__eyebrow">{{ item.red.nombre }}</span>
+            {% endif %}
+            <span class="hub-card__title">{{ item.nombre }}</span>
+            {% if item.descripcion %}
+              <span class="hub-card__excerpt">{{ item.descripcion|truncatechars:96 }}</span>
+            {% endif %}
+            <span class="hub-card__meta">
+              {% blocktranslate count total=item.video_count %}{{ total }} video{% plural %}{{ total }} videos{% endblocktranslate %}
+            </span>
+          </span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <p class="empty-state__title">{{ empty_message }}</p>
+    <a class="button" href="{% url 'home' %}">{% translate "View the full catalog" %}</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -6,12 +6,18 @@ from .seo.rules import PAGE_REGISTRY, PERMISSIONS, PageType, clean_metadata, val
 
 
 class SEOText(models.Model):
-    title = models.CharField("Título", max_length=512, blank=True)
-    description = models.TextField("Descripción", max_length=2000, blank=True)
-    og_title = models.CharField("Título Open Graph", max_length=512, blank=True)
-    og_description = models.TextField("Descripción Open Graph", max_length=2000, blank=True)
-    twitter_title = models.CharField("Título Twitter Card", max_length=512, blank=True)
-    twitter_description = models.TextField("Descripción Twitter Card", max_length=2000, blank=True)
+    title = models.CharField("Título (EN)", max_length=512, blank=True)
+    description = models.TextField("Descripción (EN)", max_length=2000, blank=True)
+    og_title = models.CharField("Título Open Graph (EN)", max_length=512, blank=True)
+    og_description = models.TextField("Descripción Open Graph (EN)", max_length=2000, blank=True)
+    twitter_title = models.CharField("Título Twitter Card (EN)", max_length=512, blank=True)
+    twitter_description = models.TextField("Descripción Twitter Card (EN)", max_length=2000, blank=True)
+    title_es = models.CharField("Título (ES)", max_length=512, blank=True, default="")
+    description_es = models.TextField("Descripción (ES)", max_length=2000, blank=True, default="")
+    og_title_es = models.CharField("Título Open Graph (ES)", max_length=512, blank=True, default="")
+    og_description_es = models.TextField("Descripción Open Graph (ES)", max_length=2000, blank=True, default="")
+    twitter_title_es = models.CharField("Título Twitter Card (ES)", max_length=512, blank=True, default="")
+    twitter_description_es = models.TextField("Descripción Twitter Card (ES)", max_length=2000, blank=True, default="")
 
     class Meta:
         abstract = True
@@ -30,13 +36,15 @@ class SEOSettings(SEOText, SEOEditable):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     brand = models.CharField("Marca pública", max_length=100, default="SoplaX", validators=[validate_text])
     separator = models.CharField("Separador", max_length=5, default="·", validators=[validate_text])
-    title_template = models.CharField("Plantilla global de título", max_length=512, default="{{titulo}} {{separador}} {{marca}}", blank=True)
-    description_template = models.TextField("Plantilla global de descripción", max_length=2000, default="{{descripcion}}", blank=True)
+    title_template = models.CharField("Plantilla global de título (EN)", max_length=512, default="{{titulo}} {{separador}} {{marca}}", blank=True)
+    description_template = models.TextField("Plantilla global de descripción (EN)", max_length=2000, default="{{descripcion}}", blank=True)
+    title_template_es = models.CharField("Plantilla global de título (ES)", max_length=512, blank=True, default="")
+    description_template_es = models.TextField("Plantilla global de descripción (ES)", max_length=2000, blank=True, default="")
     social_image = models.URLField("Imagen social de marca", max_length=1000, blank=True)
     image_approved = models.BooleanField("Imagen autorizada, de marca y no explícita", default=False)
     og_enabled = models.BooleanField("Publicar Open Graph", default=True)
     twitter_enabled = models.BooleanField("Publicar Twitter Cards", default=True)
-    language_code = models.CharField("Idioma (vacío: configuración de Django)", max_length=20, blank=True, default="en")
+    language_code = models.CharField("Idioma principal (vacío: configuración de Django)", max_length=20, blank=True, default="en")
 
     class Meta:
         default_permissions = ()
@@ -46,7 +54,7 @@ class SEOSettings(SEOText, SEOEditable):
 
     def clean(self):
         clean_metadata(self)
-        for name in ("title_template", "description_template"):
+        for name in ("title_template", "description_template", "title_template_es", "description_template_es"):
             try:
                 validate_pattern(getattr(self, name))
             except ValidationError as error:

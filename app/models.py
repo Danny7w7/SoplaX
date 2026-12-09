@@ -31,6 +31,46 @@ class RegistroPendiente(models.Model):
     expires_at = models.DateTimeField(db_index=True)
 
 
+def unique_catalog_slug(model_cls, name, *, exclude_pk=None, taken=None, fallback="item", max_length=120, using=None):
+    base = slugify((name or "").replace("_", "-"))[:max_length].strip("-") or fallback
+    queryset = model_cls.objects.using(using) if using else model_cls.objects
+    if exclude_pk is not None:
+        queryset = queryset.exclude(pk=exclude_pk)
+    existing = set(queryset.filter(slug__startswith=base[: max_length - 10]).values_list("slug", flat=True))
+    if taken:
+        existing |= taken
+    candidate = base
+    suffix = 2
+    while candidate in existing:
+        tail = f"-{suffix}"
+        candidate = f"{base[: max_length - len(tail)].rstrip('-') or fallback}{tail}"
+        suffix += 1
+    return candidate
+
+
+class SlugCatalogQuerySet(models.QuerySet):
+    def bulk_create(self, objs, *args, **kwargs):
+        items = list(objs)
+        missing = [item for item in items if not item.slug]
+        if missing:
+            taken = {item.slug for item in items if item.slug}
+            existing = set(self.model.objects.using(self.db).values_list("slug", flat=True))
+            taken |= existing
+            fallback = getattr(self.model, "SLUG_FALLBACK", "item")
+            max_length = self.model._meta.get_field("slug").max_length
+            for item in missing:
+                base = slugify((item.nombre or "").replace("_", "-"))[:max_length].strip("-") or fallback
+                candidate = base
+                suffix = 2
+                while candidate in taken:
+                    tail = f"-{suffix}"
+                    candidate = f"{base[: max_length - len(tail)].rstrip('-') or fallback}{tail}"
+                    suffix += 1
+                item.slug = candidate
+                taken.add(candidate)
+        return super().bulk_create(items, *args, **kwargs)
+
+
 class ElementoCatalogo(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
 
@@ -43,9 +83,26 @@ class ElementoCatalogo(models.Model):
 
 
 class Categoria(ElementoCatalogo):
+    SLUG_FALLBACK = "category"
+
+    slug = models.SlugField(max_length=120, unique=True, blank=True)
+    descripcion = models.TextField("descripción", max_length=1000, blank=True, default="")
+
+    objects = SlugCatalogQuerySet.as_manager()
+
     class Meta(ElementoCatalogo.Meta):
         verbose_name = "categoría"
         verbose_name_plural = "categorías"
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_catalog_slug(
+                Categoria, self.nombre, exclude_pk=self.pk, fallback=self.SLUG_FALLBACK, using=kwargs.get("using"),
+            )
+        return super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("category_detail", kwargs={"slug": self.slug or slugify(self.nombre.replace("_", "-")) or self.SLUG_FALLBACK})
 
 
 class EstadoRevision(models.TextChoices):
@@ -75,7 +132,21 @@ class Idioma(ElementoCatalogo):
 
 
 class Postura(ElementoCatalogo):
-    pass
+    SLUG_FALLBACK = "position"
+
+    slug = models.SlugField(max_length=120, unique=True, blank=True)
+
+    objects = SlugCatalogQuerySet.as_manager()
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = unique_catalog_slug(
+                Postura, self.nombre, exclude_pk=self.pk, fallback=self.SLUG_FALLBACK, using=kwargs.get("using"),
+            )
+        return super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("position_detail", kwargs={"slug": self.slug or slugify(self.nombre.replace("_", "-")) or self.SLUG_FALLBACK})
 
 
 def miniatura_directory(es_premium):

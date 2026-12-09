@@ -22,16 +22,55 @@ def video_context(video):
     return SEOContext(PageType.VIDEO, video.nombre, video.descripcion, video.nombre, canonical=url, public_url=url)
 
 
-def page_context(key, *, language=""):
+PAGE_DEFAULTS = {
+    "popular": (
+        _("Popular Adult Videos"),
+        _("Watch the most popular HD adult videos on SoplaX, ranked by viewer activity and updated daily."),
+    ),
+    "latest": (
+        _("Latest Adult Videos"),
+        _("Stream the newest HD adult videos added to SoplaX. Fresh scenes uploaded daily."),
+    ),
+    "categories": (
+        _("Adult Video Categories"),
+        _("Browse all adult video categories on SoplaX and explore curated HD scenes by niche."),
+    ),
+    "actors": (
+        _("Adult Performers"),
+        _("Explore verified adult performers and pornstars on SoplaX with full video filmographies."),
+    ),
+    "studios": (
+        _("Adult Studios & Networks"),
+        _("Browse adult studios and networks featured on SoplaX and stream their full HD scenes."),
+    ),
+    "positions": (
+        _("Sex Positions & Tags"),
+        _("Browse adult videos by sex position and scene style on SoplaX."),
+    ),
+    "privacy": (
+        _("Privacy and cookies"),
+        _("Learn how SoplaX uses data and cookies and how to manage your preferences."),
+    ),
+}
+
+
+def page_context(key, *, language="", page_number=1, canonical="", public_url=""):
     label, route, kind = PAGE_REGISTRY[key]
-    url = f"{settings.PUBLIC_BASE_URL}{reverse(route)}"
-    description = ""
-    if key == "privacy":
-        label = _("Privacy and cookies")
-        description = _("Learn how SoplaX uses data and cookies and how to manage your preferences.")
-    return SEOContext(kind, title="" if key == "home" else label,
-                      description=description, page_name=label, page_key=key,
-                      canonical=url, public_url=url, language=language)
+    url = public_url or f"{settings.PUBLIC_BASE_URL}{reverse(route)}"
+    title, description = PAGE_DEFAULTS.get(key, ("" if key == "home" else label, ""))
+    if page_number > 1 and title:
+        title = _("%(title)s · Page %(page)s") % {"title": title, "page": page_number}
+    return SEOContext(
+        kind,
+        title=title,
+        description=description,
+        page_name=PAGE_DEFAULTS.get(key, (label, ""))[0] or label,
+        page_number=page_number,
+        page_key=key,
+        canonical=canonical or url,
+        public_url=url,
+        language=language,
+    )
 
 
 def video_queryset():

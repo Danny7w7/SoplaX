@@ -5,13 +5,24 @@
   {% csrf_token %}{{ form.revision }}
   {% if form.non_field_errors %}<div class="form-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
   <div class="seo-editor__columns"><div class="seo-editor__fields">
-  <section class="studio-card"><h2 class="studio-card__title">{% if mode == 'settings' %}Configuración general y metadatos{% elif mode == 'template' %}Plantilla reutilizable{% else %}Personalización individual{% endif %}</h2>
+  <section class="studio-card"><h2 class="studio-card__title">{% if mode == 'settings' %}Configuración general y metadatos (EN){% elif mode == 'template' %}Plantilla reutilizable (EN){% else %}Personalización individual (EN){% endif %}</h2>
     <p class="field__help">Cada campo vacío hereda su valor. No se permite HTML ni código. Los límites de almacenamiento no son recomendaciones de posicionamiento.</p>
     {% for field in form.visible_fields %}
-    {% if field.name == 'og_title' %}</section><section class="studio-card"><h2 class="studio-card__title">Redes sociales e imagen de marca</h2>{% endif %}
-    {% include "studio/partials/field.html" with field=field only %}
+      {% if field.name|slice:"-3:" != "_es" %}
+        {% if field.name == 'og_title' %}</section><section class="studio-card"><h2 class="studio-card__title">Redes sociales e imagen de marca (EN)</h2>{% endif %}
+        {% include "studio/partials/field.html" with field=field only %}
+      {% endif %}
     {% endfor %}
   </section>
+  <details class="studio-card"{% if form.title_es.value or form.description_es.value or form.title_es.errors or form.description_es.errors %} open{% endif %}>
+    <summary class="studio-card__title">Versión en español (/es/)</summary>
+    <p class="field__help">Opcional. Los campos completados aquí se publican en /es/; los vacíos heredan la plantilla o los textos en español predeterminados.</p>
+    {% for field in form.visible_fields %}
+      {% if field.name|slice:"-3:" == "_es" %}
+        {% include "studio/partials/field.html" with field=field only %}
+      {% endif %}
+    {% endfor %}
+  </details>
   {% if form.instance.updated_at %}<p class="field__help">Último cambio: {{ form.instance.updated_at }} · {{ form.instance.updated_by|default:'Cuenta eliminada' }} · Revisión {{ form.instance.revision }}</p>{% endif %}
   </div><aside class="studio-card seo-editor__preview">{% include "studio/seo/preview.html" %}</aside></div>
   <div class="studio-form__actions"><a class="button button--ghost" href="{% url back %}">Volver</a>{% if mode != 'settings' or can_configure %}<button class="button button--primary" type="submit">Guardar cambios</button>{% endif %}</div>

@@ -237,7 +237,10 @@ def filtered_videos(request):
     custom = Q(seo_override__active=True) & (
         ~Q(seo_override__title="") | ~Q(seo_override__description="") | ~Q(seo_override__og_title="") |
         ~Q(seo_override__og_description="") | ~Q(seo_override__twitter_title="") |
-        ~Q(seo_override__twitter_description="") | ~Q(seo_override__social_image=""))
+        ~Q(seo_override__twitter_description="") | ~Q(seo_override__title_es="") |
+        ~Q(seo_override__description_es="") | ~Q(seo_override__og_title_es="") |
+        ~Q(seo_override__og_description_es="") | ~Q(seo_override__twitter_title_es="") |
+        ~Q(seo_override__twitter_description_es="") | ~Q(seo_override__social_image=""))
     if state == "custom":
         qs = qs.filter(custom)
     elif state == "inherited":
@@ -303,6 +306,9 @@ def preview(request):
     if not form.is_valid():
         return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
     data = snapshot(form.instance)
+    preview_language = request.POST.get("preview_language", "").strip().lower()
+    if preview_language not in {"en", "es"}:
+        preview_language = ""
     if mode == "settings":
         bundle["settings"] = data
     elif mode == "template":
@@ -315,9 +321,36 @@ def preview(request):
             context = video_context(video)
         else:
             from dataclasses import replace
-            context = replace(page_context("privacy" if kind == PageType.INSTITUTIONAL else "home"), page_type=kind,
-                              page_number=2 if kind == PageType.PAGINATED else 1, title="Catálogo" if kind == PageType.PAGINATED else "")
+            page_map = {
+                PageType.INSTITUTIONAL: "privacy",
+                PageType.CATEGORY: "categories",
+                PageType.ACTOR: "actors",
+                PageType.STUDIO: "studios",
+                PageType.POSITION: "positions",
+            }
+            sample_titles = {
+                PageType.PAGINATED: "Catalog",
+                PageType.CATEGORY: "POV",
+                PageType.ACTOR: "Jane Star",
+                PageType.STUDIO: "Sample Studio",
+                PageType.POSITION: "Missionary",
+            }
+            context = replace(
+                page_context(page_map.get(kind, "home"), language=preview_language),
+                page_type=kind,
+                page_number=2 if kind == PageType.PAGINATED else 1,
+                title=sample_titles.get(kind, ""),
+            )
         bundle["templates"][kind] = data
+    if preview_language and context.language != preview_language:
+        from dataclasses import replace
+        from django.urls import translate_url
+        context = replace(
+            context,
+            language=preview_language,
+            canonical=translate_url(context.canonical, preview_language) if context.canonical else "",
+            public_url=translate_url(context.public_url, preview_language) if context.public_url else "",
+        )
     result = resolve(context, video=video, override=data if mode == "override" else None, bundle=bundle).preview()
     report = diagnostics()
     for name in ("title", "description"):

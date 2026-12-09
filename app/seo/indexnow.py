@@ -5,16 +5,28 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from django.conf import settings
+from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.urls import reverse
 from django.utils.translation import override
 from django.views.decorators.http import require_safe
 
-from app.models import Actor, EstadoRevision, Videos
+from app.hubs import public_videos_relation_filter
+from app.models import Actor, Categoria, EstadoRevision, Estudio, Postura, Videos
 
 
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
 MAX_URLS_PER_BATCH = 10_000
+DIRECTORY_ROUTES = (
+    "home",
+    "popular_videos",
+    "latest_videos",
+    "categories_index",
+    "actors_index",
+    "studios_index",
+    "positions_index",
+    "privacy",
+)
 
 
 @require_safe
@@ -33,8 +45,10 @@ def collect_public_urls(*, languages=None, since=None, limit=None):
 
     for code in selected:
         with override(code):
-            urls.append(f"{base}{reverse('home')}")
-            urls.append(f"{base}{reverse('privacy')}")
+            for route in DIRECTORY_ROUTES:
+                urls.append(f"{base}{reverse(route)}")
+                if limit and len(urls) >= limit:
+                    return urls[:limit]
 
     videos = Videos.objects.publicos().exclude(video="").only("pk", "nombre").order_by("-pk")
     if since is not None:
@@ -43,16 +57,34 @@ def collect_public_urls(*, languages=None, since=None, limit=None):
     if since is not None:
         actors = actors.filter(actualizado_en__gte=since)
 
+    categories = (
+        Categoria.objects.annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
+        .filter(video_count__gte=1)
+        .only("pk", "slug", "nombre")
+        .order_by("pk")
+    )
+    studios = (
+        Estudio.objects.filter(estado=EstadoRevision.APROBADO)
+        .annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
+        .filter(video_count__gte=1)
+        .only("pk", "nombre")
+        .order_by("pk")
+    )
+    min_positions = getattr(settings, "SEO_POSITION_MIN_INDEXABLE_VIDEOS", 2)
+    positions = (
+        Postura.objects.annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
+        .filter(video_count__gte=min_positions)
+        .only("pk", "slug", "nombre")
+        .order_by("pk")
+    )
+
     for code in selected:
         with override(code):
-            for video in videos.iterator(chunk_size=250):
-                urls.append(f"{base}{video.get_absolute_url()}")
-                if limit and len(urls) >= limit:
-                    return urls[:limit]
-            for actor in actors.iterator(chunk_size=250):
-                urls.append(f"{base}{actor.get_absolute_url()}")
-                if limit and len(urls) >= limit:
-                    return urls[:limit]
+            for queryset in (videos, actors, categories, studios, positions):
+                for item in queryset.iterator(chunk_size=250):
+                    urls.append(f"{base}{item.get_absolute_url()}")
+                    if limit and len(urls) >= limit:
+                        return urls[:limit]
 
     return urls[:limit] if limit else urls
 

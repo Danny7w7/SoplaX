@@ -854,3 +854,258 @@ msgid ""
 msgstr ""
 "Mira videos para adultos en HD gratis, escenas exclusivas y tus actores "
 "favoritos en SoplaX. Actualizado todos los días."
+
+msgid "popular/"
+msgstr "populares/"
+
+msgid "latest/"
+msgstr "recientes/"
+
+msgid "categories/"
+msgstr "categorias/"
+
+msgid "categories/<slug:slug>/"
+msgstr "categorias/<slug:slug>/"
+
+msgid "actors/"
+msgstr "actores/"
+
+msgid "studios/"
+msgstr "estudios/"
+
+msgid "studios/<slug:slug>-<int:id>/"
+msgstr "estudios/<slug:slug>-<int:id>/"
+
+msgid "positions/"
+msgstr "posturas/"
+
+msgid "positions/<slug:slug>/"
+msgstr "posturas/<slug:slug>/"
+
+msgid "Browse"
+msgstr "Explorar"
+
+msgid "Breadcrumb"
+msgstr "Ruta de navegación"
+
+msgid "Popular"
+msgstr "Populares"
+
+msgid "Latest"
+msgstr "Recientes"
+
+msgid "Studios"
+msgstr "Estudios"
+
+msgid "Category"
+msgstr "Categoría"
+
+msgid "Studio"
+msgstr "Estudio"
+
+msgid "Position"
+msgstr "Posición"
+
+msgid "Filter"
+msgstr "Filtrar"
+
+msgid "Clear"
+msgstr "Limpiar"
+
+msgid "Explore by niche"
+msgstr "Explorar por temática"
+
+msgid "Verified profiles"
+msgstr "Perfiles verificados"
+
+msgid "Studios & networks"
+msgstr "Estudios y redes"
+
+msgid "Browse by style"
+msgstr "Explorar por estilo"
+
+msgid "Most watched"
+msgstr "Más vistos"
+
+msgid "Fresh releases"
+msgstr "Recién agregados"
+
+msgid "More categories"
+msgstr "Más categorías"
+
+msgid "Popular categories"
+msgstr "Categorías populares"
+
+msgid "More positions"
+msgstr "Más posiciones"
+
+msgid "Network & related studios"
+msgstr "Red y estudios relacionados"
+
+msgid "Popular Adult Videos"
+msgstr "Videos para adultos populares"
+
+msgid "Latest Adult Videos"
+msgstr "Videos para adultos recientes"
+
+msgid "Adult Video Categories"
+msgstr "Categorías de videos para adultos"
+
+msgid "Adult Performers"
+msgstr "Actores y actrices"
+
+msgid "Adult Studios & Networks"
+msgstr "Estudios y redes"
+
+msgid "Sex Positions & Tags"
+msgstr "Posiciones y etiquetas"
+
+msgid ""
+"Watch the most popular HD adult videos on SoplaX, ranked by viewer activity "
+"and updated daily."
+msgstr ""
+"Mira los videos para adultos en HD más populares en SoplaX, ordenados por "
+"actividad y actualizados cada día."
+
+msgid ""
+"Stream the newest HD adult videos added to SoplaX. Fresh scenes uploaded "
+"daily."
+msgstr ""
+"Reproduce los videos para adultos en HD más recientes en SoplaX. Escenas "
+"nuevas cada día."
+
+msgid ""
+"Browse all adult video categories on SoplaX and explore curated HD scenes by "
+"niche."
+msgstr ""
+"Explora todas las categorías de videos para adultos en SoplaX y descubre "
+"escenas en HD por temática."
+
+msgid ""
+"Explore verified adult performers and pornstars on SoplaX with full video "
+"filmographies."
+msgstr ""
+"Explora perfiles verificados de actores y actrices en SoplaX con sus videos "
+"completos."
+
+msgid ""
+"Browse adult studios and networks featured on SoplaX and stream their full "
+"HD scenes."
+msgstr ""
+"Explora estudios y redes destacados en SoplaX y reproduce sus escenas en HD."
+
+msgid "Browse adult videos by sex position and scene style on SoplaX."
+msgstr "Explora videos para adultos por posición y estilo en SoplaX."
+
+msgid "Browse curated HD adult video categories on SoplaX."
+msgstr "Explora categorías seleccionadas de videos en HD en SoplaX."
+
+msgid ""
+"Explore performers and pornstars with full HD video collections on SoplaX."
+msgstr ""
+"Explora actores y actrices con colecciones de videos en HD en SoplaX."
+
+msgid ""
+"Stream full HD scenes organized by verified studios and networks on SoplaX."
+msgstr ""
+"Reproduce escenas en HD organizadas por estudios y redes verificados en "
+"SoplaX."
+
+msgid "Explore adult videos organized by position and scene style on SoplaX."
+msgstr ""
+"Explora videos para adultos organizados por posición y estilo en SoplaX."
+
+msgid "Top HD adult videos on SoplaX ranked by viewer activity."
+msgstr "Los videos para adultos en HD más vistos en SoplaX."
+
+msgid "Newest HD adult videos added to the SoplaX catalog."
+msgstr "Los videos para adultos en HD más recientes del catálogo de SoplaX."
+
+msgid "No categories with public videos yet."
+msgstr "Todavía no hay categorías con videos públicos."
+
+msgid "No performers found."
+msgstr "No se encontraron actores."
+
+msgid "No studios with public videos yet."
+msgstr "Todavía no hay estudios con videos públicos."
+
+msgid "No positions with public videos yet."
+msgstr "Todavía no hay posiciones con videos públicos."
+
+msgid "Performer search results"
+msgstr "Resultados de búsqueda de actores"
+
+msgid "Filter performers by name…"
+msgstr "Filtrar actores por nombre…"
+
+msgid "This categories page does not exist."
+msgstr "Esta página de categorías no existe."
+
+msgid "This category page does not exist."
+msgstr "Esta página de categoría no existe."
+
+msgid "This performers page does not exist."
+msgstr "Esta página de actores no existe."
+
+msgid "This studios page does not exist."
+msgstr "Esta página de estudios no existe."
+
+msgid "This studio page does not exist."
+msgstr "Esta página de estudio no existe."
+
+msgid "This positions page does not exist."
+msgstr "Esta página de posiciones no existe."
+
+msgid "This position page does not exist."
+msgstr "Esta página de posición no existe."
+
+msgid "Adult Videos"
+msgstr "Videos para adultos"
+
+#, python-format
+msgid "Page %(page)s"
+msgstr "Página %(page)s"
+
+#, python-format
+msgid "%(title)s · Page %(page)s"
+msgstr "%(title)s · Página %(page)s"
+
+#, python-format
+msgid "%(name)s Adult Videos"
+msgstr "Videos para adultos de %(name)s"
+
+#, python-format
+msgid "%(name)s Adult Videos · Page %(page)s"
+msgstr "Videos para adultos de %(name)s · Página %(page)s"
+
+#, python-format
+msgid ""
+"Watch free HD %(name)s adult videos on SoplaX. Explore %(count)s full scenes "
+"updated daily."
+msgstr ""
+"Mira videos para adultos en HD de %(name)s en SoplaX. Explora %(count)s "
+"escenas completas."
+
+#, python-format
+msgid "Watch %(count)s HD adult videos from %(name)s on SoplaX."
+msgstr "Mira %(count)s videos para adultos en HD de %(name)s en SoplaX."
+
+#, python-format
+msgid ""
+"Watch %(count)s HD %(name)s adult videos on SoplaX. Updated daily with fast "
+"streaming."
+msgstr ""
+"Mira %(count)s videos para adultos en HD de %(name)s en SoplaX."
+
+#, python-format
+msgid "%(total)s item available"
+msgid_plural "%(total)s items available"
+msgstr[0] "%(total)s elemento"
+msgstr[1] "%(total)s elementos"
+
+#, python-format
+msgid "%(total)s video"
+msgid_plural "%(total)s videos"
+msgstr[0] "%(total)s video"
+msgstr[1] "%(total)s videos"

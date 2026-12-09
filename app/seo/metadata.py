@@ -13,7 +13,7 @@ from django.utils.translation import get_language, gettext as _, override as use
 from redis.exceptions import RedisError
 
 from app.models import SEOOverride, SEOSettings, SEOTemplate
-from .rules import TEXT_FIELDS, PageType, plain, substitute, validate_pattern, validate_social_image
+from .rules import PAGINATED_TYPES, TEXT_FIELDS, PageType, plain, substitute, validate_pattern, validate_social_image
 
 
 logger = logging.getLogger(__name__)
@@ -154,17 +154,26 @@ def resolve(context, *, video=None, override=None, bundle=None):
     if not custom.get("active", False):
         custom = {}
     brand = plain(config.get("brand")) or "SoplaX"
-    configured_language = config.get("language_code", "en") or get_language() or settings.LANGUAGE_CODE
-    use_configured_text = not context.language or configured_language.split("-", 1)[0].lower() == context.language
-    language = configured_language if use_configured_text else context.language
+    raw_configured_language = config.get("language_code", "en")
+    configured_language = raw_configured_language or get_language() or settings.LANGUAGE_CODE
+    configured_base = configured_language.split("-", 1)[0].lower()
+    target_base = (context.language or configured_base).split("-", 1)[0].lower()
+    use_base_fields = (not raw_configured_language) or (target_base == configured_base)
+    language = configured_language if (not context.language or target_base == configured_base) else context.language
     with use_language(language):
+        show_page_number = (
+            context.page_type in {PageType.PAGINATED, PageType.CATALOG}
+            or (context.page_type in PAGINATED_TYPES and context.page_number > 1)
+        )
         variables = {
             "marca": brand, "titulo": plain(context.title), "descripcion": plain(context.description),
             "nombre_pagina": plain(context.page_name), "idioma": language,
-            "numero_pagina": str(context.page_number) if context.page_type in {PageType.PAGINATED, PageType.CATALOG} else "",
+            "numero_pagina": str(context.page_number) if show_page_number else "",
             "separador": plain(config.get("separator")) or "·",
         }
         default_home_tagline = _("Free HD Adult Videos & Streaming")
+        default_hub_suffix = _("Adult Videos")
+        default_page_label = _("Page %(page)s") % {"page": context.page_number} if context.page_number > 1 else ""
         default_description = _("Watch free HD adult videos, exclusive scenes, and top performers on SoplaX. Updated daily with fast streaming.")
     values, origins = {}, {}
 
@@ -177,7 +186,16 @@ def resolve(context, *, video=None, override=None, bundle=None):
 
     for name in TEXT_FIELDS:
         candidates = []
-        if use_configured_text:
+        if target_base == "es":
+            es_name = f"{name}_es"
+            candidates.extend([
+                (plain(custom.get(es_name)), "custom"),
+                (render_pattern(template.get(es_name, ""), context.page_type), "template"),
+            ])
+            if name in {"title", "description"}:
+                candidates.append((render_pattern(config.get(f"{name}_template_es", "")), "global"))
+            candidates.append((plain(config.get(es_name)), "global"))
+        if use_base_fields:
             candidates.extend([
                 (plain(custom.get(name)), "custom"),
                 (render_pattern(template.get(name, ""), context.page_type), "template"),
@@ -188,6 +206,13 @@ def resolve(context, *, video=None, override=None, bundle=None):
         if name == "title":
             if context.page_type == PageType.HOME:
                 fallback = substitute("{{marca}} {{separador}} " + default_home_tagline, variables) or brand
+            elif context.page_type in {PageType.CATEGORY, PageType.STUDIO, PageType.POSITION} and variables["titulo"]:
+                pattern = (
+                    "{{titulo}} " + default_hub_suffix + " {{separador}} " + default_page_label + " {{separador}} {{marca}}"
+                    if default_page_label
+                    else "{{titulo}} " + default_hub_suffix + " {{separador}} {{marca}}"
+                )
+                fallback = substitute(pattern, variables) or brand
             else:
                 fallback = substitute("{{titulo}} {{separador}} {{marca}}", variables) or brand
             candidates.append((fallback, "default"))

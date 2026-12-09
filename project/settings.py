@@ -49,9 +49,10 @@ DEVTOOLS_GUARD_ENABLED = os.getenv("SOPLAX_DEVTOOLS_GUARD_ENABLED", "0" if DEVEL
 GOOGLE_TAG_MANAGER_ENABLED = os.getenv("SOPLAX_GOOGLE_TAG_MANAGER_ENABLED", "0" if DEVELOPMENT else "1") == "1"
 PRIVACY_CONTACT_EMAIL = os.getenv("SOPLAX_PRIVACY_CONTACT_EMAIL", "contact@soplax.com")
 
-# Optional SEO integration settings (IndexNow key & stable public thumbnail CDN origin).
+# Optional SEO integration settings (IndexNow key, public thumbnail origin, thin-content threshold).
 _raw_indexnow_key = os.getenv("SOPLAX_INDEXNOW_KEY", "").strip()
 INDEXNOW_KEY = _raw_indexnow_key if re.fullmatch(r"[A-Za-z0-9-]{8,128}", _raw_indexnow_key) else ""
+SEO_POSITION_MIN_INDEXABLE_VIDEOS = max(1, int(os.getenv("SOPLAX_SEO_POSITION_MIN_VIDEOS", "2")))
 PUBLIC_THUMBNAIL_BASE_URL = os.getenv("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL", "").strip().rstrip("/")
 if PUBLIC_THUMBNAIL_BASE_URL:
     _thumb_url = urlsplit(PUBLIC_THUMBNAIL_BASE_URL)

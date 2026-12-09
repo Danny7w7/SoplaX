@@ -162,9 +162,30 @@ class CatalogItemForm(forms.Form):
     nombre = forms.CharField(label="Nombre", max_length=100, widget=forms.TextInput(attrs={"autocomplete": "off"}))
 
     def __init__(self, *args, model, instance, **kwargs):
-        super().__init__(*args, initial={"nombre": instance.nombre}, **kwargs)
+        initial = {"nombre": instance.nombre}
+        if hasattr(instance, "slug"):
+            initial["slug"] = instance.slug
+        if hasattr(instance, "descripcion"):
+            initial["descripcion"] = instance.descripcion
+        super().__init__(*args, initial=initial, **kwargs)
         self.model = model
         self.instance = instance
+        if hasattr(instance, "slug"):
+            self.fields["slug"] = forms.SlugField(
+                label="Slug de URL",
+                max_length=120,
+                required=False,
+                help_text="Se genera automáticamente si se deja vacío. Cambiarlo modifica la URL pública.",
+                widget=forms.TextInput(attrs={"autocomplete": "off", "class": "input"}),
+            )
+        if hasattr(instance, "descripcion"):
+            self.fields["descripcion"] = forms.CharField(
+                label="Descripción SEO (opcional)",
+                max_length=1000,
+                required=False,
+                help_text="Texto introductorio opcional para la página pública de la categoría.",
+                widget=forms.Textarea(attrs={"rows": 3, "class": "input"}),
+            )
 
     def clean_nombre(self):
         name = " ".join(self.cleaned_data["nombre"].split())
@@ -173,6 +194,12 @@ class CatalogItemForm(forms.Form):
         if self.model.objects.filter(nombre__iexact=name).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Ya existe un elemento con este nombre.")
         return name
+
+    def clean_slug(self):
+        slug = (self.cleaned_data.get("slug") or "").strip().lower()
+        if slug and self.model.objects.filter(slug=slug).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Ya existe un elemento con este slug.")
+        return slug
 
 
 def create_catalog_items(model, names):
@@ -281,13 +308,23 @@ def catalog_edit(request, kind, pk):
     if request.method == "POST" and form.is_valid():
         previous = item.nombre
         item.nombre = form.cleaned_data["nombre"]
+        update_fields = ["nombre"]
+        if "slug" in form.cleaned_data:
+            item.slug = form.cleaned_data["slug"]
+            update_fields.append("slug")
+        if "descripcion" in form.cleaned_data:
+            item.descripcion = form.cleaned_data["descripcion"].strip()
+            update_fields.append("descripcion")
         try:
-            item.save(update_fields=["nombre"])
+            item.save(update_fields=update_fields)
         except DatabaseError:
-            logger.exception("No se pudo renombrar %s %s.", kind.slug, pk)
+            logger.exception("No se pudo actualizar %s %s.", kind.slug, pk)
             form.add_error(None, "No se pudo guardar. Vuelve a intentarlo.")
         else:
-            messages.success(request, f"«{previous}» ahora se llama «{item.nombre}».")
+            if previous != item.nombre:
+                messages.success(request, f"«{previous}» ahora se llama «{item.nombre}».")
+            else:
+                messages.success(request, f"Se guardaron los cambios de «{item.nombre}».")
             return redirect("studio_catalog", kind=kind.slug)
     return render(
         request,

@@ -299,10 +299,10 @@ class PlayAdPageTests(TestCase):
         self.assertLess(html.index("data-site-header"), top)
         self.assertLess(top, player)
         self.assertLess(player, description)
+        self.assertLess(description, sidebar)
         self.assertLess(sidebar, recommendations)
         self.assertLess(recommendations, mobile)
         self.assertLess(mobile, bottom)
-        self.assertLess(bottom, description)
         self.assertEqual(html[recommendations:mobile].count('class="video-card__link"'), 3)
         self.assertEqual(html[mobile:].count('class="video-card__link"'), 6)
         self.assertIn(

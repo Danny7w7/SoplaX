@@ -3,8 +3,21 @@
   <div class="container site-footer__inner">
     {% if not credit_only %}{% include "partials/brand.html" with small=True %}{% endif %}
     {% if current_language == "es" %}<p class="site-footer__credit" lang="es"><span class="x-glyph" aria-hidden="true"></span>Hecho por un aprendiz del SENA</p>{% endif %}
-    {% if cookie_consent_ui %}
-    <nav class="site-footer__links" aria-label="{% translate "Privacy" %}">
+    {% if not credit_only %}
+    <nav class="site-footer__links" aria-label="{% translate 'Explore' %}">
+      <a href="{% url 'popular_videos' %}">{% translate "Popular" %}</a>
+      <a href="{% url 'latest_videos' %}">{% translate "Latest" %}</a>
+      <a href="{% url 'categories_index' %}">{% translate "Categories" %}</a>
+      <a href="{% url 'actors_index' %}">{% translate "Performers" %}</a>
+      <a href="{% url 'studios_index' %}">{% translate "Studios" %}</a>
+      <a href="{% url 'positions_index' %}">{% translate "Positions" %}</a>
+      {% if cookie_consent_ui %}
+      <a href="{% url 'privacy' %}">{% translate "Privacy and cookies" %}</a>
+      <button type="button" class="site-footer__cookie-settings" data-cookie-settings hidden>{% translate "Cookie preferences" %}</button>
+      {% endif %}
+    </nav>
+    {% elif cookie_consent_ui %}
+    <nav class="site-footer__links" aria-label="{% translate 'Privacy' %}">
       <a href="{% url 'privacy' %}">{% translate "Privacy and cookies" %}</a>
       <button type="button" class="site-footer__cookie-settings" data-cookie-settings hidden>{% translate "Cookie preferences" %}</button>
     </nav>

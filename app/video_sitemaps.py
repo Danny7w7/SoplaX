@@ -2,12 +2,14 @@ from xml.etree.ElementTree import Element, SubElement, register_namespace, tostr
 
 from django.conf import settings
 from django.core.paginator import EmptyPage, Paginator
+from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.urls import reverse
 from django.utils.translation import override
 from django.views.decorators.http import require_safe
 
-from .models import Actor, EstadoRevision, Videos
+from .hubs import public_videos_relation_filter
+from .models import Actor, Categoria, EstadoRevision, Estudio, Postura, Videos
 from .seo.rules import plain
 from .seo.structured_data import public_thumbnail_url
 
@@ -17,6 +19,17 @@ XHTML_NAMESPACE = "http://www.w3.org/1999/xhtml"
 VIDEO_NAMESPACE = "http://www.google.com/schemas/sitemap-video/1.1"
 VIDEOS_PER_SITEMAP = 10_000
 ACTORS_PER_SITEMAP = 10_000
+TAXONOMY_PER_SITEMAP = 10_000
+DIRECTORY_SITEMAP_ROUTES = (
+    "home",
+    "popular_videos",
+    "latest_videos",
+    "categories_index",
+    "actors_index",
+    "studios_index",
+    "positions_index",
+    "privacy",
+)
 
 register_namespace("", SITEMAP_NAMESPACE)
 register_namespace("xhtml", XHTML_NAMESPACE)
@@ -53,6 +66,44 @@ def _actor_paginator():
         .order_by("pk")
     )
     return Paginator(actors, ACTORS_PER_SITEMAP)
+
+
+def _category_paginator():
+    categories = (
+        Categoria.objects.annotate(
+            video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
+        )
+        .filter(video_count__gte=1)
+        .only("pk", "slug", "nombre")
+        .order_by("pk")
+    )
+    return Paginator(categories, TAXONOMY_PER_SITEMAP)
+
+
+def _studio_paginator():
+    studios = (
+        Estudio.objects.filter(estado=EstadoRevision.APROBADO)
+        .annotate(
+            video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
+        )
+        .filter(video_count__gte=1)
+        .only("pk", "nombre")
+        .order_by("pk")
+    )
+    return Paginator(studios, TAXONOMY_PER_SITEMAP)
+
+
+def _position_paginator():
+    min_videos = getattr(settings, "SEO_POSITION_MIN_INDEXABLE_VIDEOS", 2)
+    positions = (
+        Postura.objects.annotate(
+            video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
+        )
+        .filter(video_count__gte=min_videos)
+        .only("pk", "slug", "nombre")
+        .order_by("pk")
+    )
+    return Paginator(positions, TAXONOMY_PER_SITEMAP)
 
 
 def _add_hreflang(entry, alternates):
@@ -104,17 +155,51 @@ def _s(tag):
     return f"{{{SITEMAP_NAMESPACE}}}{tag}"
 
 
+def _localized_urlset(paginator, page, *, lastmod_getter=None):
+    if not paginator.count:
+        raise Http404
+    try:
+        items = list(paginator.page(page))
+    except EmptyPage as exc:
+        raise Http404 from exc
+
+    languages = [code for code, _ in settings.PUBLIC_LANGUAGES]
+    root = Element(_s("urlset"))
+    entries = []
+    for item in items:
+        alternates = {}
+        for code in languages:
+            with override(code):
+                alternates[code] = _public_url(item.get_absolute_url())
+        lastmod = lastmod_getter(item) if lastmod_getter else ""
+        entries.append((alternates, lastmod))
+
+    for code in languages:
+        for alternates, lastmod in entries:
+            entry = SubElement(root, _s("url"))
+            SubElement(entry, _s("loc")).text = alternates[code]
+            if lastmod:
+                SubElement(entry, _s("lastmod")).text = lastmod
+            _add_hreflang(entry, alternates)
+    return _xml_response(root)
+
+
 @require_safe
 def sitemap_index(request):
     root = Element(_s("sitemapindex"))
     for page in _video_paginator().page_range:
         entry = SubElement(root, _s("sitemap"))
         SubElement(entry, _s("loc")).text = _public_url(reverse("sitemap_videos", kwargs={"page": page}))
-    actor_paginator = _actor_paginator()
-    if actor_paginator.count:
-        for page in actor_paginator.page_range:
-            entry = SubElement(root, _s("sitemap"))
-            SubElement(entry, _s("loc")).text = _public_url(reverse("sitemap_actors", kwargs={"page": page}))
+    for route_name, paginator in (
+        ("sitemap_actors", _actor_paginator()),
+        ("sitemap_categories", _category_paginator()),
+        ("sitemap_studios", _studio_paginator()),
+        ("sitemap_positions", _position_paginator()),
+    ):
+        if paginator.count:
+            for page in paginator.page_range:
+                entry = SubElement(root, _s("sitemap"))
+                SubElement(entry, _s("loc")).text = _public_url(reverse(route_name, kwargs={"page": page}))
     return _xml_response(root)
 
 
@@ -133,7 +218,7 @@ def sitemap_videos(request, page):
 
     static_routes = []
     if page == 1:
-        for route_name in ("home", "privacy"):
+        for route_name in DIRECTORY_SITEMAP_ROUTES:
             alternates = {}
             for code in languages:
                 with override(code):
@@ -172,35 +257,26 @@ def sitemap_videos(request, page):
 
 @require_safe
 def sitemap_actors(request, page):
-    paginator = _actor_paginator()
-    if not paginator.count:
-        raise Http404
-    try:
-        actor_page = list(paginator.page(page))
-    except EmptyPage as exc:
-        raise Http404 from exc
+    return _localized_urlset(
+        _actor_paginator(),
+        page,
+        lastmod_getter=lambda actor: actor.actualizado_en.date().isoformat() if actor.actualizado_en else "",
+    )
 
-    languages = [code for code, _ in settings.PUBLIC_LANGUAGES]
-    root = Element(_s("urlset"))
 
-    actor_entries = []
-    for actor in actor_page:
-        alternates = {}
-        for code in languages:
-            with override(code):
-                alternates[code] = _public_url(actor.get_absolute_url())
-        lastmod = actor.actualizado_en.date().isoformat() if actor.actualizado_en else ""
-        actor_entries.append((alternates, lastmod))
+@require_safe
+def sitemap_categories(request, page):
+    return _localized_urlset(_category_paginator(), page)
 
-    for code in languages:
-        for alternates, lastmod in actor_entries:
-            entry = SubElement(root, _s("url"))
-            SubElement(entry, _s("loc")).text = alternates[code]
-            if lastmod:
-                SubElement(entry, _s("lastmod")).text = lastmod
-            _add_hreflang(entry, alternates)
 
-    return _xml_response(root)
+@require_safe
+def sitemap_studios(request, page):
+    return _localized_urlset(_studio_paginator(), page)
+
+
+@require_safe
+def sitemap_positions(request, page):
+    return _localized_urlset(_position_paginator(), page)
 
 
 @require_safe

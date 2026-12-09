@@ -627,6 +627,12 @@ def play_(request, id, slug=None):
         ),
         video=video,
     )
+    first_category = next(iter(video.categorias.all()), None)
+    watch_breadcrumbs = [(_("Home"), reverse("home"))]
+    if first_category is not None:
+        watch_breadcrumbs.append((_("Categories"), reverse("categories_index")))
+        watch_breadcrumbs.append((first_category.nombre, first_category.get_absolute_url()))
+    watch_breadcrumbs.append((video.nombre, canonical_path))
     return render(
         request,
         "play.html",
@@ -637,6 +643,7 @@ def play_(request, id, slug=None):
             "structured_data": video_structured_data(
                 video, seo, canonical_url=canonical_url, language=request.LANGUAGE_CODE,
             ),
+            "breadcrumbs": watch_breadcrumbs,
             "recommended_videos": recommended_videos,
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,
@@ -670,7 +677,7 @@ def actor_detail(request, id, slug):
     actor_description = actor.biografia or _("Videos featuring %(name)s on SoplaX.") % {"name": actor.nombre}
     seo = resolve_seo(
         SEOContext(
-            PageType.PUBLIC,
+            PageType.ACTOR,
             title=actor_title,
             description=actor_description,
             page_name=actor.nombre,
@@ -706,6 +713,11 @@ def actor_detail(request, id, slug):
         "structured_data": actor_structured_data(
             actor, seo, canonical_url=canonical_url, aliases=aliases,
         ) if page.number == 1 else (),
+        "breadcrumbs": [
+            (_("Home"), reverse("home")),
+            (_("Performers"), reverse("actors_index")),
+            (actor.nombre, path),
+        ],
         "previous_page_url": previous_url,
         "next_page_url": f"{path}?page={page.next_page_number()}" if page.has_next() else "",
     })

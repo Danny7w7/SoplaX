@@ -68,9 +68,7 @@ def con_reproducciones(videos):
     return videos.annotate(reproducciones=Coalesce(Subquery(total), Value(0), output_field=BigIntegerField()))
 
 
-def ordenar_catalogo_inicio(videos):
-    """Coloca los videos recién subidos arriba y mezcla uno que otro más visto."""
-    recency_order = [F("pk").desc()]
+def _orden_popularidad():
     popularity_order = [
         ExpressionWrapper(F("reproducciones") + F("visitas"), output_field=BigIntegerField()).desc(),
     ]
@@ -85,6 +83,21 @@ def ordenar_catalogo_inicio(videos):
             ).desc()
         )
     popularity_order.append(F("pk").desc())
+    return popularity_order
+
+
+def ordenar_por_popularidad(videos):
+    return videos.order_by(*_orden_popularidad())
+
+
+def ordenar_mas_recientes(videos):
+    return videos.order_by("-pk")
+
+
+def ordenar_catalogo_inicio(videos):
+    """Coloca los videos recién subidos arriba y mezcla uno que otro más visto."""
+    recency_order = [F("pk").desc()]
+    popularity_order = _orden_popularidad()
 
     new_pos = Window(expression=RowNumber(), order_by=recency_order)
     pop_pos = Window(expression=RowNumber(), order_by=popularity_order)

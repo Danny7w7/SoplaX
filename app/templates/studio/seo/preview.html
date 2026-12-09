@@ -1,6 +1,14 @@
 <section class="seo-preview" aria-label="Vista previa aproximada">
   <h2 class="studio-card__title">Vista previa aproximada</h2>
   <p class="field__help">Los buscadores y las redes pueden cambiar los textos o las imágenes que muestran. Esta vista previa no guarda cambios.</p>
+  <label class="field">
+    <span class="field__label">Idioma de vista previa</span>
+    <select class="input" name="preview_language" data-seo-preview-language>
+      <option value="">Idioma configurado (EN)</option>
+      <option value="en">English (/en/)</option>
+      <option value="es">Español (/es/)</option>
+    </select>
+  </label>
   <p class="seo-preview__url" data-seo-url>{{ seo_preview.url }}</p>
   <h3 class="seo-preview__title" data-seo-value="title">{{ seo_preview.values.title }}</h3>
   <p data-seo-value="description">{{ seo_preview.values.description }}</p>

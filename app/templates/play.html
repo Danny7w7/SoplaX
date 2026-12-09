@@ -37,6 +37,7 @@
 {% endfor %}
 
 <div class="container play-page{% if ads.watch_sidebar %} play-page--sidebar{% endif %}">
+  {% if breadcrumbs %}<div class="play-breadcrumbs">{% include "partials/breadcrumbs.html" %}</div>{% endif %}
   <article class="watch" aria-labelledby="video-title">
     {% if sfw_active %}
     <div class="sfw-player">
@@ -140,7 +141,7 @@
         <ul class="watch__meta" role="list">
           <li>{{ video|vistas_publicas }}</li>
           {% if video.idioma %}<li>{{ video.idioma }}</li>{% endif %}
-          {% if video.estudio.estado == "aprobado" %}<li>{{ video.estudio }}{% if video.estudio.red.estado == "aprobado" %} · {{ video.estudio.red }}{% endif %}</li>{% endif %}
+          {% if video.estudio.estado == "aprobado" %}<li><a class="watch__meta-link" href="{{ video.estudio.get_absolute_url }}">{{ video.estudio }}</a>{% if video.estudio.red.estado == "aprobado" %} · <a class="watch__meta-link" href="{{ video.estudio.red.get_absolute_url }}">{{ video.estudio.red }}</a>{% endif %}</li>{% endif %}
           {% if video.fecha_estreno %}<li><time datetime="{{ video.fecha_estreno|date:'Y-m-d' }}">{{ video.fecha_estreno|date:"j F Y" }}</time></li>{% endif %}
         </ul>
         <a class="button button--sm" href="{% url 'home' %}">
@@ -166,7 +167,7 @@
           {% if posturas %}
             <div class="tag-group">
               <dt>{% translate "Positions" %}</dt>
-              <dd><ul class="chips" role="list">{% for item in posturas %}<li class="chip">{{ item }}</li>{% endfor %}</ul></dd>
+              <dd><ul class="chips" role="list">{% for item in posturas %}<li class="chip"><a class="chip__link" href="{{ item.get_absolute_url }}">{{ item }}</a></li>{% endfor %}</ul></dd>
             </div>
           {% endif %}
           {% if categorias %}
@@ -176,7 +177,7 @@
               <dd>
                 <ul class="chips" id="video-categories" role="list"{% if total_categorias > 12 %} data-chips-collapse{% endif %}>
                   {% for item in categorias %}
-                    <li class="chip{% if total_categorias > 12 and forloop.counter > 10 %} chip--extra{% endif %}">{{ item }}</li>
+                    <li class="chip{% if total_categorias > 12 and forloop.counter > 10 %} chip--extra{% endif %}"><a class="chip__link" href="{{ item.get_absolute_url }}">{{ item }}</a></li>
                   {% endfor %}
                   {% if total_categorias > 12 %}
                     <li class="chip-toggle-item" data-chips-toggle-item hidden>
@@ -194,6 +195,15 @@
         </dl>
       {% endif %}
     {% endwith %}
+
+    {% if video.descripcion %}
+      <section class="watch__description" aria-labelledby="description-title">
+        <h2 class="watch__subtitle" id="description-title">{% translate "Description" %}</h2>
+        <p class="watch__text" id="video-description" data-clamp>{{ video.descripcion|linebreaksbr }}</p>
+        <button class="watch__more" type="button" aria-expanded="false" aria-controls="video-description"
+                data-clamp-toggle data-show-less="{% translate 'Show less' %}" hidden>{% translate "Show more" %}</button>
+      </section>
+    {% endif %}
 
   </article>
 
@@ -224,15 +234,6 @@
       {% for slot in ads.bottom_slots %}
         {% include "partials/ad_slot.html" with slot=slot only %}
       {% endfor %}
-    </section>
-  {% endif %}
-
-  {% if video.descripcion %}
-    <section class="watch__description" aria-labelledby="description-title">
-      <h2 class="watch__subtitle" id="description-title">{% translate "Description" %}</h2>
-      <p class="watch__text" id="video-description" data-clamp>{{ video.descripcion|linebreaksbr }}</p>
-      <button class="watch__more" type="button" aria-expanded="false" aria-controls="video-description"
-              data-clamp-toggle data-show-less="{% translate 'Show less' %}" hidden>{% translate "Show more" %}</button>
     </section>
   {% endif %}
 </div>

@@ -8,7 +8,9 @@ from django.core.files.storage import FileSystemStorage, default_storage
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import slugify
 
 from .models import EstadoRevision
 
@@ -45,6 +47,9 @@ class Estudio(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    def get_absolute_url(self):
+        return reverse("studio_detail", kwargs={"slug": slugify(self.nombre.replace("_", "-")) or "studio", "id": self.pk})
 
     def clean(self):
         ancestors = [self.red, self.superior]
