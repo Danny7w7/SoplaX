@@ -5,9 +5,9 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const source = readFileSync(join(__dirname, "../../static/js/preroll.js"), "utf8");
 
-function browser({ blocked = false, ageGate = false, last = 0, storageDenied = false } = {}) {
+function browser({ blocked = false, ageGate = false, last = 0, storageDenied = false, syncBridge = false } = {}) {
   class Element extends EventTarget {
-    constructor() { super(); this.dataset = {}; this.hidden = true; }
+    constructor() { super(); this.dataset = {}; this.hidden = true; this.inert = false; }
     remove() { this.removed = true; }
     focus() { this.focused = true; }
   }
@@ -30,8 +30,15 @@ function browser({ blocked = false, ageGate = false, last = 0, storageDenied = f
   video.muted = false;
   video.volume = 0.75;
   video.plays = 0;
+  video.unmutedPlays = 0;
   video.pause = () => { video.paused = true; };
-  video.play = () => { video.plays++; video.paused = false; video.dispatchEvent(new Event("play")); return Promise.resolve(); };
+  video.play = () => {
+    video.plays++;
+    if (!video.muted) video.unmutedPlays++;
+    video.paused = false;
+    video.dispatchEvent(new Event("play"));
+    return Promise.resolve();
+  };
   const document = new Element();
   document.documentElement = { dataset: { accessBlocked: String(blocked) } };
   document.getElementById = (id) => id === "my-video" ? video : ageGate ? new Element() : null;
@@ -39,7 +46,13 @@ function browser({ blocked = false, ageGate = false, last = 0, storageDenied = f
     const frame = new Element();
     frame.sandbox = new Set();
     frame.messages = [];
+    frame.syncStarts = [];
     frame.contentWindow = { postMessage: (message, origin) => frame.messages.push({ message, origin }) };
+    if (syncBridge) {
+      frame.contentWindow.__soplaxPrerollStart = (options, meta) => {
+        frame.syncStarts.push({ options, meta });
+      };
+    }
     return frame;
   };
   const window = new Element();
@@ -63,23 +76,46 @@ function browser({ blocked = false, ageGate = false, last = 0, storageDenied = f
   };
 }
 
-test("no ad document is requested until playback, and repeated attempts create one frame", () => {
+test("pre-mounted local shell makes no ad start until playback, and repeated attempts reuse one frame", () => {
   const ui = browser();
-  assert.equal(ui.frames.length, 0);
+  assert.equal(ui.frames.length, 1);
+  assert.equal(ui.frames[0].inert, true);
+  assert.equal(ui.frames[0].messages.length, 0);
+  assert.equal(ui.overlay.hidden, true);
   assert.equal(ui.request(), false);
   ui.request();
   ui.video.play();
   assert.equal(ui.frames.length, 1);
+  assert.equal(ui.frames[0].inert, false);
   assert.equal(ui.video.paused, true);
+  assert.equal(ui.video.muted, false);
   assert.equal(ui.overlay.hidden, false);
   ui.frames[0].dispatchEvent(new Event("load"));
   assert.equal(ui.frames[0].messages[0].message.volume, 0.75);
   assert.equal(ui.frames[0].messages[0].origin, "http://site.example");
 });
 
+test("synchronous bridge unlocks playback on Play tap and immediately plays main video when Skip finishes", () => {
+  const ui = browser({ syncBridge: true });
+  assert.equal(ui.frames.length, 1);
+  assert.equal(ui.frames[0].syncStarts.length, 0);
+  assert.equal(ui.request(), false);
+  assert.equal(ui.frames[0].syncStarts.length, 1);
+  assert.equal(ui.frames[0].syncStarts[0].meta.fromUserGesture, true);
+  assert.equal(ui.video.paused, true);
+  assert.equal(ui.video.muted, false);
+
+  ui.frames[0].syncStarts[0].options.onDone();
+  assert.equal(ui.overlay.hidden, true);
+  assert.equal(ui.video.paused, false);
+  assert.equal(ui.video.unmutedPlays, 1);
+  assert.equal(ui.frames[0].removed, true);
+});
+
 test("age and access restrictions prevent loading the ad or content", () => {
   for (const options of [{ blocked: true }, { ageGate: true }]) {
     const ui = browser(options);
+    assert.equal(ui.frames.length, 0);
     assert.equal(ui.request(), false);
     assert.equal(ui.frames.length, 0);
     ui.video.play();
@@ -92,7 +128,8 @@ test("no-fill and timeout resume content without retrying on the same page", () 
     const ui = browser();
     ui.request();
     finish(ui);
-    assert.equal(ui.video.plays, 1);
+    assert.equal(ui.video.unmutedPlays, 1);
+    assert.equal(ui.video.paused, false);
     assert.equal(ui.overlay.hidden, true);
     assert.equal(ui.frames[0].removed, true);
     assert.equal(ui.request(), true);
@@ -104,12 +141,12 @@ test("messages from other frames or origins cannot release playback", () => {
   const ui = browser(); ui.request();
   ui.message("started", { origin: "https://attacker.example" });
   ui.message("done", { source: {} });
-  assert.equal(ui.video.plays, 0);
+  assert.equal(ui.video.unmutedPlays, 0);
   assert.equal(ui.timers.size, 1);
   ui.message("started");
   assert.equal(ui.timers.size, 0);
   ui.message("done");
-  assert.equal(ui.video.plays, 1);
+  assert.equal(ui.video.unmutedPlays, 1);
 });
 
 test("every video page loads pre-roll without cross-page cooldown", () => {
@@ -118,14 +155,14 @@ test("every video page loads pre-roll without cross-page cooldown", () => {
   assert.equal(first.frames.length, 1);
   first.message("started");
   first.message("done");
-  assert.equal(first.video.plays, 1);
+  assert.equal(first.video.unmutedPlays, 1);
 
   const second = browser({ last: 1_999_999, storageDenied: true });
   assert.equal(second.request(), false);
   assert.equal(second.frames.length, 1);
   second.message("started");
   second.message("done");
-  assert.equal(second.video.plays, 1);
+  assert.equal(second.video.unmutedPlays, 1);
 });
 
 test("blocking access or leaving during a pending ad cleans up and ignores late responses", () => {
@@ -134,7 +171,7 @@ test("blocking access or leaving during a pending ad cleans up and ignores late 
     ui.document.dispatchEvent(new Event("soplax:access-blocked"));
   }, (ui) => ui.window.dispatchEvent(new Event("pagehide"))]) {
     const ui = browser(); ui.request(); leave(ui); ui.message("done");
-    assert.equal(ui.video.plays, 0);
+    assert.equal(ui.video.unmutedPlays, 0);
     assert.equal(ui.frames[0].removed, true);
     assert.equal(ui.timers.size, 0);
     assert.equal(ui.video.inert, false);

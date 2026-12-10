@@ -25,9 +25,11 @@ if (player) {
     if (restoreFocus) player.querySelector("[data-player-play]")?.focus({ preventScroll: true });
   }
 
-  video.addEventListener("playing", () => { played = true; });
+  video.addEventListener("playing", () => {
+    if (!player.hasAttribute("data-preroll-active")) played = true;
+  });
   video.addEventListener("timeupdate", () => {
-    if (!video.paused && video.currentTime > 0) played = true;
+    if (!player.hasAttribute("data-preroll-active") && !video.paused && video.currentTime > 0) played = true;
   });
   video.addEventListener("pause", () => {
     if (frame || !canShow() || surface.clientHeight < 128) return;

@@ -23,8 +23,11 @@ const skipCountdown = document.body.dataset.skipCountdown || "Skip in {seconds} 
 let tracker;
 let skipDelay = null;
 let initialized = false;
+let mediaAssigned = false;
+let unlocked = false;
 let started = false;
 let finished = false;
+let onDone = null;
 let stallTimer;
 
 function setLabel(button, label) {
@@ -92,7 +95,13 @@ function done(errorCode) {
   video.pause();
   video.removeAttribute("src");
   video.load();
-  notify("done");
+  if (typeof onDone === "function") {
+    const finishParent = onDone;
+    onDone = null;
+    finishParent();
+  } else {
+    notify("done");
+  }
 }
 
 function watchStall() {
@@ -111,6 +120,7 @@ async function playAd({ allowMutedFallback = false } = {}) {
     if (error.name === "NotAllowedError" && allowMutedFallback && !video.muted) {
       video.defaultMuted = true;
       video.muted = true;
+      video.setAttribute("muted", "");
       updateVolume();
       try {
         watchStall();
@@ -122,6 +132,8 @@ async function playAd({ allowMutedFallback = false } = {}) {
         if (mutedError.name === "NotAllowedError") {
           video.defaultMuted = initialMuted;
           video.muted = initialMuted;
+          if (initialMuted) video.setAttribute("muted", "");
+          else video.removeAttribute("muted");
           updateVolume();
         }
         error = mutedError;
@@ -151,7 +163,7 @@ function updateProgress() {
 }
 
 video.addEventListener("playing", () => {
-  if (finished) return;
+  if (!mediaAssigned || finished) return;
   window.clearTimeout(stallTimer);
   if (!started) {
     started = true;
@@ -175,18 +187,18 @@ video.addEventListener("pause", () => {
   resume.hidden = false;
   updatePlaybackControls();
 });
-video.addEventListener("loadeddata", () => { if (!finished) tracker?.load(); }, { once: true });
+video.addEventListener("loadeddata", () => { if (mediaAssigned && !finished) tracker?.load(); }, { once: true });
 video.addEventListener("loadedmetadata", () => {
-  if (finished) return;
+  if (!mediaAssigned || finished) return;
   tracker?.setDuration(video.duration);
   updateProgress();
 });
-video.addEventListener("timeupdate", updateProgress);
-video.addEventListener("waiting", watchStall);
-video.addEventListener("stalled", () => { if (!video.paused) watchStall(); });
-video.addEventListener("error", () => done(405));
+video.addEventListener("timeupdate", () => { if (mediaAssigned) updateProgress(); });
+video.addEventListener("waiting", () => { if (mediaAssigned && !finished) watchStall(); });
+video.addEventListener("stalled", () => { if (mediaAssigned && !finished && !video.paused) watchStall(); });
+video.addEventListener("error", () => { if (mediaAssigned) done(405); });
 video.addEventListener("ended", () => {
-  if (finished) return;
+  if (!mediaAssigned || finished) return;
   tracker?.complete();
   done();
 });
@@ -225,11 +237,25 @@ document.addEventListener("fullscreenchange", () => {
 });
 window.addEventListener("pagehide", () => { if (started && !finished) tracker?.close(); });
 
-window.addEventListener("message", async (event) => {
-  if (initialized || event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "soplax:preroll:start") return;
+async function startPreroll(options, { fromUserGesture = false } = {}) {
+  if (initialized || finished) return;
   initialized = true;
-  video.muted = Boolean(event.data.muted);
-  video.volume = Number.isFinite(event.data.volume) ? Math.max(0, Math.min(1, event.data.volume)) : 1;
+  if (typeof options?.onDone === "function") onDone = options.onDone;
+  const requestedMuted = Boolean(options?.muted);
+  video.volume = Number.isFinite(options?.volume) ? Math.max(0, Math.min(1, options.volume)) : 1;
+  if (fromUserGesture) {
+    // Synchronously unlock WebKit's media session on iOS Safari while inside the user's Play tap.
+    unlocked = true;
+    video.playsInline = true;
+    video.defaultMuted = true;
+    video.muted = true;
+    video.setAttribute("muted", "");
+    try {
+      video.load();
+      const prime = video.play();
+      if (prime && typeof prime.catch === "function") prime.catch(() => {});
+    } catch { /* Empty src priming may reject; the gesture unlock still applies. */ }
+  }
   const client = new VASTClient();
   client.addURLTemplateFilter((url) => {
     const safe = httpsURL(url);
@@ -257,6 +283,12 @@ window.addEventListener("message", async (event) => {
     }
     if (!chosen) { done(); return; }
     const { ad, creative, file } = chosen;
+    const mobile = /\biPhone\b|\biPad\b|\biPod\b|Android/i.test(navigator.userAgent);
+    const startMuted = requestedMuted || (!unlocked && mobile);
+    video.defaultMuted = startMuted;
+    video.muted = startMuted;
+    if (startMuted) video.setAttribute("muted", "");
+    else video.removeAttribute("muted");
     tracker = new VASTTracker(client, ad, creative, null, video.muted);
     tracker.on("clickthrough", (url) => {
       const destination = httpsURL(url);
@@ -268,10 +300,18 @@ window.addEventListener("message", async (event) => {
     const destination = httpsURL(creative.videoClickThroughURLTemplate?.url || creative.videoClickThroughURLTemplate);
     if (destination) links.forEach((link) => { link.href = destination; });
     updateVolume();
+    mediaAssigned = true;
     video.src = file.fileURL;
     watchStall();
     await playAd({ allowMutedFallback: true });
   } catch {
     done(301);
   }
+}
+
+window.__soplaxPrerollStart = (options, meta = {}) => startPreroll(options, meta);
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "soplax:preroll:start") return;
+  void startPreroll(event.data, { fromUserGesture: false });
 });

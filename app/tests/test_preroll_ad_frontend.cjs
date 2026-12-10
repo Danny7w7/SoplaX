@@ -5,7 +5,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const source = readFileSync(join(__dirname, "../../static/js/preroll-ad.js"), "utf8").replace(/^import[^\n]+\n/, "");
 
-function browser({ destination = "https://advertiser.example/offer", autoplay = "play" } = {}) {
+function browser({ destination = "https://advertiser.example/offer", autoplay = "play", userAgent = "Chromium" } = {}) {
   class Element extends EventTarget {
     constructor() {
       super(); this.hidden = true; this.dataset = {}; this.attributes = new Map(); this.value = 0;
@@ -20,9 +20,24 @@ function browser({ destination = "https://advertiser.example/offer", autoplay = 
     click() { return this.dispatchEvent(new Event("click", { cancelable: true })); }
   }
   class Media extends Element {
-    constructor() { super(); this.paused = true; this.currentTime = 0; this.duration = 20; this._muted = false; this._volume = 1; }
+    constructor() {
+      super();
+      this.paused = true;
+      this.currentTime = 0;
+      this.duration = 20;
+      this._muted = false;
+      this._volume = 1;
+      this.loads = 0;
+      this.playAttempts = [];
+    }
     canPlayType() { return "probably"; }
     play() {
+      this.playAttempts.push({ src: this.src || "", muted: this._muted });
+      if (!this.src) {
+        const error = new Error("No supported source yet");
+        error.name = "NotSupportedError";
+        return Promise.reject(error);
+      }
       if (autoplay === "blocked" || (autoplay === "muted-only" && !this._muted)) {
         const error = new Error("User gesture required");
         error.name = "NotAllowedError";
@@ -42,7 +57,7 @@ function browser({ destination = "https://advertiser.example/offer", autoplay = 
       return Promise.resolve();
     }
     pause() { if (!this.paused) { this.paused = true; this.dispatchEvent(new Event("pause")); } }
-    load() {}
+    load() { this.loads++; }
     set muted(value) { this._muted = value; this.dispatchEvent(new Event("volumechange")); }
     get muted() { return this._muted; }
     set volume(value) { this._volume = value; this.dispatchEvent(new Event("volumechange")); }
@@ -89,16 +104,20 @@ function browser({ destination = "https://advertiser.example/offer", autoplay = 
     complete() { calls.push("complete"); }
     click() { calls.push("click"); this.handlers.get("clickthrough")?.("https://advertiser.example/resolved"); }
   }
-  runInNewContext(source, { document, window, VASTClient, VASTTracker, navigator: { userAgent: "Chromium" }, innerWidth: 640, devicePixelRatio: 1, location: { origin: "https://site.example", href: "https://site.example/ads/preroll/" }, URL, Event });
+  runInNewContext(source, { document, window, VASTClient, VASTTracker, navigator: { userAgent }, innerWidth: 640, devicePixelRatio: 1, location: { origin: "https://site.example", href: "https://site.example/ads/preroll/" }, URL, Event });
   const control = (name) => selectors.get(`[data-ad-${name}]`);
   return {
-    video, document, links, notices, calls, control,
+    video, document, window, links, notices, calls, control,
     heading: selectors.get(".preroll__heading"),
     async start() {
       const event = new Event("message");
       Object.assign(event, { source: window.parent, origin: "https://site.example", data: { type: "soplax:preroll:start", volume: 0.75 } });
       window.dispatchEvent(event);
       await new Promise(setImmediate);
+    },
+    async startSync(options = {}) {
+      const promise = window.__soplaxPrerollStart({ muted: false, volume: 0.75, ...options }, { fromUserGesture: true });
+      await promise;
     },
     tick(seconds) { video.currentTime = seconds; video.dispatchEvent(new Event("timeupdate")); },
   };
@@ -196,4 +215,46 @@ test("mobile autoplay falls back to muted playback without requiring a second pl
   assert.equal(ui.control("skip").hidden, false);
   assert.equal(ui.control("skip").disabled, true);
   assert.equal(ui.control("skip-label").textContent, "Skip in 5 s");
+});
+
+test("iOS Safari synchronous gesture start primes the ad video and Skip invokes onDone synchronously", async () => {
+  let doneCalls = 0;
+  const ui = browser({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15" });
+  const startPromise = ui.window.__soplaxPrerollStart(
+    { muted: false, volume: 0.8, onDone: () => { doneCalls += 1; } },
+    { fromUserGesture: true },
+  );
+  // Priming happens synchronously inside the Play tap before VAST resolves.
+  assert.equal(ui.video.loads, 1);
+  assert.equal(ui.video.playAttempts.length, 1);
+  assert.equal(ui.video.playAttempts[0].src, "");
+  assert.equal(ui.video.playAttempts[0].muted, true);
+  // Premature error events before an ad media file is assigned must be ignored.
+  ui.video.dispatchEvent(new Event("error"));
+  assert.equal(doneCalls, 0);
+
+  await startPromise;
+  assert.equal(ui.video.paused, false);
+  assert.equal(ui.video.muted, false);
+  assert.equal(ui.control("resume").hidden, true);
+  assert.equal(ui.control("skip").hidden, false);
+  assert.equal(ui.control("skip-label").textContent, "Skip in 5 s");
+
+  ui.tick(5);
+  ui.control("skip").click();
+  // Synchronous callback runs immediately during Skip click (before any async postMessage).
+  assert.equal(doneCalls, 1);
+  assert.equal(ui.calls.filter((call) => call === "skip").length, 1);
+});
+
+test("mobile async fallback starts muted directly when iframe was not pre-unlocked", async () => {
+  const ui = browser({
+    autoplay: "muted-only",
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15",
+  });
+  await ui.start();
+  assert.equal(ui.video.playAttempts.length, 1);
+  assert.equal(ui.video.playAttempts[0].muted, true);
+  assert.equal(ui.video.paused, false);
+  assert.equal(ui.control("resume").hidden, true);
 });
