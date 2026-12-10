@@ -5,7 +5,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 const source = readFileSync(join(__dirname, "../../static/js/preroll-ad.js"), "utf8").replace(/^import[^\n]+\n/, "");
 
-function browser({ destination = "https://advertiser.example/offer" } = {}) {
+function browser({ destination = "https://advertiser.example/offer", autoplay = "play" } = {}) {
   class Element extends EventTarget {
     constructor() {
       super(); this.hidden = true; this.dataset = {}; this.attributes = new Map(); this.value = 0;
@@ -22,7 +22,25 @@ function browser({ destination = "https://advertiser.example/offer" } = {}) {
   class Media extends Element {
     constructor() { super(); this.paused = true; this.currentTime = 0; this.duration = 20; this._muted = false; this._volume = 1; }
     canPlayType() { return "probably"; }
-    play() { this.paused = false; this.dispatchEvent(new Event("playing")); return Promise.resolve(); }
+    play() {
+      if (autoplay === "blocked" || (autoplay === "muted-only" && !this._muted)) {
+        const error = new Error("User gesture required");
+        error.name = "NotAllowedError";
+        return Promise.reject(error);
+      }
+      if (autoplay === "pending") {
+        return new Promise((resolve) => {
+          this._finishPlay = () => {
+            this.paused = false;
+            this.dispatchEvent(new Event("playing"));
+            resolve();
+          };
+        });
+      }
+      this.paused = false;
+      this.dispatchEvent(new Event("playing"));
+      return Promise.resolve();
+    }
     pause() { if (!this.paused) { this.paused = true; this.dispatchEvent(new Event("pause")); } }
     load() {}
     set muted(value) { this._muted = value; this.dispatchEvent(new Event("volumechange")); }
@@ -31,7 +49,8 @@ function browser({ destination = "https://advertiser.example/offer" } = {}) {
     get volume() { return this._volume; }
   }
   const selectors = new Map();
-  for (const name of [".preroll__controls", "[data-ad-pause]", "[data-ad-mute]", "[data-ad-skip]", "[data-ad-skip-label]", "[data-ad-resume]", "[data-ad-fullscreen]", "[data-ad-volume]", "[data-ad-current]", "[data-ad-duration]", "[data-ad-progress]"]) selectors.set(name, new Element());
+  for (const name of [".preroll__heading", ".preroll__controls", "[data-ad-pause]", "[data-ad-mute]", "[data-ad-skip]", "[data-ad-skip-label]", "[data-ad-resume]", "[data-ad-fullscreen]", "[data-ad-volume]", "[data-ad-current]", "[data-ad-duration]", "[data-ad-progress]"]) selectors.set(name, new Element());
+  selectors.get("[data-ad-skip-label]").textContent = "Skip ad";
   const playIcon = new Element(); const pauseIcon = new Element();
   selectors.get("[data-ad-pause]").querySelector = (selector) => selector.includes('"play"') ? playIcon : pauseIcon;
   const links = [new Element(), new Element()];
@@ -74,6 +93,7 @@ function browser({ destination = "https://advertiser.example/offer" } = {}) {
   const control = (name) => selectors.get(`[data-ad-${name}]`);
   return {
     video, document, links, notices, calls, control,
+    heading: selectors.get(".preroll__heading"),
     async start() {
       const event = new Event("message");
       Object.assign(event, { source: window.parent, origin: "https://site.example", data: { type: "soplax:preroll:start", volume: 0.75 } });
@@ -133,4 +153,47 @@ test("a missing or unsafe advertiser URL leaves the video area without a link", 
     assert.equal(ui.links[0].click(), false);
     assert.equal(ui.calls.includes("click"), false);
   }
+});
+
+test("skip stays hidden while buffering or waiting for tap, then starts with countdown text", async () => {
+  const buffering = browser({ autoplay: "pending" });
+  await buffering.start();
+  buffering.video.dispatchEvent(new Event("loadedmetadata"));
+  assert.equal(buffering.control("skip").hidden, true);
+  assert.equal(buffering.control("skip").disabled, true);
+  assert.equal(buffering.heading.hidden, true);
+
+  buffering.video._finishPlay();
+  await new Promise(setImmediate);
+  assert.equal(buffering.heading.hidden, false);
+  assert.equal(buffering.control("skip").hidden, false);
+  assert.equal(buffering.control("skip").disabled, true);
+  assert.equal(buffering.control("skip").dataset.skipReady, "false");
+  assert.equal(buffering.control("skip-label").textContent, "Skip in 5 s");
+
+  buffering.tick(5);
+  assert.equal(buffering.control("skip").disabled, false);
+  assert.equal(buffering.control("skip").dataset.skipReady, "true");
+  assert.equal(buffering.control("skip-label").textContent, "Skip ad");
+
+  const blocked = browser({ autoplay: "blocked" });
+  await blocked.start();
+  assert.equal(blocked.notices.at(-1), "soplax:preroll:interaction");
+  assert.equal(blocked.control("resume").hidden, false);
+  assert.equal(blocked.heading.hidden, false);
+  assert.equal(blocked.control("skip").hidden, true);
+  assert.equal(blocked.video.muted, false);
+});
+
+test("mobile autoplay falls back to muted playback without requiring a second play tap", async () => {
+  const ui = browser({ autoplay: "muted-only" });
+  await ui.start();
+  assert.equal(ui.video.muted, true);
+  assert.equal(ui.video.defaultMuted, true);
+  assert.equal(ui.video.paused, false);
+  assert.equal(ui.control("resume").hidden, true);
+  assert.equal(ui.notices.at(-1), "soplax:preroll:started");
+  assert.equal(ui.control("skip").hidden, false);
+  assert.equal(ui.control("skip").disabled, true);
+  assert.equal(ui.control("skip-label").textContent, "Skip in 5 s");
 });

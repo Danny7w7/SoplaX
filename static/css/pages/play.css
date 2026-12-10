@@ -100,6 +100,16 @@
     aspect-ratio: 6 / 5;
     border: 0;
     border-radius: var(--radius-md);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  .player__pause-ad[data-ready="true"] {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
   }
 
   .player:fullscreen .player__pause-ad {
@@ -133,6 +143,8 @@
   }
 
   .player__preroll iframe {
+    position: relative;
+    z-index: 1;
     display: block;
     width: 100%;
     height: 100%;
@@ -142,11 +154,51 @@
   .player__preroll-status {
     position: absolute;
     inset: 0;
+    z-index: 2;
     display: grid;
     place-items: center;
     padding: var(--space-4);
-    color: var(--color-text-muted);
-    pointer-events: none;
+    background: var(--color-background);
+  }
+
+  .player__preroll-card {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: min(100%, 18rem);
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-glass-surface);
+    text-align: center;
+    animation: preroll-card-in var(--duration-base) var(--ease-standard);
+  }
+
+  .player__preroll-loader {
+    width: var(--space-6);
+    height: var(--space-6);
+    color: var(--color-primary);
+  }
+
+  .player__preroll-text {
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--leading-snug);
+  }
+
+  @keyframes preroll-card-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--space-1));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .player__preroll-card {
+      animation: none;
+    }
   }
 
   .player[data-preroll-active] > .player__controls,

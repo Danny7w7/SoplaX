@@ -73,7 +73,12 @@
         </div>
         {% if preroll_enabled %}
           <div class="player__preroll" data-preroll data-nosnippet hidden>
-            <p class="player__preroll-status" role="status" data-preroll-status>{% translate "Loading advertisement…" %}</p>
+            <div class="player__preroll-status" role="status" aria-live="polite" data-preroll-status>
+              <div class="player__preroll-card">
+                <span class="x-loader player__preroll-loader" aria-hidden="true"></span>
+                <span class="player__preroll-text">{% translate "Loading advertisement…" %}</span>
+              </div>
+            </div>
           </div>
         {% endif %}
       </div>

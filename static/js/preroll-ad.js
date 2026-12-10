@@ -2,6 +2,7 @@ import { VASTClient, VASTTracker } from "./vendor/vast-client-6.5.0/vast-client.
 
 // This document only renders linear media. VPAID, remote scripts and HTML are never executed.
 const video = document.querySelector("video");
+const heading = document.querySelector(".preroll__heading");
 const controls = document.querySelector(".preroll__controls");
 const pause = document.querySelector("[data-ad-pause]");
 const mute = document.querySelector("[data-ad-mute]");
@@ -66,10 +67,27 @@ function httpsURL(value) {
   } catch { return null; }
 }
 
+function updateSkip() {
+  if (finished || !started || skipDelay === null) {
+    skip.hidden = true;
+    skip.disabled = true;
+    delete skip.dataset.skipReady;
+    return;
+  }
+  const locked = video.currentTime < skipDelay;
+  skip.hidden = false;
+  skip.disabled = locked;
+  skip.dataset.skipReady = String(!locked);
+  skipLabel.textContent = locked
+    ? skipCountdown.replace("{seconds}", String(Math.max(1, Math.ceil(skipDelay - video.currentTime))))
+    : skipText;
+}
+
 function done(errorCode) {
   if (finished) return;
   finished = true;
   window.clearTimeout(stallTimer);
+  updateSkip();
   if (errorCode) tracker?.error({ ERRORCODE: errorCode });
   video.pause();
   video.removeAttribute("src");
@@ -82,16 +100,38 @@ function watchStall() {
   stallTimer = window.setTimeout(() => done(402), 6000);
 }
 
-async function playAd() {
+async function playAd({ allowMutedFallback = false } = {}) {
   watchStall();
+  const initialMuted = video.muted;
   try {
     await video.play();
     resume.hidden = true;
   } catch (error) {
     if (finished) return;
+    if (error.name === "NotAllowedError" && allowMutedFallback && !video.muted) {
+      video.defaultMuted = true;
+      video.muted = true;
+      updateVolume();
+      try {
+        watchStall();
+        await video.play();
+        resume.hidden = true;
+        return;
+      } catch (mutedError) {
+        if (finished) return;
+        if (mutedError.name === "NotAllowedError") {
+          video.defaultMuted = initialMuted;
+          video.muted = initialMuted;
+          updateVolume();
+        }
+        error = mutedError;
+      }
+    }
     if (error.name === "NotAllowedError") {
       window.clearTimeout(stallTimer);
+      if (heading) heading.hidden = false;
       resume.hidden = false;
+      updateSkip();
       notify("interaction");
     } else {
       done(405);
@@ -107,10 +147,7 @@ function updateProgress() {
   durationLabel.textContent = formatTime(video.duration);
   progress.value = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, current / video.duration) : 0;
   progress.setAttribute("aria-valuetext", `${formatTime(current)} de ${formatTime(video.duration)}`);
-  if (skipDelay !== null) {
-    skip.disabled = current < skipDelay;
-    skipLabel.textContent = skip.disabled ? skipCountdown.replace("{seconds}", Math.ceil(skipDelay - current)) : skipText;
-  }
+  updateSkip();
 }
 
 video.addEventListener("playing", () => {
@@ -124,10 +161,12 @@ video.addEventListener("playing", () => {
   } else {
     tracker.setPaused(false);
   }
+  if (heading) heading.hidden = false;
   controls.hidden = false;
   resume.hidden = true;
   links.forEach((link) => { link.hidden = !link.hasAttribute("href"); });
   updatePlaybackControls();
+  updateProgress();
 });
 video.addEventListener("pause", () => {
   if (!started || finished || video.ended) return;
@@ -153,7 +192,7 @@ video.addEventListener("ended", () => {
 });
 video.addEventListener("volumechange", updateVolume);
 pause.addEventListener("click", () => video.paused ? playAd() : video.pause());
-resume.addEventListener("click", playAd);
+resume.addEventListener("click", () => playAd());
 mute.addEventListener("click", () => { video.muted = !(video.muted || video.volume === 0); if (!video.volume) video.volume = 1; });
 volume.hidden = /\biPhone\b|\biPod\b/.test(navigator.userAgent);
 volume.addEventListener("input", () => {
@@ -225,13 +264,13 @@ window.addEventListener("message", async (event) => {
     }); // The link navigates once, after VAST macros have been resolved.
     tracker.on("TRACKER-error", () => {});
     skipDelay = Number.isFinite(creative.skipDelay) && creative.skipDelay >= 0 ? creative.skipDelay : null;
-    skip.hidden = skipDelay === null;
+    updateSkip();
     const destination = httpsURL(creative.videoClickThroughURLTemplate?.url || creative.videoClickThroughURLTemplate);
     if (destination) links.forEach((link) => { link.href = destination; });
     updateVolume();
     video.src = file.fileURL;
     watchStall();
-    await playAd();
+    await playAd({ allowMutedFallback: true });
   } catch {
     done(301);
   }

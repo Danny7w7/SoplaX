@@ -5,6 +5,7 @@ const { runInNewContext } = require("node:vm");
 const test = require("node:test");
 
 const source = readFileSync(join(__dirname, "../../static/js/pause-ad.js"), "utf8");
+const creativeSource = readFileSync(join(__dirname, "../../static/js/pause-creative.js"), "utf8").replace(/^import[^\n]+\n/, "");
 
 function browser() {
   class Element extends EventTarget {
@@ -12,6 +13,7 @@ function browser() {
       super();
       this.dataset = {};
       this.hidden = false;
+      this.inert = false;
       this.removed = false;
       this.attributes = new Set();
     }
@@ -33,6 +35,7 @@ function browser() {
   video.parentElement = surface;
   video.closest = () => player;
   video.paused = true;
+  video.currentTime = 0;
   video.ended = false;
   video.error = null;
 
@@ -72,10 +75,12 @@ test("pause ad cannot be dismissed once shown and only disappears when playback 
   ui.video.paused = true;
   ui.video.dispatchEvent(new Event("pause"));
   assert.equal(ui.frames.length, 1);
-  assert.equal(ui.frames[0].hidden, true);
+  assert.equal(ui.frames[0].inert, true);
+  assert.equal(ui.frames[0].dataset.ready, undefined);
 
   ui.message("ready");
-  assert.equal(ui.frames[0].hidden, false);
+  assert.equal(ui.frames[0].inert, false);
+  assert.equal(ui.frames[0].dataset.ready, "true");
   assert.equal(ui.frames[0].removed, false);
 
   // Even if a done message arrives after display, the pause ad stays until playback resumes.
@@ -98,4 +103,60 @@ test("pause ad still cleans up its hidden frame when loading fails before ready"
 
   ui.message("done");
   assert.equal(ui.frames[0].removed, true);
+});
+
+test("pause creative accepts webp images and survives decode rejections once the image loads", async () => {
+  class Element extends EventTarget {
+    constructor() { super(); this.attributes = new Map(); this.naturalWidth = 300; this.complete = false; }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    hasAttribute(name) { return this.attributes.has(name); }
+    set href(value) { this.setAttribute("href", value); }
+    get href() { return this.attributes.get("href"); }
+    set src(value) {
+      this._src = value;
+      queueMicrotask(() => {
+        this.complete = true;
+        this.dispatchEvent(new Event("load"));
+      });
+    }
+    decode() { return Promise.reject(new Error("decode rejected in hidden frame")); }
+  }
+  const image = new Element();
+  const link = new Element();
+  link.querySelector = () => image;
+  const document = new Element();
+  document.body = { dataset: { vastUrl: "https://ads.example/pause-vast" } };
+  document.querySelector = () => link;
+  const notices = [];
+  const window = new Element();
+  window.parent = { postMessage: (data) => notices.push(data.type) };
+  class VASTClient {
+    addURLTemplateFilter() {}
+    async get() {
+      return {
+        ads: [{
+          creatives: [{
+            type: "nonlinear",
+            variations: [{
+              type: "image/webp",
+              staticResource: "//cdn.ads.example/banner.webp",
+              nonlinearClickThroughURLTemplate: "https://advertiser.example/click",
+            }],
+          }],
+        }],
+      };
+    }
+  }
+  class VASTTracker {
+    on() {}
+    trackImpression() {}
+    click() {}
+  }
+  runInNewContext(creativeSource, {
+    document, window, VASTClient, VASTTracker, URL, Event,
+    location: { origin: "https://site.example", href: "https://site.example/ads/pause/" },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(notices.at(-1), "soplax:pause-ad:ready");
+  assert.equal(link.href, "https://advertiser.example/click");
 });
