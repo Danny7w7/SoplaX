@@ -18,6 +18,9 @@ function browser() {
     }
     querySelector(selector) { return this.children[selector] ?? null; }
     closest(selectors) { return selectors.split(/,\s*/).includes(this.tag) ? this : null; }
+    matches() { return false; }
+    focus() {}
+    getBoundingClientRect() { return { left: 0, top: 0, width: 400, height: 225, right: 400, bottom: 225 }; }
     setAttribute() {}
     toggleAttribute() {}
     get valueAsNumber() { return Number(this.value); }
@@ -62,19 +65,100 @@ function browser() {
   const document = new EventTarget();
   const window = new EventTarget();
   let modalOpen = false;
+  let now = 1_000;
+  let nextTimerId = 1;
+  const timers = new Map();
   Object.assign(document, {
     body: new Element("body"), documentElement: new Element("html"),
     getElementById: id => id === "my-video" ? video : null,
     querySelector: selector => selector === "dialog[open]" && modalOpen ? new Element("dialog") : null,
   });
-  Object.assign(window, { PointerEvent: class {}, setTimeout() {}, clearTimeout() {} });
+  Object.assign(window, {
+    PointerEvent: class {},
+    setTimeout(handler, delay = 0) {
+      const id = nextTimerId++;
+      timers.set(id, { at: now + Math.max(0, Number(delay) || 0), handler });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+  });
   runInNewContext(source, {
     document, window, Element, Event, navigator: { userAgent: "Chromium" },
     CSS: { supports: () => false }, HTMLMediaElement: { HAVE_METADATA: 1 },
+    performance: { now: () => now },
+    getComputedStyle: () => ({ transitionDuration: "0.2s" }),
   });
+
+  function advance(ms) {
+    const target = now + ms;
+    while (true) {
+      let nextId = null;
+      let nextTimer = null;
+      for (const [id, entry] of timers) {
+        if (entry.at <= target && (!nextTimer || entry.at < nextTimer.at)) {
+          nextId = id;
+          nextTimer = entry;
+        }
+      }
+      if (!nextTimer) break;
+      timers.delete(nextId);
+      now = nextTimer.at;
+      nextTimer.handler();
+    }
+    now = target;
+  }
+
+  function pointerEvent(type, target, props = {}) {
+    const event = new Event(type, { cancelable: true });
+    Object.defineProperty(event, "target", { value: target });
+    Object.assign(event, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 300, clientY: 100, ...props });
+    return event;
+  }
+
+  function tapVideo(clientX = 300, {
+    clickPointerType = "mouse",
+    phantomMouseMove = false,
+    holdMs = 40,
+    moveX = 0,
+    moveY = 0,
+  } = {}) {
+    const down = pointerEvent("pointerdown", video, { clientX, clientY: 100 });
+    document.dispatchEvent(down);
+    video.dispatchEvent(down);
+    if (moveX || moveY) {
+      video.dispatchEvent(pointerEvent("pointermove", video, { clientX: clientX + moveX, clientY: 100 + moveY }));
+    }
+    advance(holdMs);
+    const up = pointerEvent("pointerup", video, { clientX: clientX + moveX, clientY: 100 + moveY });
+    video.dispatchEvent(up);
+    document.dispatchEvent(up);
+    if (phantomMouseMove) {
+      player.dispatchEvent(pointerEvent("pointermove", video, { pointerType: "mouse", clientX, clientY: 100 }));
+    }
+    if (clickPointerType !== null) {
+      const click = new Event("click", { cancelable: true });
+      Object.defineProperty(click, "target", { value: video });
+      Object.assign(click, { pointerType: clickPointerType, detail: 1 });
+      video.dispatchEvent(click);
+    }
+  }
+
+  function clickVideo(pointerType = "mouse") {
+    const down = pointerEvent("pointerdown", video, { pointerType });
+    document.dispatchEvent(down);
+    video.dispatchEvent(down);
+    const up = pointerEvent("pointerup", video, { pointerType });
+    video.dispatchEvent(up);
+    document.dispatchEvent(up);
+    const click = new Event("click", { cancelable: true });
+    Object.defineProperty(click, "target", { value: video });
+    Object.assign(click, { pointerType, detail: 1 });
+    video.dispatchEvent(click);
+  }
 
   return {
     video, player, controls, seek, volume, mute, seekFeedback, volumeFeedback, volumePercent, document, Element,
+    advance, tapVideo, clickVideo,
     openModal() { modalOpen = true; },
     press(key, target = document.body, options = {}) {
       const event = new Event("keydown", { cancelable: true });
@@ -164,5 +248,88 @@ test("form fields, dialogs and playback restrictions keep their keyboard handlin
   assert.equal(press(" "), false);
   assert.equal(video.currentTime, 0);
   assert.equal(video.volume, 0.5);
+  assert.equal(video.paused, true);
+});
+
+test("touch tap while paused resumes immediately without re-pausing on synthetic mouse clicks", () => {
+  const { video, player, tapVideo, advance } = browser();
+  assert.equal(video.paused, true);
+  assert.equal(player.dataset.controls, "shown");
+
+  // Reproduces WebKit mobile behavior where a touch tap synthesizes a click with pointerType: "mouse".
+  tapVideo(320, { clickPointerType: "mouse", phantomMouseMove: true });
+  assert.equal(video.paused, false);
+
+  advance(1000);
+  assert.equal(video.paused, false);
+});
+
+test("accidental rapid second touch tap right after resuming from pause does not re-pause", () => {
+  const { video, tapVideo, advance } = browser();
+  tapVideo(320, { clickPointerType: "touch" });
+  assert.equal(video.paused, false);
+
+  advance(120);
+  tapVideo(320, { clickPointerType: "touch" });
+  advance(1000);
+  assert.equal(video.paused, false);
+});
+
+test("multi-tap touch seeking chains skips and switches direction without pausing", () => {
+  const { video, player, seekFeedback, tapVideo, advance } = browser();
+  video.duration = 120;
+  video.currentTime = 20;
+  video.play();
+  advance(2600);
+  assert.equal(player.dataset.controls, "hidden");
+
+  // 3 rapid taps on the right: +10 s on tap 2, +20 s on tap 3, never pausing on the odd tap.
+  tapVideo(320, { clickPointerType: "mouse" });
+  advance(150);
+  tapVideo(320, { clickPointerType: "mouse" });
+  assert.equal(video.currentTime, 30);
+  assert.equal(seekFeedback.textContent, "+10 s");
+  assert.equal(video.paused, false);
+
+  advance(250);
+  tapVideo(320, { clickPointerType: "mouse" });
+  assert.equal(video.currentTime, 40);
+  assert.equal(seekFeedback.textContent, "+20 s");
+  assert.equal(video.paused, false);
+
+  // Switching to the left side while the seek combo is active never pauses.
+  advance(250);
+  tapVideo(80, { clickPointerType: "mouse" });
+  assert.equal(video.paused, false);
+  advance(150);
+  tapVideo(80, { clickPointerType: "mouse" });
+  assert.equal(video.currentTime, 30);
+  assert.equal(seekFeedback.textContent, "−10 s");
+  assert.equal(video.paused, false);
+
+  advance(1000);
+  assert.equal(video.paused, false);
+});
+
+test("single touch tap shows hidden controls, pauses when shown, and mouse click still toggles immediately", () => {
+  const { video, player, tapVideo, clickVideo, advance } = browser();
+  video.play();
+  advance(2600);
+  assert.equal(player.dataset.controls, "hidden");
+
+  tapVideo(300, { clickPointerType: "touch" });
+  assert.equal(player.dataset.controls, "shown");
+  advance(1000);
+  assert.equal(video.paused, false);
+
+  tapVideo(300, { clickPointerType: "touch" });
+  assert.equal(video.paused, false);
+  advance(350);
+  assert.equal(video.paused, true);
+
+  advance(800);
+  clickVideo("mouse");
+  assert.equal(video.paused, false);
+  clickVideo("mouse");
   assert.equal(video.paused, true);
 });

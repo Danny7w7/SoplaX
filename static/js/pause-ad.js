@@ -39,7 +39,7 @@ if (player) {
 
   window.addEventListener("message", (event) => {
     if (!frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
-    if (event.data?.type === "soplax:pause-ad:done") {
+    if (event.data?.type === "soplax:pause-ad:done" && !ready) {
       removeAd();
     } else if (event.data?.type === "soplax:pause-ad:ready" && !ready) {
       if (!canShow()) {

@@ -23,6 +23,8 @@ class PauseAdTests(TestCase):
 
         frame = self.client.get(reverse("pause_ad"))
         self.assertContains(frame, VAST_URL)
+        self.assertNotContains(frame, "pause-ad__close")
+        self.assertNotContains(frame, "<button")
         self.assertEqual(frame["X-Frame-Options"], "SAMEORIGIN")
         policy = frame["Content-Security-Policy"].split("; ")
         self.assertIn("script-src 'self'", policy)

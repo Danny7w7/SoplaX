@@ -137,14 +137,28 @@ function initializePlayer(video, player, controls) {
   let idleTimer;
   let controlsFadeTimer;
   let lastPointerType = "mouse";
-  const tapDelay = 300;
+  const tapDelay = 350;
+  const tapMoveThreshold = 16;
+  const seekComboDelay = 750;
+  const touchClickGuardMs = 750;
   let touchStart = null;
   let pendingTap = null;
+  let seekCombo = null;
   let tapTimer;
+  let seekComboTimer;
   let feedbackTimer;
+  let lastTouchAt = -Infinity;
+  let lastTouchResumeAt = -Infinity;
+  let lastVideoPointerType = null;
+
+  function clearSeekCombo() {
+    window.clearTimeout(seekComboTimer);
+    seekCombo = null;
+  }
 
   function cancelTouchGesture() {
     window.clearTimeout(tapTimer);
+    clearSeekCombo();
     touchStart = null;
     pendingTap = null;
   }
@@ -152,14 +166,15 @@ function initializePlayer(video, player, controls) {
   function resetPlayerInteraction() {
     cancelTouchGesture();
     controlsPointer = null;
+    lastVideoPointerType = null;
     window.clearTimeout(feedbackTimer);
     delete player.dataset.feedback;
   }
 
-  function showFeedback(kind) {
+  function showFeedback(kind, duration = 700) {
     player.dataset.feedback = kind;
     window.clearTimeout(feedbackTimer);
-    feedbackTimer = window.setTimeout(() => { delete player.dataset.feedback; }, 700);
+    feedbackTimer = window.setTimeout(() => { delete player.dataset.feedback; }, duration);
   }
 
   // Visibilidad de los controles: se ocultan durante la reproducción tras un tiempo sin actividad.
@@ -191,12 +206,18 @@ function initializePlayer(video, player, controls) {
   }
 
   document.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "touch") {
+      lastTouchAt = performance.now();
+    }
     lastPointerType = event.pointerType;
     if (event.target !== video || !event.isPrimary || event.pointerType !== "touch") {
       cancelTouchGesture();
     }
   }, { capture: true });
   player.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "mouse" && performance.now() - lastTouchAt < touchClickGuardMs) {
+      return;
+    }
     lastPointerType = event.pointerType;
     if (event.pointerType === "mouse") {
       showControls();
@@ -262,14 +283,14 @@ function initializePlayer(video, player, controls) {
     updateBuffered();
   }
 
-  function seekBy(seconds) {
+  function seekBy(seconds, displaySeconds = seconds, feedbackDuration = 700) {
     preview.hide();
     video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + seconds));
     updateTime();
-    const forward = seconds > 0;
-    seekFeedback.textContent = `${forward ? "+" : "−"}${Math.abs(seconds)} s`;
+    const forward = displaySeconds > 0;
+    seekFeedback.textContent = `${forward ? "+" : "−"}${Math.abs(displaySeconds)} s`;
     player.dataset.seekSide = forward ? "right" : "left";
-    showFeedback("seek");
+    showFeedback("seek", feedbackDuration);
   }
 
   function pointerFraction(event) {
@@ -387,53 +408,99 @@ function initializePlayer(video, player, controls) {
   }
 
   play.addEventListener("click", togglePlayback);
-  // Esperar al segundo toque evita pausar/reproducir durante un salto táctil.
+  function performTouchSeek(direction) {
+    if (!Number.isFinite(video.duration) || video.duration <= 0) {
+      clearSeekCombo();
+      showControls();
+      return;
+    }
+    const step = direction === "forward" ? 10 : -10;
+    const total = seekCombo?.direction === direction ? seekCombo.total + 10 : 10;
+    seekCombo = { direction, total };
+    window.clearTimeout(seekComboTimer);
+    seekComboTimer = window.setTimeout(clearSeekCombo, seekComboDelay);
+    seekBy(step, direction === "forward" ? total : -total, seekComboDelay);
+    showControls();
+  }
+
+  // En pausa reanuda al instante; en reproducción encadena saltos táctiles sin pausar por error.
   function handleTouchTap(event) {
-    const bounds = video.getBoundingClientRect();
-    const direction = event.clientX < bounds.left + bounds.width / 2 ? "backward" : "forward";
-    if (pendingTap?.direction === direction) {
+    if (video.paused || video.ended) {
       cancelTouchGesture();
-      if (Number.isFinite(video.duration) && video.duration > 0) {
-        seekBy(direction === "forward" ? 10 : -10);
-      }
+      lastTouchResumeAt = performance.now();
+      togglePlayback();
       showControls();
       return;
     }
 
-    const previousTap = pendingTap;
-    cancelTouchGesture();
-    if (previousTap?.toggle) {
-      togglePlayback();
+    const bounds = video.getBoundingClientRect();
+    const direction = event.clientX < bounds.left + bounds.width / 2 ? "backward" : "forward";
+
+    if (seekCombo) {
+      window.clearTimeout(tapTimer);
+      pendingTap = null;
+      if (seekCombo.direction === direction) {
+        performTouchSeek(direction);
+        return;
+      }
+      clearSeekCombo();
+      pendingTap = { direction, toggle: false };
+      showControls();
+      tapTimer = window.setTimeout(() => {
+        pendingTap = null;
+      }, tapDelay);
+      return;
     }
-    pendingTap = { direction, toggle: player.dataset.controls !== "hidden" };
+
+    if (pendingTap?.direction === direction) {
+      window.clearTimeout(tapTimer);
+      pendingTap = null;
+      performTouchSeek(direction);
+      return;
+    }
+
+    const hadPendingTap = pendingTap !== null;
+    window.clearTimeout(tapTimer);
+    pendingTap = {
+      direction,
+      toggle: !hadPendingTap && player.dataset.controls !== "hidden" &&
+        performance.now() - lastTouchResumeAt >= tapDelay,
+    };
     showControls();
     tapTimer = window.setTimeout(() => {
       const toggle = pendingTap?.toggle;
       pendingTap = null;
-      if (toggle && !video.controls) {
+      if (toggle && !video.controls && !video.paused && !video.ended) {
         togglePlayback();
       }
     }, tapDelay);
   }
 
   video.addEventListener("pointerdown", (event) => {
+    if (event.isPrimary) {
+      lastVideoPointerType = event.pointerType;
+    }
     if (video.controls || event.pointerType !== "touch" || !event.isPrimary) {
       return;
     }
+    lastTouchAt = performance.now();
     touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
   });
   video.addEventListener("pointermove", (event) => {
     if (touchStart?.id === event.pointerId &&
-        Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > 12) {
+        Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) > tapMoveThreshold) {
       cancelTouchGesture();
     }
   });
   video.addEventListener("pointerup", (event) => {
+    if (event.pointerType === "touch") {
+      lastTouchAt = performance.now();
+    }
     if (touchStart?.id !== event.pointerId) {
       return;
     }
     const isTap = performance.now() - touchStart.at <= tapDelay &&
-      Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) <= 12;
+      Math.hypot(event.clientX - touchStart.x, event.clientY - touchStart.y) <= tapMoveThreshold;
     touchStart = null;
     if (isTap && !video.controls && !video.error) {
       handleTouchTap(event);
@@ -441,11 +508,20 @@ function initializePlayer(video, player, controls) {
       cancelTouchGesture();
     }
   });
-  video.addEventListener("pointercancel", cancelTouchGesture);
+  video.addEventListener("pointercancel", (event) => {
+    if (event.pointerType === "touch") {
+      lastTouchAt = performance.now();
+    }
+    cancelTouchGesture();
+  });
   video.addEventListener("contextmenu", cancelTouchGesture);
   video.addEventListener("click", (event) => {
-    const pointerType = event.pointerType || lastPointerType;
-    if (video.controls || pointerType === "touch") {
+    const videoPointerType = lastVideoPointerType;
+    lastVideoPointerType = null;
+    const recentTouch = performance.now() - lastTouchAt < touchClickGuardMs;
+    const pointerType = videoPointerType || event.pointerType || lastPointerType;
+    if (video.controls || pointerType === "touch" ||
+        (recentTouch && videoPointerType !== "mouse" && event.detail > 0)) {
       return;
     }
     if (pointerType !== "mouse" && player.dataset.controls === "hidden") {
@@ -457,6 +533,9 @@ function initializePlayer(video, player, controls) {
   });
   for (const event of ["play", "pause", "ended"]) {
     video.addEventListener(event, updatePlayButton);
+  }
+  for (const event of ["pause", "ended"]) {
+    video.addEventListener(event, cancelTouchGesture);
   }
   video.addEventListener("error", restoreNativeControls);
   video.querySelector("source")?.addEventListener("error", restoreNativeControls);

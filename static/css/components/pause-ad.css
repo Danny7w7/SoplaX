@@ -16,32 +16,18 @@ body {
   object-fit: contain;
 }
 
-.pause-ad__label,
-.pause-ad__close {
+.pause-ad__label {
   position: absolute;
   inset-block-start: var(--space-1);
+  inset-inline-start: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   color: var(--color-text);
   background: var(--color-background);
   border-radius: var(--radius-md);
-}
-
-.pause-ad__label {
-  inset-inline-start: var(--space-1);
-  padding: var(--space-1) var(--space-2);
   font-size: 0.75rem;
   pointer-events: none;
 }
 
-.pause-ad__close {
-  inset-inline-end: var(--space-1);
-  width: var(--space-8);
-  height: var(--space-8);
-  border: 1px solid var(--color-border);
-  font-size: 1.25rem;
-  cursor: pointer;
-}
-
-.pause-ad__close:focus-visible,
 [data-ad-link]:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;

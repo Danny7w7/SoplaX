@@ -2,7 +2,6 @@ import { VASTClient, VASTTracker } from "./vendor/vast-client-6.5.0/vast-client.
 
 const link = document.querySelector("[data-ad-link]");
 const image = link.querySelector("img");
-const closeButton = document.querySelector(".pause-ad__close");
 let tracker;
 let shown = false;
 
@@ -19,15 +18,6 @@ function httpsURL(value) {
   }
 }
 
-function closeAd() {
-  if (shown) tracker.close();
-  notify("done");
-}
-
-closeButton.addEventListener("click", closeAd);
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeAd();
-});
 link.addEventListener("click", (event) => {
   if (!shown || !link.hasAttribute("href")) {
     event.preventDefault();
