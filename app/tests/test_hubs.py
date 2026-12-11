@@ -255,11 +255,12 @@ class SEOPhase2HubTests(TestCase):
         self.assertEqual(self.cat_pov.slug, "pov-hd")
         self.assertEqual(self.cat_pov.descripcion, "Updated SEO copy.")
 
-    def test_category_directory_covers_rotate_daily_without_repeating_videos(self):
+    def test_category_directory_thumbnail_fallback_rotates_daily_without_repeating_videos(self):
+        import re
         from datetime import date
         from unittest import mock
 
-        from ..hubs import _category_covers
+        from ..category_covers import category_cover_urls
 
         Videos.objects.filter(pk=self.v1.pk).update(miniatura="upload/Miniaturas/Premium/first-scene.webp")
         Videos.objects.filter(pk=self.v2.pk).update(miniatura="upload/Miniaturas/Premium/second-scene.webp")
@@ -273,15 +274,18 @@ class SEOPhase2HubTests(TestCase):
         hidden.categorias.add(self.cat_pov, cat_hd)
         no_thumb.categorias.add(self.cat_pov, cat_hd)
 
+        def scene(url):
+            return re.search(r"(first|second|hidden)-scene|hidden", url).group(0)
+
         seen = set()
         for day in range(1, 22):
-            with mock.patch("app.hubs.timezone.localdate", return_value=date(2026, 12, day)):
-                covers = _category_covers([self.cat_pov, cat_hd, self.cat_empty])
+            with mock.patch("app.category_covers.timezone.localdate", return_value=date(2026, 12, day)):
+                covers = category_cover_urls([self.cat_pov, cat_hd, self.cat_empty])
             self.assertEqual(set(covers), {self.cat_pov.pk, cat_hd.pk})
-            self.assertNotEqual(covers[self.cat_pov.pk].pk, covers[cat_hd.pk].pk)
-            self.assertTrue({cover.pk for cover in covers.values()} <= {self.v1.pk, self.v2.pk})
-            seen.add(covers[self.cat_pov.pk].pk)
-        self.assertEqual(seen, {self.v1.pk, self.v2.pk})
+            self.assertNotEqual(scene(covers[self.cat_pov.pk]), scene(covers[cat_hd.pk]))
+            self.assertTrue({scene(url) for url in covers.values()} <= {"first-scene", "second-scene"})
+            seen.add(scene(covers[self.cat_pov.pk]))
+        self.assertEqual(seen, {"first-scene", "second-scene"})
 
         response = self.client.get(reverse("categories_index"))
         html = response.content.decode()

@@ -6,5 +6,7 @@ class AppConfig(AppConfig):
     name = 'app'
 
     def ready(self):
+        from .category_covers import connect as connect_category_covers
         from .seo.signals import connect
         connect()
+        connect_category_covers()

@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
-from .models import EstadoRevision
+from .models import EstadoRevision, almacenamiento_medios_publicos
 
 
 def nombre_normalizado(name):
@@ -175,6 +175,53 @@ class MarcadorVideo(models.Model):
             if not self.video.video or duration is None or self.inicio >= duration or (self.fin or 0) > duration:
                 raise ValidationError({"estado": "La aprobación requiere un archivo medido y un intervalo dentro de su duración."})
             self.archivo_validado = self.video.video.name
+
+
+def ruta_portada_categoria(instance, _filename):
+    return f"upload/portadas-categorias/{instance.video_id}-{instance.segundo}-{uuid4().hex[:12]}.webp"
+
+
+class PortadaCategoria(models.Model):
+    """Fotograma de un video que ilustra categorías en el directorio público."""
+
+    class Origen(models.TextChoices):
+        MARCADOR = "marcador", "Marcador"
+        MANUAL = "manual", "Elegida en Studio"
+
+    origen = models.CharField(max_length=10, choices=Origen)
+    video = models.ForeignKey("Videos", on_delete=models.CASCADE, related_name="portadas_categoria")
+    marcador = models.ForeignKey(
+        MarcadorVideo, on_delete=models.CASCADE, null=True, blank=True, related_name="portadas",
+    )
+    categoria = models.ForeignKey(
+        "Categoria", on_delete=models.CASCADE, null=True, blank=True, related_name="portadas_manuales",
+    )
+    segundo = models.PositiveIntegerField(help_text="Segundo del video del que se extrae el fotograma.")
+    archivo_video = models.CharField(max_length=100, blank=True, editable=False)
+    imagen = models.FileField(
+        upload_to=ruta_portada_categoria, storage=almacenamiento_medios_publicos, blank=True, max_length=150,
+    )
+    descartada = models.BooleanField(default=False, db_index=True)
+    creada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "portada de categoría"
+        verbose_name_plural = "portadas de categorías"
+        ordering = ("pk",)
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(origen="marcador", marcador__isnull=False, categoria__isnull=True)
+                    | Q(origen="manual", marcador__isnull=True, categoria__isnull=False)
+                ),
+                name="portada_categoria_origen_valido",
+            ),
+            models.UniqueConstraint(fields=["marcador", "segundo"], name="portada_marcador_segundo_unica"),
+            models.UniqueConstraint(fields=["categoria", "video", "segundo"], name="portada_manual_unica"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_origen_display()} · video {self.video_id} · {self.segundo} s"
 
 
 class RecursoMetadato(models.Model):

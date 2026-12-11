@@ -35,8 +35,8 @@
         <a class="hub-card{% if hub_kind == 'actors' %} hub-card--actor{% elif hub_kind == 'categories' %} hub-card--category{% endif %}" href="{{ item.get_absolute_url }}">
           {% if hub_kind == 'categories' %}
             <span class="hub-card__cover" aria-hidden="true">
-              {% if item.cover %}
-                <img src="{{ item.cover.miniatura.url }}" alt="" width="640" height="360" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
+              {% if item.cover_url %}
+                <img src="{{ item.cover_url }}" alt="" width="640" height="360" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
               {% else %}
                 <span class="x-glyph x-glyph--lg"></span>
               {% endif %}

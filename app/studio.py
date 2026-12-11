@@ -24,10 +24,15 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_safe
 
+from .category_covers import (
+    approved_marker_titles, category_aliases, marker_keys, queue_video_cover_frames, studio_category_covers,
+)
 from .forms import AccountSetPasswordForm
+from .metadata_models import nombre_normalizado
 from .models import (
     Actor, AliasActor, Categoria, DerechosVideo, EstadoRevision, Estudio, HuellaVideo, Idioma, MarcadorVideo,
-    Postura, RecursoMetadato, ReferenciaMetadatos, ReproduccionesDiarias, Usuario, Videos, normalize_account_email,
+    PortadaCategoria, Postura, RecursoMetadato, ReferenciaMetadatos, ReproduccionesDiarias, Usuario, Videos,
+    normalize_account_email,
 )
 from .seo.rules import PERMISSIONS as SEO_PERMISSIONS
 
@@ -167,6 +172,8 @@ class CatalogItemForm(forms.Form):
             initial["slug"] = instance.slug
         if hasattr(instance, "descripcion"):
             initial["descripcion"] = instance.descripcion
+        if hasattr(instance, "alias_marcadores"):
+            initial["alias_marcadores"] = instance.alias_marcadores
         super().__init__(*args, initial=initial, **kwargs)
         self.model = model
         self.instance = instance
@@ -186,6 +193,17 @@ class CatalogItemForm(forms.Form):
                 help_text="Texto introductorio opcional para la página pública de la categoría.",
                 widget=forms.Textarea(attrs={"rows": 3, "class": "input"}),
             )
+        if hasattr(instance, "alias_marcadores"):
+            self.fields["alias_marcadores"] = forms.CharField(
+                label="Marcadores asociados (opcional)",
+                max_length=500,
+                required=False,
+                help_text=(
+                    "Títulos de marcadores separados por comas. Sus fotogramas ilustran la categoría en el "
+                    "directorio. Los marcadores con el mismo nombre de la categoría se usan sin escribirlos."
+                ),
+                widget=forms.TextInput(attrs={"autocomplete": "off", "class": "input", "list": "marcadores-sugeridos"}),
+            )
 
     def clean_nombre(self):
         name = " ".join(self.cleaned_data["nombre"].split())
@@ -194,6 +212,12 @@ class CatalogItemForm(forms.Form):
         if self.model.objects.filter(nombre__iexact=name).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Ya existe un elemento con este nombre.")
         return name
+
+    def clean_alias_marcadores(self):
+        value = ", ".join(category_aliases(self.cleaned_data.get("alias_marcadores")))
+        if len(value) > 500:
+            raise forms.ValidationError("Los marcadores asociados superan los 500 caracteres.")
+        return value
 
     def clean_slug(self):
         slug = (self.cleaned_data.get("slug") or "").strip().lower()
@@ -315,6 +339,9 @@ def catalog_edit(request, kind, pk):
         if "descripcion" in form.cleaned_data:
             item.descripcion = form.cleaned_data["descripcion"].strip()
             update_fields.append("descripcion")
+        if "alias_marcadores" in form.cleaned_data:
+            item.alias_marcadores = form.cleaned_data["alias_marcadores"]
+            update_fields.append("alias_marcadores")
         try:
             item.save(update_fields=update_fields)
         except DatabaseError:
@@ -326,11 +353,156 @@ def catalog_edit(request, kind, pk):
             else:
                 messages.success(request, f"Se guardaron los cambios de «{item.nombre}».")
             return redirect("studio_catalog", kind=kind.slug)
-    return render(
-        request,
-        "studio/catalog_form.html",
-        {"kind": kind, "form": form, "item": item, "total_videos": item.videos.count()},
+    context = {"kind": kind, "form": form, "item": item, "total_videos": item.videos.count()}
+    if kind.model is Categoria:
+        context.update(category_cover_context(item))
+    return render(request, "studio/catalog_form.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Portadas de categorías
+# ---------------------------------------------------------------------------
+
+def parse_timestamp(raw):
+    """Convierte «754», «12:34» o «1:02:03» en segundos. Devuelve None si no es válido."""
+    parts = (raw or "").strip().split(":")
+    if not 1 <= len(parts) <= 3 or not all(part.isascii() and part.isdecimal() and len(part) <= 6 for part in parts):
+        return None
+    numbers = [int(part) for part in parts]
+    if any(number > 59 for number in numbers[1:]):
+        return None
+    seconds = 0
+    for number in numbers:
+        seconds = seconds * 60 + number
+    return seconds
+
+
+def video_choice_label(video):
+    seconds = video.duracion_segundos
+    if seconds is None:
+        return video.nombre
+    minutes, secs = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    duration = f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+    return f"{video.nombre} · {duration}"
+
+
+class CategoryCoverForm(forms.Form):
+    video = forms.ModelChoiceField(
+        label="Video", queryset=Videos.objects.none(), empty_label="Selecciona un video",
+        widget=forms.Select(attrs={"class": "input"}),
     )
+    momento = forms.CharField(
+        label="Momento", max_length=12,
+        help_text="Minuto y segundo del fotograma, por ejemplo 12:34.",
+        widget=forms.TextInput(attrs={"class": "input", "inputmode": "numeric", "placeholder": "12:34", "autocomplete": "off"}),
+    )
+
+    def __init__(self, *args, category, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["video"].queryset = category.videos.exclude(video="").order_by("nombre")
+        self.fields["video"].label_from_instance = video_choice_label
+
+    def clean(self):
+        data = super().clean()
+        video, raw = data.get("video"), data.get("momento")
+        if raw is None:
+            return data
+        second = parse_timestamp(raw)
+        if second is None:
+            self.add_error("momento", "Escribe el momento como 12:34 o en segundos.")
+        elif video and video.duracion_segundos is not None and second >= video.duracion_segundos:
+            self.add_error("momento", "El momento supera la duración del video.")
+        else:
+            data["segundo"] = second
+        return data
+
+
+def category_cover_context(category, cover_form=None):
+    keys = marker_keys(category)
+    suggestions = approved_marker_titles()
+    return {
+        "covers": [
+            {
+                "item": cover,
+                "momento": f"{cover.segundo // 60}:{cover.segundo % 60:02d}",
+                "stale": bool(cover.imagen) and cover.archivo_video != cover.video.video.name,
+            }
+            for cover in studio_category_covers(category)
+        ],
+        "cover_form": cover_form or CategoryCoverForm(category=category),
+        "matched_titles": [title for title, _total in suggestions if nombre_normalizado(title) in keys],
+        "marker_suggestions": [title for title, _total in suggestions][:200],
+    }
+
+
+@require_http_methods(["POST"])
+@studio_required
+def category_cover_add(request, pk):
+    require_model_perm(request.user, "change", Categoria)
+    category = get_object_or_404(Categoria, pk=pk)
+    form = CategoryCoverForm(request.POST, category=category)
+    edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category.pk})
+    if form.is_valid():
+        video, second = form.cleaned_data["video"], form.cleaned_data["segundo"]
+        try:
+            with transaction.atomic():
+                cover, created = PortadaCategoria.objects.get_or_create(
+                    origen=PortadaCategoria.Origen.MANUAL, categoria=category, video=video, segundo=second,
+                )
+                if not created and cover.descartada:
+                    cover.descartada = False
+                    cover.save(update_fields=["descartada"])
+                queue_video_cover_frames(video.pk)
+        except DatabaseError:
+            logger.exception("No se pudo agregar la portada de la categoría %s.", pk)
+            messages.error(request, "No se pudo agregar la portada. Vuelve a intentarlo.")
+        else:
+            if created:
+                messages.success(request, f"Se agregó la portada de «{video.nombre}». El fotograma se genera en segundo plano.")
+            else:
+                messages.info(request, "Esa portada ya estaba agregada.")
+        return redirect(f"{edit_url}#portadas")
+    kind = get_catalog_kind("categorias")
+    context = {
+        "kind": kind,
+        "form": CatalogItemForm(model=Categoria, instance=category),
+        "item": category,
+        "total_videos": category.videos.count(),
+    }
+    context.update(category_cover_context(category, form))
+    return render(request, "studio/catalog_form.html", context, status=400)
+
+
+@require_http_methods(["POST"])
+@studio_required
+def category_cover_toggle(request, pk):
+    require_model_perm(request.user, "change", Categoria)
+    cover = get_object_or_404(PortadaCategoria, pk=pk)
+    category_id = _positive_int_value(request.POST.get("categoria"))
+    if category_id is None or not Categoria.objects.filter(pk=category_id).exists():
+        raise Http404("Esta categoría no existe.")
+    cover.descartada = not cover.descartada
+    try:
+        cover.save(update_fields=["descartada"])
+    except DatabaseError:
+        logger.exception("No se pudo cambiar la portada %s.", pk)
+        messages.error(request, "No se pudo cambiar la portada. Vuelve a intentarlo.")
+    else:
+        if cover.descartada:
+            messages.success(request, "Se descartó la portada; ya no aparecerá en el directorio.")
+        else:
+            queue_video_cover_frames(cover.video_id)
+            messages.success(request, "Se restauró la portada.")
+    edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category_id})
+    return redirect(f"{edit_url}#portadas")
+
+
+def _positive_int_value(raw):
+    text = (raw or "").strip()
+    if text.isascii() and text.isdecimal() and len(text) <= 18 and int(text) > 0:
+        return int(text)
+    return None
 
 
 @require_http_methods(["GET", "HEAD", "POST"])

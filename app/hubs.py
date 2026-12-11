@@ -1,5 +1,4 @@
 """Public indexable SEO hub views: categories, performers, studios, popular & latest."""
-import random
 from urllib.parse import urlencode
 
 from django.conf import settings
@@ -8,10 +7,10 @@ from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.translation import gettext as _, ngettext
 from django.views.decorators.http import require_safe
 
+from .category_covers import category_cover_urls
 from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, Videos
 from .reproducciones import con_reproducciones, ordenar_mas_recientes, ordenar_por_popularidad
 from .seo.metadata import SEOContext, resolve as resolve_seo
@@ -104,36 +103,6 @@ def _top_categories(limit=12, exclude_pk=None):
     return list(base.filter(video_count__gte=1).order_by("-video_count", "nombre")[:limit])
 
 
-def _category_covers(categories):
-    """Pick one public thumbnail per category, rotating daily without repeating a video on the page."""
-    ids = [category.pk for category in categories]
-    if not ids:
-        return {}
-    candidates = {}
-    rows = (
-        Videos.categorias.through.objects.filter(
-            categoria_id__in=ids,
-            videos_id__in=public_videos_qs().exclude(miniatura="").values("pk"),
-        )
-        .order_by("categoria_id", "videos_id")
-        .values_list("categoria_id", "videos_id")
-    )
-    for category_id, video_id in rows:
-        candidates.setdefault(category_id, []).append(video_id)
-    day = timezone.localdate().isoformat()
-    used, chosen = set(), {}
-    # Scarce categories choose first so large ones absorb the collisions.
-    for category_id in sorted(candidates, key=lambda pk: (len(candidates[pk]), pk)):
-        pool = candidates[category_id]
-        start = random.Random(f"{day}:{category_id}").randrange(len(pool))
-        rotated = pool[start:] + pool[:start]
-        pick = next((video_id for video_id in rotated if video_id not in used), rotated[0])
-        used.add(pick)
-        chosen[category_id] = pick
-    videos = Videos.objects.only("pk", "miniatura").in_bulk(set(chosen.values()))
-    return {category_id: videos[video_id] for category_id, video_id in chosen.items() if video_id in videos}
-
-
 def _item_list_entries(items, *, label_attr="nombre"):
     base = settings.PUBLIC_BASE_URL
     return [(getattr(item, label_attr), f"{base}{item.get_absolute_url()}") for item in items]
@@ -155,9 +124,9 @@ def categories_index(request):
         items = annotated.filter(video_count__gte=1).order_by("-video_count", "nombre")
     page = _paginate(items, request, DIRECTORY_PAGE_SIZE, _("This categories page does not exist."))
     categories = list(page.object_list)
-    covers = _category_covers(categories)
+    covers = category_cover_urls(categories)
     for category in categories:
-        category.cover = covers.get(category.pk)
+        category.cover_url = covers.get(category.pk, "")
     base_path = reverse("categories_index")
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"

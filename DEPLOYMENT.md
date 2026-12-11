@@ -238,6 +238,36 @@ docker compose --env-file .env.production --profile postgres run --rm --no-deps 
 
 Si PostgreSQL es externo, omite `--profile postgres`. El paso a paso completo, con los permisos de S3 necesarios, está en [Vistas previas de las miniaturas](docs/README-vistas-previas.md).
 
+## Portadas del directorio de categorías
+
+Cada tarjeta de `/categories/` muestra una portada que rota cada día sin repetirse en la página. Se elige en este orden:
+
+1. **Fotogramas.** Salen de los marcadores aprobados cuyo título coincide con la categoría o con sus *marcadores asociados* de Studio. También cuentan las portadas elegidas a mano en Studio.
+2. **Miniatura de respaldo.** Si la categoría no tiene fotogramas, se usa la miniatura de uno de sus videos públicos.
+
+Se extraen tres fotogramas por marcador, repartidos en su tramo. Se guardan como WebP de 540 px de alto en `upload/portadas-categorias/`, con el mismo almacenamiento público de las miniaturas.
+
+Aprobar un marcador encola sus fotogramas en `video_previews`, y el `preview_worker` los procesa. Agregar o restaurar una portada en Studio también los encola. Si se reemplaza el MP4, sus fotogramas se regeneran. Los descartados en Studio no se vuelven a generar.
+
+Para el catálogo existente, aplica la migración y simula el plan. `--dry-run` solo consulta la base; no ejecuta FFmpeg ni escribe archivos.
+
+```sh
+docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py generar_portadas_categorias --dry-run
+```
+
+Revisa la salida y aplica. `--video ID` y `--limite N` acotan el lote. Una segunda ejecución debe informar cero fotogramas por extraer.
+
+```sh
+docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py generar_portadas_categorias --aplicar
+```
+
+En Studio, la edición de cada categoría permite:
+
+- revisar sus portadas;
+- descartar o restaurar fotogramas;
+- elegir uno nuevo por video y minuto (por ejemplo, `12:34`);
+- escribir los títulos de marcadores asociados, como `Missionary, Doggystyle` para *Hardcore*.
+
 ## Espacios publicitarios
 
 Las zonas públicas de ExoClick están definidas en `project/ad_zones.py` y se usan por defecto. Para sustituir la configuración de banners y native del catálogo o de Play, define `SOPLAX_HOME_ADS` o `SOPLAX_PLAY_ADS` con un objeto JSON por posición y dispositivo, con los campos `enabled`, `format` y `url`. Una variable con `{}` desactiva esos anuncios de la página; el video pre-roll tiene una opción independiente.

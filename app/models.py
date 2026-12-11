@@ -116,6 +116,10 @@ class Categoria(ElementoCatalogo):
 
     slug = models.SlugField(max_length=120, unique=True, blank=True)
     descripcion = models.TextField("descripción", max_length=1000, blank=True, default="")
+    alias_marcadores = models.CharField(
+        "marcadores asociados", max_length=500, blank=True, default="",
+        help_text="Títulos de marcadores separados por comas cuyos fotogramas ilustran esta categoría.",
+    )
 
     objects = SlugCatalogQuerySet.as_manager()
 
@@ -258,7 +262,8 @@ class IntentoReproduccion(models.Model):
 
 # Keep the app label and migrations consistent with the existing Studio models.
 from .metadata_models import (  # noqa: E402,F401
-    AliasActor, DerechosVideo, Estudio, HuellaVideo, MarcadorVideo, RecursoMetadato, ReferenciaMetadatos,
+    AliasActor, DerechosVideo, Estudio, HuellaVideo, MarcadorVideo, PortadaCategoria, RecursoMetadato,
+    ReferenciaMetadatos,
 )
 from .seo_models import SEOChangeLog, SEOOverride, SEOSettings, SEOTemplate  # noqa: E402,F401
 from .ingest_models import CargaIngesta, CredencialIngesta  # noqa: E402,F401

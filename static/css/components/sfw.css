@@ -51,6 +51,7 @@
   .sfw-on .video-card__media,
   .sfw-on .hub-card__cover,
   .sfw-on .studio-videos__thumb,
+  .sfw-on .studio-covers__thumb,
   .sfw-on .video-manager__thumb,
   .sfw-on .video-upload__preview,
   .sfw-on .sfw-player {
@@ -62,6 +63,7 @@
   .sfw-on .video-card__thumb,
   .sfw-on .hub-card__cover img,
   .sfw-on .studio-videos__thumb img,
+  .sfw-on .studio-covers__thumb img,
   .sfw-on .video-manager__thumb img,
   .sfw-on .video-manager__current-thumb,
   .sfw-on .studio-confirm__thumb,
