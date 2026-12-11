@@ -61,7 +61,8 @@
   .sfw-on .hero__poster img,
   .sfw-on .hero__backdrop img,
   .sfw-on .video-card__thumb,
-  .sfw-on .hub-card__cover img,
+  /* Los logos de estudio no son explícitos: se ven también en modo seguro. */
+  .sfw-on .hub-card__cover:not(.hub-card__cover--logo) img,
   .sfw-on .studio-videos__thumb img,
   .sfw-on .studio-covers__thumb img,
   .sfw-on .video-manager__thumb img,

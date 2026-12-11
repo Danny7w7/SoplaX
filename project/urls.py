@@ -41,6 +41,7 @@ urlpatterns = [
     path("api/v1/videos/<int:video_id>/miniatura/", ingest_api.actualizar_miniatura_video, name="api_video_miniatura"),
     path("api/v1/videos/<int:video_id>/theporndb/", ingest_api.importar_theporndb_video, name="api_video_theporndb"),
     path("api/v1/actores/<int:actor_id>/fotos/", ingest_api.cargar_foto_actor, name="api_actor_foto"),
+    path("api/v1/estudios/<int:estudio_id>/logo/", ingest_api.cargar_logo_estudio, name="api_estudio_logo"),
     path("api/v1/catalogo/<slug:tipo>/", ingest_api.catalogo, name="api_catalogo"),
     path("preferencias/sfw/", sfw.set_sfw, name="legacy_set_sfw"),
     path("admin/seo/", include("app.seo.urls")),

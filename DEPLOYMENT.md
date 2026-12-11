@@ -77,6 +77,8 @@ En **Fotos del perfil**, puedes adjuntar un archivo autorizado o copiar un retra
 
 Para copiar de una vez los retratos pendientes de todos los perfiles sin foto, simula y después aplica `python manage.py copiar_retratos_theporndb --dry-run` y `--aplicar`. El comando prefiere la imagen principal y usa la miniatura si la primera falla. Guarda cada retrato como WebP y lo aprueba con la referencia `ThePornDB · <UUID del perfil>`. `--actor ID` y `--limite N` acotan el lote.
 
+Los estudios siguen la misma receta con `python manage.py copiar_logos_theporndb --dry-run` y `--aplicar`: copian el logo de ThePornDB que la importación dejó pendiente, lo guardan como WebP (con transparencia) y lo aprueban con la referencia `ThePornDB · <UUID del estudio>`. El directorio de estudios y la ficha de cada estudio muestran ese logo, también con el modo seguro activo. `--estudio ID` y `--limite N` acotan el lote.
+
 ## Copiar los medios de S3 a Cloudflare R2
 
 El cambio conserva las claves de los objetos (`upload/videos/`, `upload/Miniaturas/`, `upload/previews/` y las rutas heredadas dentro de `upload/`). No reescribe referencias del catálogo ni agrega migraciones de base de datos. S3 sigue siendo el proveedor predeterminado hasta seleccionar R2 explícitamente.

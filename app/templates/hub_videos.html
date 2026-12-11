@@ -8,10 +8,17 @@
   {% include "partials/breadcrumbs.html" %}
 
   <header class="hub-header">
-    <div class="hub-header__copy">
-      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{{ eyebrow }}</p>
-      <h1 class="hub-header__title">{{ heading }}</h1>
-      {% if lead %}<p class="hub-header__lead">{{ lead }}</p>{% endif %}
+    <div class="hub-header__identity">
+      {% if logo %}
+        <span class="hub-header__logo" aria-hidden="true">
+          <img src="{{ logo.url }}" alt="" width="320" height="180" decoding="async" fetchpriority="high">
+        </span>
+      {% endif %}
+      <div class="hub-header__copy">
+        <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{{ eyebrow }}</p>
+        <h1 class="hub-header__title">{{ heading }}</h1>
+        {% if lead %}<p class="hub-header__lead">{{ lead }}</p>{% endif %}
+      </div>
     </div>
     <p class="hub-header__count">
       {% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}

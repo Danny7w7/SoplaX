@@ -29,10 +29,10 @@
   {% endif %}
 
   {% if items %}
-  <ul class="hub-grid{% if hub_kind == 'actors' %} hub-grid--actors{% elif hub_kind == 'categories' %} hub-grid--categories{% endif %}" role="list">
+  <ul class="hub-grid{% if hub_kind == 'actors' %} hub-grid--actors{% elif hub_kind == 'categories' %} hub-grid--categories{% elif hub_kind == 'studios' %} hub-grid--studios{% endif %}" role="list">
     {% for item in items %}
       <li>
-        <a class="hub-card{% if hub_kind == 'actors' %} hub-card--actor{% elif hub_kind == 'categories' %} hub-card--category{% endif %}" href="{{ item.get_absolute_url }}">
+        <a class="hub-card{% if hub_kind == 'actors' %} hub-card--actor{% elif hub_kind == 'categories' %} hub-card--category{% elif hub_kind == 'studios' %} hub-card--studio{% endif %}" href="{{ item.get_absolute_url }}">
           {% if hub_kind == 'categories' %}
             <span class="hub-card__cover" aria-hidden="true">
               {% if item.cover_url %}
@@ -46,6 +46,15 @@
             <span class="hub-card__cover hub-card__cover--portrait" aria-hidden="true">
               {% if item.public_portrait %}
                 <img src="{{ item.public_portrait.url }}" alt="" width="360" height="450" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
+              {% else %}
+                <span class="hub-card__initial">{{ item.nombre|slice:":1"|upper }}</span>
+              {% endif %}
+            </span>
+          {% endif %}
+          {% if hub_kind == 'studios' %}
+            <span class="hub-card__cover hub-card__cover--logo" aria-hidden="true">
+              {% if item.public_logo %}
+                <img src="{{ item.public_logo.url }}" alt="" width="640" height="360" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
               {% else %}
                 <span class="hub-card__initial">{{ item.nombre|slice:":1"|upper }}</span>
               {% endif %}

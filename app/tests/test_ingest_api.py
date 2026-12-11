@@ -174,6 +174,52 @@ class IngestaAPITests(TestCase):
             {"id": other.pk, "nombre": "Con retrato", "estado": "pendiente", "retrato": True, "theporndb_id": None},
         ])
 
+    def test_studio_logo_requires_permission_completes_imported_logo_and_keeps_transparency(self):
+        studio = Estudio.objects.create(nombre="Estudio ficticio", estado="aprobado")
+        source = "https://cdn.theporndb.net/sites/aa/logo/logo.png"
+        imported = RecursoMetadato.objects.create(estudio=studio, tipo="logo", url_origen=source)
+        url = reverse("api_estudio_logo", args=[studio.pk])
+        with BytesIO() as output, Image.new("RGBA", (64, 32), (255, 255, 255, 0)) as image:
+            image.save(output, "PNG")
+            transparent = output.getvalue()
+
+        def logo():
+            return SimpleUploadedFile("logo.png", transparent, content_type="image/png")
+
+        data = {"autorizacion": "ThePornDB · sitio", "url_origen": source, "aprobar": "true"}
+        self.assertEqual(self.upload(url, {**data, "archivo": logo()}).status_code, 403)
+        self.user.user_permissions.add(*Permission.objects.filter(codename__in=("change_estudio", "change_recursometadato")))
+        self.user = Usuario.objects.get(pk=self.user.pk)
+        self.assertEqual(self.upload(url, {**data, "archivo": logo(), "tipo": "retrato"}, key=str(uuid4())).status_code, 422)
+        self.assertEqual(self.upload(reverse("api_estudio_logo", args=[999999]), {**data, "archivo": logo()}, key=str(uuid4())).status_code, 404)
+
+        response = self.upload(url, {**data, "archivo": logo()}, key=str(uuid4()))
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["id"], imported.pk)
+        imported.refresh_from_db()
+        self.assertEqual((imported.estado, imported.autorizacion), ("aprobado", "ThePornDB · sitio"))
+        with imported.archivo.open("rb") as file, Image.open(file) as image:
+            self.assertEqual((image.format, image.mode), ("WEBP", "RGBA"))
+        self.assertEqual(RecursoMetadato.objects.count(), 1)
+
+    def test_video_detail_reports_studio_logo_and_source(self):
+        response = self.upload()
+        video = Videos.objects.get(pk=response.json()["id"])
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {TOKEN}"}
+        self.assertNotIn("estudio", self.client.get(response["Location"], **headers).json())
+
+        self.user.user_permissions.add(Permission.objects.get(codename="view_estudio"))
+        self.assertIsNone(self.client.get(response["Location"], **headers).json()["estudio"])
+        studio = Estudio.objects.create(nombre="Estudio ficticio")
+        Videos.objects.filter(pk=video.pk).update(estudio=studio)
+        ReferenciaMetadatos.objects.create(proveedor="theporndb", tipo="estudio", identificador="sitio-uuid", estudio=studio)
+        expected = {"id": studio.pk, "nombre": "Estudio ficticio", "estado": "pendiente", "logo": False, "theporndb_id": "sitio-uuid"}
+        self.assertEqual(self.client.get(response["Location"], **headers).json()["estudio"], expected)
+        RecursoMetadato.objects.create(
+            estudio=studio, tipo="logo", archivo="upload/metadatos/l.webp", autorizacion="ok", estado="aprobado",
+        )
+        self.assertTrue(self.client.get(response["Location"], **headers).json()["estudio"]["logo"])
+
     def test_catalog_lookup_excludes_withdrawn_profiles(self):
         Actor.objects.create(nombre="Perfil retirado", estado="retirado")
         url = reverse("api_catalogo", args=["actores"])

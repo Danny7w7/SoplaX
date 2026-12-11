@@ -252,7 +252,23 @@ def video_detalle(request, video_id):
         result["marcadores"] = list(video.marcadores.values("id", "titulo", "inicio", "fin", "estado")[:MAX_MARCADORES])
     if user.has_perm("app.view_actor") or user.has_perm("app.change_actor"):
         result["actores"] = actores_del_video(video)
+    if user.has_perm("app.view_estudio") or user.has_perm("app.change_estudio"):
+        result["estudio"] = estudio_del_video(video)
     return JsonResponse(result)
+
+
+def estudio_del_video(video):
+    studio = Estudio.objects.filter(pk=video.estudio_id).values("id", "nombre", "estado").first() if video.estudio_id else None
+    if studio is None:
+        return None
+    has_logo = RecursoMetadato.objects.filter(
+        estudio_id=studio["id"], tipo=RecursoMetadato.Tipo.LOGO, estado=EstadoRevision.APROBADO,
+    ).exclude(archivo="").exclude(autorizacion="").exists()
+    source = (
+        ReferenciaMetadatos.objects.filter(estudio_id=studio["id"], proveedor=PROVEEDOR, tipo=ReferenciaMetadatos.Tipo.ESTUDIO)
+        .order_by("-pk").values_list("identificador", flat=True).first()
+    )
+    return {**studio, "logo": has_logo, "theporndb_id": source}
 
 
 def actores_del_video(video):
@@ -461,6 +477,10 @@ class FotoActorIngestaForm(forms.ModelForm):
         return validate_thumbnail_upload(self.cleaned_data["archivo"])
 
 
+class LogoEstudioIngestaForm(FotoActorIngestaForm):
+    tipo = forms.ChoiceField(choices=(("logo", "Logotipo"),))
+
+
 @api_access
 @require_POST
 def cargar_foto_actor(request, actor_id):
@@ -470,8 +490,25 @@ def cargar_foto_actor(request, actor_id):
     actor = Actor.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO)).filter(pk=actor_id).first()
     if actor is None:
         return not_found()
+    return cargar_recurso(request, f"actor-foto:{actor.pk}", {"actor": actor}, FotoActorIngestaForm, "retrato")
+
+
+@api_access
+@require_POST
+def cargar_logo_estudio(request, estudio_id):
+    user = request.ingest_user
+    if not user.has_perms(("app.change_estudio", "app.add_recursometadato")):
+        return forbidden()
+    studio = Estudio.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO)).filter(pk=estudio_id).first()
+    if studio is None:
+        return not_found()
+    return cargar_recurso(request, f"estudio-logo:{studio.pk}", {"estudio": studio}, LogoEstudioIngestaForm, "logo")
+
+
+def cargar_recurso(request, operation, owner, form_class, default_type):
+    """Guarda la imagen de un actor o un estudio; opcionalmente completa el recurso importado y lo aprueba."""
+    user = request.ingest_user
     key = clave_ingesta(request)
-    operation = f"actor-foto:{actor.pk}"
     record = CargaIngesta.objects.filter(usuario=user, clave=key).first()
     if record:
         return carga_resultado(record, operation, RecursoMetadato, repetida=True)
@@ -488,14 +525,14 @@ def cargar_foto_actor(request, actor_id):
     source_url = https_url(raw_source)
     if raw_source and not source_url:
         raise EntradaIngestaError("url_origen debe ser una URL HTTPS válida de hasta 1000 caracteres.")
-    data = {"tipo": request.POST.get("tipo", "retrato"), "autorizacion": request.POST.get("autorizacion", "")}
-    # El retrato importado desde ThePornDB queda como referencia sin archivo: se completa en lugar de duplicarlo.
+    data = {"tipo": request.POST.get("tipo", default_type), "autorizacion": request.POST.get("autorizacion", "")}
+    # La imagen importada desde ThePornDB queda como referencia sin archivo: se completa en lugar de duplicarla.
     instance = (
-        RecursoMetadato.objects.filter(actor=actor, tipo=data["tipo"], url_origen=source_url, archivo="")
+        RecursoMetadato.objects.filter(**owner, tipo=data["tipo"], url_origen=source_url, archivo="")
         .exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO)).order_by("pk").first()
         if source_url else None
-    ) or RecursoMetadato(actor=actor, url_origen=source_url)
-    form = FotoActorIngestaForm(data, request.FILES, instance=instance)
+    ) or RecursoMetadato(**owner, url_origen=source_url)
+    form = form_class(data, request.FILES, instance=instance)
     if not form.is_valid():
         return error("validacion", "Revisa la foto y sus datos.", status=422, campos=form.errors.get_json_data())
     photo = form.save(commit=False)

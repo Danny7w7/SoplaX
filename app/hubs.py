@@ -326,6 +326,24 @@ def actors_index(request):
     )
 
 
+def studio_logos(studio_ids):
+    """Logo propio aprobado de cada estudio, en una sola consulta. Un logo no es explícito: se muestra con SFW."""
+    logos = {}
+    assets = (
+        RecursoMetadato.objects.filter(
+            estudio_id__in=studio_ids,
+            estado=EstadoRevision.APROBADO,
+            tipo=RecursoMetadato.Tipo.LOGO,
+        )
+        .exclude(archivo="")
+        .exclude(autorizacion="")
+        .order_by("orden", "pk")
+    )
+    for asset in assets:
+        logos.setdefault(asset.estudio_id, asset.archivo)
+    return logos
+
+
 @require_safe
 def studios_index(request):
     items = (
@@ -336,6 +354,10 @@ def studios_index(request):
         .order_by("-video_count", "nombre")
     )
     page = _paginate(items, request, DIRECTORY_PAGE_SIZE, _("This studios page does not exist."))
+    studios = list(page.object_list)
+    logos = studio_logos([studio.pk for studio in studios]) if studios else {}
+    for studio in studios:
+        studio.public_logo = logos.get(studio.pk)
     base_path = reverse("studios_index")
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
@@ -350,7 +372,7 @@ def studios_index(request):
             canonical_url=canonical_url,
             language=request.LANGUAGE_CODE,
             breadcrumbs=_absolute_breadcrumbs(breadcrumbs),
-            items=_item_list_entries(page.object_list),
+            items=_item_list_entries(studios),
         )
         if page.number == 1
         else ()
@@ -365,7 +387,7 @@ def studios_index(request):
             "lead": _("Stream full-length premium HD scenes organized by verified studios and networks completely free on SoplaX."),
             "empty_message": _("No studios with public videos yet."),
             "page": page,
-            "items": page.object_list,
+            "items": studios,
             "canonical_url": canonical_url,
             "seo": seo,
             "structured_data": structured_data,
@@ -448,6 +470,7 @@ def studio_detail(request, slug, id):
             "hub_kind": "studio",
             "eyebrow": _("Studio"),
             "heading": studio.nombre,
+            "logo": studio_logos([studio.pk]).get(studio.pk),
             "lead": studio.descripcion,
             "videos": page.object_list,
             "page": page,
