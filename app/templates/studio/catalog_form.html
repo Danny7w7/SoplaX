@@ -89,12 +89,12 @@
       </div>
       <div class="studio-covers__actions">
         {% if cover.item.descartada %}
-          {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="restaurar" label="Restaurar" only %}
+          {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="restaurar" label="Restaurar" csrf_token=csrf_token only %}
         {% else %}
           {% if not cover.item.verificada and cover.item.imagen %}
-            {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="aprobar" label="Aprobar" only %}
+            {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="aprobar" label="Aprobar" csrf_token=csrf_token only %}
           {% endif %}
-          {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="descartar" label="Descartar" only %}
+          {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="descartar" label="Descartar" csrf_token=csrf_token only %}
         {% endif %}
       </div>
     </li>

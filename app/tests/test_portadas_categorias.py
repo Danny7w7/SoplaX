@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from io import StringIO
 from pathlib import Path
@@ -7,7 +8,7 @@ from unittest.mock import patch
 from django.core.files.base import ContentFile
 from django.core.files.storage import storages
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from ..category_covers import (
@@ -362,6 +363,24 @@ class StudioCoverTests(CoverStorageTestCase):
                 cover.refresh_from_db()
                 self.assertEqual((cover.verificada, cover.descartada), (verified, discarded))
         self.assertEqual(self.client.post(action, {"categoria": self.category.pk, "accion": "borrar"}).status_code, 404)
+
+    def test_cover_and_delete_forms_carry_the_csrf_token(self):
+        # Los parciales se incluyen con «only»: sin pasar csrf_token el formulario sale sin token y da 403.
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+        cover = self.frame(self.video, category=self.category, second=30)
+        action = reverse("studio_category_cover_action", kwargs={"pk": cover.pk})
+        page = client.get(self.edit_url).content.decode()
+        form = re.search(rf'<form method="post" action="{action}">(.*?)</form>', page, re.S).group(1)
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', form).group(1)
+        with patch("app.studio.queue_video_cover_frames"):
+            response = client.post(action, {"csrfmiddlewaretoken": token, "categoria": self.category.pk, "accion": "aprobar"})
+        self.assertRedirects(response, f"{self.edit_url}#portadas")
+        cover.refresh_from_db()
+        self.assertTrue(cover.verificada)
+
+        delete_url = reverse("studio_catalog_delete", kwargs={"kind": "categorias", "pk": self.category.pk})
+        self.assertContains(client.get(delete_url), 'name="csrfmiddlewaretoken"')
 
     def test_approve_all_verifies_pending_frames_of_the_category(self):
         marker = self.approved_marker(self.video, "Anal", 10, 40)

@@ -3,5 +3,5 @@
 {% block studio_title %}{{ page_title }}{% endblock %}
 
 {% block studio_content %}
-{% include "studio/partials/confirm.html" with back_url=back_url back_label=back_label title=title message=message cancel_url=back_url submit_label=submit_label only %}
+{% include "studio/partials/confirm.html" with back_url=back_url back_label=back_label title=title message=message cancel_url=back_url submit_label=submit_label csrf_token=csrf_token only %}
 {% endblock %}
