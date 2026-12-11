@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.error import HTTPError, URLError
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -43,5 +44,13 @@ class Command(BaseCommand):
             return
 
         for idx, batch in enumerate(batches, start=1):
-            status, body = submit_batch(batch, key=key)
-            self.stdout.write(self.style.SUCCESS(f"Lote {idx}/{len(batches)} ({len(batch)} URLs): HTTP {status} {body[:120]}"))
+            try:
+                status, body = submit_batch(batch, key=key)
+            except HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:200]
+                raise CommandError(f"IndexNow rechazó el lote {idx}/{len(batches)}: HTTP {exc.code} {detail}") from exc
+            except (URLError, TimeoutError) as exc:
+                raise CommandError(f"No se pudo conectar con IndexNow en el lote {idx}/{len(batches)}: {exc}") from exc
+            self.stdout.write(self.style.SUCCESS(
+                f"{timezone.now():%Y-%m-%d %H:%M} Lote {idx}/{len(batches)} ({len(batch)} URLs): HTTP {status} {body[:120]}"
+            ))

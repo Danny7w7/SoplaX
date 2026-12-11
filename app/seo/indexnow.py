@@ -37,25 +37,14 @@ def key_file(request, key):
 
 
 def collect_public_urls(*, languages=None, since=None, limit=None):
+    """Public URLs to notify. With ``since``, only what changed: new videos, updated actors,
+    the categories and studios that gained a video, and the directories when anything changed."""
     allowed_languages = [code for code, _ in settings.PUBLIC_LANGUAGES]
     selected = [code for code in (languages or allowed_languages) if code in allowed_languages]
     base = settings.PUBLIC_BASE_URL
-    urls = []
-
-    for code in selected:
-        with override(code):
-            for route in DIRECTORY_ROUTES:
-                urls.append(f"{base}{reverse(route)}")
-                if limit and len(urls) >= limit:
-                    return urls[:limit]
 
     videos = Videos.objects.publicos().exclude(video="").only("pk", "nombre").order_by("-pk")
-    if since is not None:
-        videos = videos.filter(fecha_publicacion__gte=since)
     actors = Actor.objects.filter(estado=EstadoRevision.APROBADO).only("pk", "nombre").order_by("-pk")
-    if since is not None:
-        actors = actors.filter(actualizado_en__gte=since)
-
     min_categories = getattr(settings, "SEO_CATEGORY_MIN_INDEXABLE_VIDEOS", 2)
     categories = (
         Categoria.objects.annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
@@ -70,6 +59,24 @@ def collect_public_urls(*, languages=None, since=None, limit=None):
         .only("pk", "nombre")
         .order_by("pk")
     )
+    directory_routes = DIRECTORY_ROUTES
+    if since is not None:
+        videos = videos.filter(fecha_publicacion__gte=since)
+        actors = actors.filter(actualizado_en__gte=since)
+        new_video_ids = videos.values("pk")
+        categories = categories.filter(pk__in=Categoria.objects.filter(videos__in=new_video_ids).values("pk"))
+        studios = studios.filter(pk__in=Estudio.objects.filter(videos__in=new_video_ids).values("pk"))
+        if not videos.exists() and not actors.exists():
+            return []
+        directory_routes = tuple(route for route in DIRECTORY_ROUTES if route != "privacy")
+
+    urls = []
+    for code in selected:
+        with override(code):
+            for route in directory_routes:
+                urls.append(f"{base}{reverse(route)}")
+                if limit and len(urls) >= limit:
+                    return urls[:limit]
 
     for code in selected:
         with override(code):

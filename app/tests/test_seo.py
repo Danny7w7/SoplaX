@@ -491,6 +491,61 @@ class PublicHTMLTests(SEOTestCase):
         self.assertIn("https://soplax.example/abcdef1234567890.txt", output)
         self.assertIn("https://soplax.example/en/", output)
 
+    @override_settings(PUBLIC_BASE_URL="https://soplax.example", SEO_CATEGORY_MIN_INDEXABLE_VIDEOS=1)
+    def test_indexnow_window_lists_only_what_changed(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from ..models import Actor, Categoria, EstadoRevision, Estudio
+        from ..seo.indexnow import collect_public_urls
+
+        now = timezone.now()
+        old_category = Categoria.objects.create(nombre="Old Niche")
+        new_category = Categoria.objects.create(nombre="Fresh Niche")
+        old_studio = Estudio.objects.create(nombre="Old Studio", estado=EstadoRevision.APROBADO)
+        new_studio = Estudio.objects.create(nombre="Fresh Studio", estado=EstadoRevision.APROBADO)
+        old = Videos.objects.create(nombre="Old Clip", video="old.mp4", visitas=0, estudio=old_studio)
+        old.categorias.add(old_category)
+        fresh = Videos.objects.create(nombre="Fresh Clip", video="fresh.mp4", visitas=0, estudio=new_studio)
+        fresh.categorias.add(new_category)
+        Videos.objects.filter(pk=old.pk).update(fecha_publicacion=now - timedelta(days=5))
+        Videos.objects.filter(pk=fresh.pk).update(fecha_publicacion=now - timedelta(hours=2))
+        actor = Actor.objects.create(nombre="Old Performer", estado=EstadoRevision.APROBADO)
+        Actor.objects.filter(pk=actor.pk).update(actualizado_en=now - timedelta(days=5))
+
+        with override("en"):
+            fresh_url = f"https://soplax.example{fresh.get_absolute_url()}"
+            old_url = f"https://soplax.example{old.get_absolute_url()}"
+            new_category_url = f"https://soplax.example{new_category.get_absolute_url()}"
+            old_category_url = f"https://soplax.example{old_category.get_absolute_url()}"
+            new_studio_url = f"https://soplax.example{new_studio.get_absolute_url()}"
+            old_studio_url = f"https://soplax.example{old_studio.get_absolute_url()}"
+            actor_url = f"https://soplax.example{actor.get_absolute_url()}"
+
+        urls = collect_public_urls(languages=["en"], since=now - timedelta(hours=24))
+        self.assertIn("https://soplax.example/en/", urls)
+        self.assertNotIn("https://soplax.example/en/privacy/", urls)
+        for url in (fresh_url, new_category_url, new_studio_url):
+            self.assertIn(url, urls)
+        for url in (old_url, old_category_url, old_studio_url, actor_url):
+            self.assertNotIn(url, urls)
+
+        self.assertEqual(collect_public_urls(languages=["en"], since=now - timedelta(minutes=30)), [])
+        everything = collect_public_urls(languages=["en"])
+        for url in (old_url, old_category_url, old_studio_url, actor_url, "https://soplax.example/en/privacy/"):
+            self.assertIn(url, everything)
+
+    @override_settings(INDEXNOW_KEY="abcdef1234567890")
+    def test_indexnow_command_reports_a_rejected_batch(self):
+        from io import BytesIO, StringIO
+        from urllib.error import HTTPError
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        rejected = HTTPError("https://api.indexnow.org/indexnow", 403, "Forbidden", {}, BytesIO(b"Key not valid"))
+        with patch("app.management.commands.enviar_indexnow.submit_batch", side_effect=rejected):
+            with self.assertRaisesMessage(CommandError, "HTTP 403 Key not valid"):
+                call_command("enviar_indexnow", "--enviar", "--idioma=en", stdout=StringIO())
+
     @override_settings(ACCESS_GATE_ENABLED=True, GOOGLE_TAG_MANAGER_ID="GTM-TEST123")
     def test_modals_use_data_nosnippet_and_home_renders_localized_editorial_intro(self):
         home_en = self.client.get("/en/")
