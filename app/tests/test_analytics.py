@@ -32,10 +32,10 @@ class GoogleTagManagerTests(AnalyticsConsentMixin, TestCase):
                 markup = response.content.decode()
                 self.assertLess(markup.index("js/cookie-consent.js"), markup.index("js/google-tag-manager.js"))
                 policy = response["Content-Security-Policy"].split("; ")
-                self.assertIn("script-src 'self' https://www.googletagmanager.com", policy)
+                self.assertIn("script-src 'self' https://static.cloudflareinsights.com https://www.googletagmanager.com", policy)
                 self.assertIn("img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com", policy)
                 self.assertIn(
-                    "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com",
+                    "connect-src 'self' https://cloudflareinsights.com https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com",
                     policy,
                 )
                 self.assertIn("frame-ancestors 'none'", policy)
@@ -48,7 +48,7 @@ class GoogleTagManagerTests(AnalyticsConsentMixin, TestCase):
             self.assertNotContains(response, "googletagmanager.com")
             policy = response["Content-Security-Policy"]
             self.assertNotIn("google", policy)
-            self.assertIn("script-src 'self'", policy.split("; "))
+            self.assertIn("script-src 'self' https://static.cloudflareinsights.com", policy.split("; "))
 
     def test_accounts_admin_errors_and_ad_documents_do_not_load_analytics(self):
         urls = (
@@ -83,7 +83,15 @@ class GoogleTagManagerTests(AnalyticsConsentMixin, TestCase):
         response = self.client.get(reverse("home"))
         policy = response["Content-Security-Policy"].split("; ")
         self.assertIn("frame-src https://ads.example https://www.googletagmanager.com", policy)
-        self.assertIn("script-src 'self' https://www.googletagmanager.com", policy)
+        self.assertIn("script-src 'self' https://static.cloudflareinsights.com https://www.googletagmanager.com", policy)
+
+    @override_settings(GOOGLE_TAG_MANAGER_ENABLED=False)
+    def test_cloudflare_beacon_is_allowed_on_every_html_page(self):
+        for url in (reverse("home"), self.video.get_absolute_url(), reverse("login"), "/missing-page/"):
+            with self.subTest(url=url):
+                policy = self.client.get(url)["Content-Security-Policy"].split("; ")
+                self.assertIn("script-src 'self' https://static.cloudflareinsights.com", policy)
+                self.assertIn("connect-src 'self' https://cloudflareinsights.com", policy)
 
     def test_robots_and_sitemaps_keep_their_content_types_without_an_html_policy(self):
         for url in (reverse("robots_txt"), reverse("sitemap_index")):

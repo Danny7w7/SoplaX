@@ -19,7 +19,7 @@ class PauseAdTests(TestCase):
         self.assertContains(page, "js/pause-ad.js")
         self.assertNotContains(page, VAST_URL)
         self.assertIn("frame-src 'self'", page["Content-Security-Policy"].split("; "))
-        self.assertIn("connect-src 'self'", page["Content-Security-Policy"].split("; "))
+        self.assertIn("connect-src 'self' https://cloudflareinsights.com", page["Content-Security-Policy"].split("; "))
 
         frame = self.client.get(reverse("pause_ad"))
         self.assertContains(frame, VAST_URL)
@@ -30,6 +30,7 @@ class PauseAdTests(TestCase):
         self.assertIn("script-src 'self'", policy)
         self.assertIn("img-src https:", policy)
         self.assertIn("media-src 'none'", policy)
+        self.assertNotIn("cloudflareinsights.com", frame["Content-Security-Policy"])
         self.assertIn("frame-ancestors 'self'", policy)
 
     @override_settings(ACCESS_GATE_ENABLED=True)

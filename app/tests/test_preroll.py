@@ -52,7 +52,7 @@ class PrerollPageTests(TestCase):
         self.assertNotContains(response, VAST_URL)
         policy = response["Content-Security-Policy"].split("; ")
         self.assertIn("frame-src 'self'", policy)
-        self.assertIn("connect-src 'self'", policy)
+        self.assertIn("connect-src 'self' https://cloudflareinsights.com", policy)
         self.assertNotIn("media-src https:", policy)
         for route in ("home", "login"):
             response = self.client.get(reverse(route))

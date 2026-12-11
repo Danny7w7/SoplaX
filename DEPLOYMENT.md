@@ -501,6 +501,16 @@ Si cambias `SOPLAX_WEB_PORT`, usa el mismo puerto en `proxy_pass`. La ruta `/hea
 
 Si usas Cloudflare, configura [TLS Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) y [restringe el origen](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/) con el firewall y la autenticación del proxy. Restaura la IP del visitante en Nginx únicamente para conexiones de una red confiable de Cloudflare. Añade [límites WAF](https://developers.cloudflare.com/waf/rate-limiting-rules/) en las rutas de cuentas y administración según el plan de la zona. [Habilita caché solo para estáticos](https://developers.cloudflare.com/cache/troubleshooting/dynamic-content-and-login-issues/). Las [cargas grandes](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/) pueden requerir un canal de administración a S3 separado del tráfico de Cloudflare.
 
+## Cloudflare Web Analytics
+
+Cloudflare inyecta en el borde su baliza de Web Analytics (configuración
+automática del sitio en el panel). Mide visitas de navegadores que ejecutan
+JavaScript, sin cookies, así que no depende del consentimiento de analítica. La
+política CSP de todas las páginas HTML autoriza `https://static.cloudflareinsights.com`
+en `script-src` y `https://cloudflareinsights.com` en `connect-src`; sin esos
+permisos el navegador bloquea la baliza y el panel queda en cero. Los documentos
+de anuncios (`preroll_ad`, `pause_ad`) no la autorizan.
+
 ## Google Analytics con Tag Manager
 
 El catálogo y las páginas canónicas de video cargan el contenedor `GTM-MQN22C98`

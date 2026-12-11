@@ -10,6 +10,9 @@ from redis.exceptions import RedisError
 from .access_gate import PROBE_CONNECT_ORIGINS
 from .consent import preferences_for
 
+CLOUDFLARE_BEACON_SCRIPT = "https://static.cloudflareinsights.com"
+CLOUDFLARE_BEACON_REPORT = "https://cloudflareinsights.com"
+
 
 class SiteLanguageMiddleware:
     def __init__(self, get_response):
@@ -126,10 +129,11 @@ class ContentSecurityPolicyMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         if response.headers.get("Content-Type", "").split(";", 1)[0] == "text/html":
-            script_sources = "'self'"
+            # Cloudflare injects its cookieless Web Analytics beacon at the edge.
+            script_sources = f"'self' {CLOUDFLARE_BEACON_SCRIPT}"
             image_sources = self.image_sources
             frame_sources = "'none'"
-            connect_sources = "'self'"
+            connect_sources = f"'self' {CLOUDFLARE_BEACON_REPORT}"
             if getattr(request, "browser_access_guard", {}).get("ad_check"):
                 connect_sources += " " + " ".join(PROBE_CONNECT_ORIGINS)
             if getattr(request, "popunder_enabled", False):

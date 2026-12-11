@@ -21,8 +21,8 @@ class PopunderTests(TestCase):
         self.assertContains(response, "Advertisement: playing the video")
         self.assertNotContains(response, "popMagic")
         directives = response["Content-Security-Policy"].split("; ")
-        self.assertIn("script-src 'self'", directives)
-        self.assertIn("connect-src 'self' https://s.pemsrv.com", directives)
+        self.assertIn("script-src 'self' https://static.cloudflareinsights.com", directives)
+        self.assertIn("connect-src 'self' https://cloudflareinsights.com https://s.pemsrv.com", directives)
         self.assertEqual(response["Referrer-Policy"], "strict-origin-when-cross-origin")
 
     def test_search_playback_accounts_and_empty_catalog_have_no_popunder(self):

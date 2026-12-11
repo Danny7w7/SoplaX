@@ -51,7 +51,7 @@ class CookieConsentPageTests(TestCase):
         policy = response["Content-Security-Policy"]
         for origin in ("googletagmanager.com", "google-analytics.com"):
             self.assertNotIn(origin, policy)
-        self.assertIn("script-src 'self'", policy.split("; "))
+        self.assertIn("script-src 'self' https://static.cloudflareinsights.com", policy.split("; "))
         self.assertIn("no-store", response["Cache-Control"])
         self.assertIn("Cookie", response["Vary"])
 
