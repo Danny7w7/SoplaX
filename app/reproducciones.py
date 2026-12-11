@@ -138,13 +138,15 @@ def registrar_intento(video_id, intento_id, vence, dia):
             ReproduccionesDiarias.objects.filter(pk=contador.pk).update(total=F("total") + 1)
 
 
-def registrar_clic(video_id, intento_id, vence):
+def registrar_clic(video_id, intento_id, vence, dia):
     with transaction.atomic():
         _, nuevo = IntentoReproduccion.objects.get_or_create(
             pk=comprobante_apertura(intento_id), defaults={"vence": vence}
         )
         if nuevo:
             Videos.objects.filter(pk=video_id).update(visitas=F("visitas") + 1)
+            contador, _ = ReproduccionesDiarias.objects.get_or_create(video_id=video_id, dia=dia)
+            ReproduccionesDiarias.objects.filter(pk=contador.pk).update(aperturas=F("aperturas") + 1)
 
 
 def _intento_valido(request, id, grupo):
@@ -190,5 +192,6 @@ def registrar_apertura(request, id):
     intento, error = _intento_valido(request, id, "aperturas")
     if error:
         return error
-    registrar_clic(id, intento, timezone.now() + timedelta(seconds=TOKEN_AGE))
+    ahora = timezone.now()
+    registrar_clic(id, intento, ahora + timedelta(seconds=TOKEN_AGE), ahora.date())
     return HttpResponse(status=204)

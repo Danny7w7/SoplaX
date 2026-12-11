@@ -248,6 +248,7 @@ class ReproduccionesDiarias(models.Model):
     video = models.ForeignKey(Videos, on_delete=models.CASCADE)
     dia = models.DateField(db_index=True)
     total = models.PositiveBigIntegerField(default=0)
+    aperturas = models.PositiveBigIntegerField("clics", default=0)
 
     class Meta:
         constraints = [

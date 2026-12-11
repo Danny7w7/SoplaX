@@ -418,12 +418,14 @@ docker compose --env-file .env.production exec -T web python manage.py limpiar_i
 
 `Videos.visitas` vuelve a funcionar como contador de **clics**. Suma uno cada vez que alguien abre la ficha de un video en un navegador, después de aceptar la verificación de edad. El reproductor lo envía una sola vez por apertura, con el mismo token firmado y el mismo límite de peticiones que la reproducción. Su comprobante se guarda en `IntentoReproduccion` y `limpiar_intentos_reproduccion` lo elimina al vencer. Las peticiones de bots sin JavaScript, la precarga y el modo SFW del equipo no cuentan.
 
+Cada clic también se suma al día en `ReproduccionesDiarias.aperturas` (migración `app.0024_clics_diarios`, que solo agrega la columna con valor 0). Los clics por día empiezan a registrarse con el despliegue; los días anteriores aparecen como «sin datos», no como cero.
+
 Studio › **Rendimiento** (`/admin/rendimiento/`) muestra:
 
 - las reproducciones válidas de 7, 30 o 90 días UTC y su variación frente al período anterior;
 - las de hoy, la media diaria y los videos con reproducciones;
 - el total histórico, los clics y la tasa de clics que terminan en reproducción válida;
-- una gráfica diaria con su tabla de datos;
+- una gráfica diaria con las reproducciones válidas en barras y los clics en línea, con un tooltip por día y su tabla de datos;
 - todos los videos publicados, con búsqueda, orden y paginación.
 
 Cada video tiene su propia página con:

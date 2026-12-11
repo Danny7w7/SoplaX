@@ -15,6 +15,7 @@ class RendimientoTestCase(TestCase):
         cls.admin = Usuario.objects.create_superuser("admin", "admin@example.com", "clave-segura-123")
         cls.staff = Usuario.objects.create_user("staff", "staff@example.com", "clave-segura-123", is_staff=True)
         cls.today = timezone.now().date()
+        cls.yesterday = cls.today - timedelta(days=1)
         cls.top = Videos.objects.create(nombre="Top", video="a.mp4", visitas=40, duracion_segundos=600)
         cls.rising = Videos.objects.create(nombre="En alza", video="b.mp4", visitas=0)
         cls.idle = Videos.objects.create(nombre="Quieto", video="c.mp4", visitas=5)
@@ -25,6 +26,9 @@ class RendimientoTestCase(TestCase):
         ]
         for video, days_ago, total in plays:
             ReproduccionesDiarias.objects.create(video=video, dia=cls.today - timedelta(days=days_ago), total=total)
+        # Los clics diarios empiezan ayer: los días anteriores no tienen datos de clics.
+        ReproduccionesDiarias.objects.filter(video=cls.rising, dia=cls.yesterday).update(aperturas=5)
+        ReproduccionesDiarias.objects.filter(video=cls.top, dia=cls.today).update(aperturas=9)
 
 
 class RendimientoAccessTests(RendimientoTestCase):
@@ -59,8 +63,15 @@ class RendimientoOverviewTests(RendimientoTestCase):
         self.assertEqual([row["variacion"] for row in rows], ["−50 %", "Nuevo", "−100 %"])
         self.assertEqual(rows[0]["cuota"], 77)
         self.assertEqual(rows[1]["tasa"], None)
-        self.assertEqual(len(response.context["series"]), 30)
-        self.assertContains(response, "perf-chart__svg")
+        series = response.context["series"]
+        self.assertEqual(len(series), 30)
+        self.assertEqual(series[-1], (self.today, 6, 9))
+        self.assertEqual(series[-2], (self.yesterday, 3, 5))
+        self.assertIsNone(series[-3][2])
+        self.assertEqual(kpis["clics_periodo"], 14)
+        self.assertContains(response, "perf-chart__clicks-line")
+        self.assertContains(response, "Los clics por día se registran desde el")
+        self.assertContains(response, "14 en 30 días")
 
     def test_period_order_search_and_invalid_parameters(self):
         response = self.client.get(reverse("studio_performance"), {"dias": "7"})
@@ -99,12 +110,13 @@ class RendimientoVideoTests(RendimientoTestCase):
         self.assertEqual((kpis["media_catalogo"], kpis["versus"]), ("4,3", "+131 %"))
         self.assertContains(response, "Top")
         self.assertContains(response, "Récord: 20")
+        self.assertEqual(kpis["clics_periodo"], 9)
 
     def test_video_without_plays_shows_empty_state(self):
         silent = Videos.objects.create(nombre="Silencio", video="d.mp4", visitas=0)
         response = self.client.get(reverse("studio_performance_video", args=[silent.pk]))
         self.assertEqual(response.context["kpis"]["puesto"], None)
-        self.assertContains(response, "Sin reproducciones válidas en los últimos 30 días")
+        self.assertContains(response, "Sin reproducciones válidas ni clics en los últimos 30 días")
         self.assertEqual(self.client.get(reverse("studio_performance_video", args=[9999])).status_code, 404)
 
 
@@ -116,9 +128,16 @@ class RendimientoHelpersTests(TestCase):
         self.assertEqual([change_label(*pair) for pair in ((5, 0), (0, 0), (10, 10), (15, 10))],
                          ["Nuevo", "—", "Sin cambio", "+50 %"])
 
-    def test_chart_bars_stay_thin_and_skip_empty_days(self):
+    def test_chart_draws_plays_as_bars_and_clicks_as_a_line_with_gaps(self):
         today = timezone.now().date()
-        chart = bar_chart([(today - timedelta(days=1), 0), (today, 8)])
-        self.assertEqual(chart["bars"][0]["path"], "")
-        self.assertIn("Q", chart["bars"][1]["path"])
-        self.assertEqual(chart["average"], "4")
+        chart = bar_chart([
+            (today - timedelta(days=3), 2, None), (today - timedelta(days=2), 0, 4),
+            (today - timedelta(days=1), 3, None), (today, 8, 10),
+        ])
+        self.assertEqual(chart["bars"][1]["path"], "")
+        self.assertIn("Q", chart["bars"][3]["path"])
+        # Los días sin datos de clics cortan la línea en dos tramos.
+        self.assertEqual(chart["clicks_line"].count("M"), 2)
+        self.assertEqual(len(chart["clicks_points"]), 2)
+        self.assertEqual((chart["bars"][3]["rate"], chart["bars"][0]["rate"]), (80, None))
+        self.assertEqual(chart["ticks"][-1]["value"], 12)

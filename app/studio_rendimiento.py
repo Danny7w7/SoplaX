@@ -31,7 +31,7 @@ ORDERINGS = {
 CHART_WIDTH = 720
 CHART_HEIGHT = 220
 CHART_PAD_LEFT = 44
-CHART_PAD_RIGHT = 52
+CHART_PAD_RIGHT = 12
 CHART_PAD_TOP = 12
 CHART_PAD_BOTTOM = 28
 BAR_MAX = 24
@@ -127,15 +127,26 @@ def ranking(period):
     return {video_id: position for position, video_id in enumerate(rows, start=1)}
 
 
-def daily_series(period, video=None):
+def clicks_since():
+    """Primer día con clics diarios registrados; antes de esa fecha no hay datos por día."""
+    return ReproduccionesDiarias.objects.filter(aperturas__gt=0).aggregate(primero=Min("dia"))["primero"]
+
+
+def daily_series(period, video=None, since=None):
+    """Una fila por día del período: (día, reproducciones válidas, clics o None si aún no se medían)."""
     rows = ReproduccionesDiarias.objects.filter(period.range_filter())
     if video is not None:
         rows = rows.filter(video=video)
-    totals = dict(rows.values("dia").annotate(suma=Sum("total")).values_list("dia", "suma"))
-    return [
-        (period.start + timedelta(days=offset), totals.get(period.start + timedelta(days=offset), 0))
-        for offset in range(period.days)
-    ]
+    totals = {
+        row["dia"]: (row["plays"], row["clicks"])
+        for row in rows.values("dia").annotate(plays=Sum("total"), clicks=Sum("aperturas"))
+    }
+    series = []
+    for offset in range(period.days):
+        day = period.start + timedelta(days=offset)
+        plays, clicks = totals.get(day, (0, 0))
+        series.append((day, plays, clicks if since and day >= since else None))
+    return series
 
 
 def _nice_ceiling(value):
@@ -151,9 +162,10 @@ def _nice_ceiling(value):
 
 
 def bar_chart(series):
-    """Geometría SVG de una serie diaria: barras con extremo redondeado y la media como referencia."""
-    values = [value for _, value in series]
-    top = _nice_ceiling(max(values, default=0))
+    """Geometría SVG: barras de reproducciones válidas con extremo redondeado y una línea de clics."""
+    plays = [value for _, value, _ in series]
+    clicks = [value for _, _, value in series if value is not None]
+    top = _nice_ceiling(max(plays + clicks, default=0))
     plot_width = CHART_WIDTH - CHART_PAD_LEFT - CHART_PAD_RIGHT
     plot_height = CHART_HEIGHT - CHART_PAD_TOP - CHART_PAD_BOTTOM
     baseline = CHART_PAD_TOP + plot_height
@@ -161,18 +173,24 @@ def bar_chart(series):
     width = min(BAR_MAX, max(2, slot - 2))
     radius = min(BAR_RADIUS, width / 2)
 
-    bars = []
-    for index, (day, value) in enumerate(series):
+    def y_for(value):
+        return baseline - plot_height * value / top
+
+    bars, segments, segment, points = [], [], [], []
+    for index, (day, value, day_clicks) in enumerate(series):
         x = CHART_PAD_LEFT + index * slot + (slot - width) / 2
-        height = plot_height * value / top
+        center = CHART_PAD_LEFT + index * slot + slot / 2
         bar = {
             "day": day,
             "value": value,
+            "clicks": day_clicks,
+            "rate": click_rate(value, day_clicks),
             "hit_x": round(CHART_PAD_LEFT + index * slot, 2),
             "hit_width": round(slot, 2),
             "path": "",
         }
         if value:
+            height = plot_height * value / top
             r = min(radius, height)
             y = baseline - height
             bar["path"] = (
@@ -180,7 +198,20 @@ def bar_chart(series):
                 f"H{x + width - r:.2f}Q{x + width:.2f},{y:.2f} {x + width:.2f},{y + r:.2f}V{baseline:.2f}Z"
             )
         bars.append(bar)
+        if day_clicks is None:
+            if segment:
+                segments.append(segment)
+            segment = []
+            continue
+        point = (round(center, 2), round(y_for(day_clicks), 2))
+        segment.append(point)
+        points.append(point)
+    if segment:
+        segments.append(segment)
 
+    line = " ".join(
+        "M" + " L".join(f"{x},{y}" for x, y in seg) for seg in segments
+    )
     ticks = [
         {"value": top * step // 4, "y": round(baseline - plot_height * step / 4, 2)}
         for step in range(5)
@@ -191,7 +222,6 @@ def bar_chart(series):
         x = CHART_PAD_LEFT + index * slot + (slot / 2 if anchor == "middle" else 0 if anchor == "start" else slot)
         labels.append({"text": f"{series[index][0]:%d/%m}", "x": round(x, 2), "anchor": anchor})
 
-    average = sum(values) / len(values) if values else 0
     return {
         "width": CHART_WIDTH,
         "height": CHART_HEIGHT,
@@ -202,11 +232,13 @@ def bar_chart(series):
         "baseline": baseline,
         "label_y": CHART_HEIGHT - 8,
         "bars": bars,
+        "clicks_line": line,
+        # Con pocos días los puntos ayudan a leer cada valor; con muchos saturan la línea.
+        "clicks_points": points if len(series) <= 31 else [],
+        "has_clicks": bool(clicks),
         "ticks": ticks,
         "labels": labels,
-        "average": decimal_label(average),
-        "average_y": round(baseline - plot_height * average / top, 2) if average else None,
-        "empty": not any(values),
+        "empty": not any(plays) and not any(clicks),
     }
 
 
@@ -229,7 +261,8 @@ def performance(request):
         anterior=Sum("total", filter=period.previous_filter()),
         hoy=Sum("total", filter=Q(dia=period.today)),
         historico=Sum("total"),
-        primer_dia=Min("dia"),
+        primer_dia=Min("dia", filter=Q(total__gt=0)),
+        clics_periodo=Sum("aperturas", filter=period.range_filter()),
         activos=Count("video", filter=period.range_filter() & Q(total__gt=0), distinct=True),
     )
     period_total = playback["periodo"] or 0
@@ -261,7 +294,8 @@ def performance(request):
             "tasa": click_rate(video.total, video.visitas),
         })
 
-    series = daily_series(period)
+    since = clicks_since()
+    series = daily_series(period, since=since)
     context = {
         "period": period,
         "period_links": _period_links(period),
@@ -278,6 +312,8 @@ def performance(request):
             "primer_dia": playback["primer_dia"],
             "clics": clicks,
             "tasa": click_rate(all_time, clicks),
+            "clics_periodo": playback["clics_periodo"] or 0,
+            "clics_desde": since,
         },
         "chart": bar_chart(series),
         "series": series,
@@ -314,7 +350,7 @@ def performance_video(request, video_id):
     best = days.filter(period.range_filter(), total__gt=0).order_by("-total", "-dia").first()
     best_ever = days.filter(total__gt=0).order_by("-total", "-dia").first()
     active_days = days.filter(period.range_filter(), total__gt=0).count()
-    first_record = ReproduccionesDiarias.objects.aggregate(primer=Min("dia"))["primer"]
+    first_record = ReproduccionesDiarias.objects.filter(total__gt=0).aggregate(primer=Min("dia"))["primer"]
     last_play = days.filter(total__gt=0).aggregate(ultimo=Max("dia"))["ultimo"]
 
     catalog_period = ReproduccionesDiarias.objects.filter(period.range_filter()).aggregate(suma=Sum("total"))["suma"] or 0
@@ -326,7 +362,8 @@ def performance_video(request, video_id):
     measured_since = max(filter(None, [published_on, first_record]), default=None)
     measured_days = (period.today - measured_since).days + 1 if measured_since else 0
 
-    series = daily_series(period, video)
+    since = clicks_since()
+    series = daily_series(period, video, since=since)
     context = {
         "period": period,
         "period_links": _period_links(period),
@@ -349,6 +386,8 @@ def performance_video(request, video_id):
             "total": video.total,
             "clics": video.visitas,
             "tasa": click_rate(video.total, video.visitas),
+            "clics_periodo": sum(clicks or 0 for _, _, clicks in series),
+            "clics_desde": since,
             "ultimo": last_play,
             "publicado": published_on,
             "dias_publicado": (period.today - published_on).days if published_on else None,

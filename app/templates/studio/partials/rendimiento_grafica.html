@@ -1,11 +1,15 @@
 {% load studio %}
 <figure class="perf-chart">
   {% if chart.empty %}
-  <p class="studio-card__empty">Sin reproducciones válidas en los últimos {{ period.days }} días.</p>
+  <p class="studio-card__empty">Sin reproducciones válidas ni clics en los últimos {{ period.days }} días.</p>
   {% else %}
+  <ul class="perf-chart__legend" role="list">
+    <li><span class="perf-chart__key perf-chart__key--plays" aria-hidden="true"></span>Reproducciones válidas</li>
+    <li><span class="perf-chart__key perf-chart__key--clicks" aria-hidden="true"></span>Clics</li>
+  </ul>
   <div class="perf-chart__plot" data-perf-chart>
     <svg class="perf-chart__svg" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
-         aria-label="{{ title }}: reproducciones válidas por día, del {{ period.start|date:'d/m/Y' }} al {{ period.today|date:'d/m/Y' }}. Media diaria {{ chart.average }}. El detalle está en la tabla.">
+         aria-label="{{ title }}: reproducciones válidas (barras) y clics (línea) por día, del {{ period.start|date:'d/m/Y' }} al {{ period.today|date:'d/m/Y' }}. El detalle está en la tabla.">
       <g class="perf-chart__grid" aria-hidden="true">
         {% for tick in chart.ticks %}
         <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}"{% if forloop.first %} class="perf-chart__baseline"{% endif %}/>
@@ -18,32 +22,49 @@
       <g class="perf-chart__bars" aria-hidden="true">
         {% for bar in chart.bars %}{% if bar.path %}<path d="{{ bar.path }}"/>{% endif %}{% endfor %}
       </g>
-      {% if chart.average_y %}
-      <g class="perf-chart__average" aria-hidden="true">
-        <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.average_y }}" y2="{{ chart.average_y }}"/>
-        <text x="{{ chart.right|add:'6' }}" y="{{ chart.average_y }}" dy="0.32em" text-anchor="start">Media</text>
-        <text x="{{ chart.right|add:'6' }}" y="{{ chart.average_y }}" dy="1.5em" text-anchor="start">{{ chart.average }}</text>
+      {% if chart.clicks_line %}
+      <g class="perf-chart__clicks" aria-hidden="true">
+        <path class="perf-chart__clicks-halo" d="{{ chart.clicks_line }}"/>
+        <path class="perf-chart__clicks-line" d="{{ chart.clicks_line }}"/>
+        {% for x, y in chart.clicks_points %}<circle cx="{{ x }}" cy="{{ y }}" r="4"/>{% endfor %}
       </g>
       {% endif %}
       <g class="perf-chart__hits">
         {% for bar in chart.bars %}
         <rect x="{{ bar.hit_x }}" y="{{ chart.top }}" width="{{ bar.hit_width }}" height="{{ chart.plot_height }}"
-              data-day="{{ bar.day|date:'d/m/Y' }}" data-value="{{ bar.value|miles }}"><title>{{ bar.day|date:'d/m/Y' }}: {{ bar.value|miles }}</title></rect>
+              data-day="{{ bar.day|date:'d/m/Y' }}" data-value="{{ bar.value|miles }}"
+              data-clicks="{% if bar.clicks is not None %}{{ bar.clicks|miles }}{% endif %}"
+              data-rate="{% if bar.rate is not None %}{{ bar.rate }}{% endif %}"><title>{{ bar.day|date:'d/m/Y' }}: {{ bar.value|miles }} reproducciones válidas{% if bar.clicks is not None %}, {{ bar.clicks|miles }} clics{% endif %}</title></rect>
         {% endfor %}
       </g>
     </svg>
     <div class="perf-chart__tooltip" role="presentation" hidden></div>
   </div>
   {% endif %}
-  <figcaption class="perf-chart__caption">Reproducciones válidas por día (UTC). La línea discontinua marca la media del período.</figcaption>
+  <figcaption class="perf-chart__caption">
+    Por día (UTC). Barras: reproducciones válidas. Línea: clics en la ficha del video.
+    {% if chart.empty %}{% elif not kpis.clics_desde %}Los clics por día aún no tienen registros.{% elif kpis.clics_desde > period.start %}Los clics por día se registran desde el {{ kpis.clics_desde|date:"d/m/Y" }}.{% endif %}
+  </figcaption>
   {% if not chart.empty %}
   <details class="perf-chart__table">
     <summary>Ver los datos en tabla</summary>
     <table class="studio-table">
-      <thead><tr><th scope="col">Día</th><th scope="col" class="studio-table__num">Reproducciones válidas</th></tr></thead>
+      <thead>
+        <tr>
+          <th scope="col">Día</th>
+          <th scope="col" class="studio-table__num">Clics</th>
+          <th scope="col" class="studio-table__num">Reproducciones válidas</th>
+          <th scope="col" class="studio-table__num">Tasa</th>
+        </tr>
+      </thead>
       <tbody>
-        {% for day, value in series reversed %}
-        <tr><td>{{ day|date:"d/m/Y" }}</td><td class="studio-table__num">{{ value|miles }}</td></tr>
+        {% for bar in chart.bars reversed %}
+        <tr>
+          <td>{{ bar.day|date:"d/m/Y" }}</td>
+          <td class="studio-table__num">{% if bar.clicks is not None %}{{ bar.clicks|miles }}{% else %}<span class="studio-table__muted">Sin datos</span>{% endif %}</td>
+          <td class="studio-table__num">{{ bar.value|miles }}</td>
+          <td class="studio-table__num">{% if bar.rate is not None %}{{ bar.rate }} %{% else %}—{% endif %}</td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>

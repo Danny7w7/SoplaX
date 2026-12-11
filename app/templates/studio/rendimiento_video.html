@@ -66,13 +66,13 @@
   <div class="studio-stat">
     <span class="studio-stat__label">Clics</span>
     <strong class="studio-stat__value">{{ kpis.clics|miles }}</strong>
-    <span class="studio-stat__hint">{% if kpis.tasa is not None %}{{ kpis.tasa }} % terminan en reproducción válida{% else %}Aún sin clics registrados{% endif %}</span>
+    <span class="studio-stat__hint">{% if kpis.clics_desde %}{{ kpis.clics_periodo|miles }} en {{ period.days }} días · {% endif %}{% if kpis.tasa is not None %}{{ kpis.tasa }} % terminan en reproducción válida{% else %}Aperturas de la ficha del video{% endif %}</span>
   </div>
 </section>
 
 <section class="studio-card" aria-labelledby="perf-chart-title">
   <header class="studio-card__head">
-    <h2 class="studio-card__title" id="perf-chart-title">Reproducciones válidas por día</h2>
+    <h2 class="studio-card__title" id="perf-chart-title">Reproducciones válidas y clics por día</h2>
   </header>
   {% include "studio/partials/rendimiento_grafica.html" with title=video.nombre %}
 </section>

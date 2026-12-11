@@ -137,13 +137,16 @@ class AperturasTests(TestCase):
             self.assertEqual(self.post(token).status_code, 204)
         self.video.refresh_from_db()
         self.assertEqual(self.video.visitas, 15)
+        self.assertEqual(ReproduccionesDiarias.objects.get(video=self.video).aperturas, 1)
         # La reproducción del mismo intento usa su propio comprobante y sigue contando.
         play = self.client.post(reverse("registrar_reproduccion", args=[self.video.pk]), {"intento": token})
         self.assertEqual(play.status_code, 204)
-        self.assertEqual(ReproduccionesDiarias.objects.get(video=self.video).total, 1)
+        day = ReproduccionesDiarias.objects.get(video=self.video)
+        self.assertEqual((day.total, day.aperturas), (1, 1))
         self.assertEqual(self.post(token_reproduccion(self.video.pk)).status_code, 204)
         self.video.refresh_from_db()
         self.assertEqual(self.video.visitas, 16)
+        self.assertEqual(ReproduccionesDiarias.objects.get(video=self.video).aperturas, 2)
 
     def test_invalid_foreign_or_throttled_attempts_do_not_count(self):
         self.assertEqual(self.post("invalid").status_code, 400)

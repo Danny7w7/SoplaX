@@ -24,6 +24,10 @@
     --color-success: #4ADE80;
     --color-warning: #FBBF24;
 
+    /* Series de datos en gráficas (validadas para daltonismo sobre --color-surface) */
+    --color-chart-1: var(--color-primary);
+    --color-chart-2: #00A888;
+
     /* Derivados de la paleta oficial */
     --color-surface-raised: color-mix(in oklab, var(--color-surface) 90%, var(--color-text));
     --color-surface-sunken: color-mix(in oklab, var(--color-background) 55%, var(--color-surface));
