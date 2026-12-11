@@ -13,7 +13,7 @@
   <header class="actor-hero" aria-labelledby="actor-name">
     <div class="actor-hero__photo" aria-hidden="true">
       {% if portrait %}
-        <img src="{{ portrait.url }}" width="320" height="320" alt="{{ actor.nombre }}" decoding="async" referrerpolicy="no-referrer">
+        <img src="{{ portrait.url }}" width="360" height="450" alt="" decoding="async" fetchpriority="high">
       {% else %}
         <span>{{ actor.nombre|slice:":1" }}</span>
       {% endif %}

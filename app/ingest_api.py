@@ -26,9 +26,9 @@ from .ingest_models import huella_token_ingesta
 from .metadata_import import plan_import
 from .models import (
     Actor, CargaIngesta, Categoria, CredencialIngesta, DerechosVideo, EstadoRevision, Estudio, Idioma, Postura,
-    RecursoMetadato, Videos,
+    RecursoMetadato, ReferenciaMetadatos, Videos,
 )
-from .theporndb import MAX_RESPONSE_BYTES, ThePornDBError, parse_scene, source_id
+from .theporndb import MAX_RESPONSE_BYTES, PROVEEDOR, ThePornDBError, https_url, parse_scene, source_id
 from .video_markers import MAX_MARCADORES, PREFIJO_MARCADORES, MarcadoresFormSet
 from .video_uploads import VideoUploadForm, guardar_video_cargado, store_video_uploads, upload_errors, validate_thumbnail_upload
 
@@ -250,7 +250,26 @@ def video_detalle(request, video_id):
     }
     if user.has_perm("app.view_marcadorvideo") or user.has_perm("app.change_marcadorvideo"):
         result["marcadores"] = list(video.marcadores.values("id", "titulo", "inicio", "fin", "estado")[:MAX_MARCADORES])
+    if user.has_perm("app.view_actor") or user.has_perm("app.change_actor"):
+        result["actores"] = actores_del_video(video)
     return JsonResponse(result)
+
+
+def actores_del_video(video):
+    actors = list(video.actores.order_by("pk").values("id", "nombre", "estado"))
+    ids = [actor["id"] for actor in actors]
+    with_portrait = set(
+        RecursoMetadato.objects.filter(actor_id__in=ids, tipo=RecursoMetadato.Tipo.RETRATO, estado=EstadoRevision.APROBADO)
+        .exclude(archivo="").exclude(autorizacion="").values_list("actor_id", flat=True)
+    )
+    sources = dict(
+        ReferenciaMetadatos.objects.filter(actor_id__in=ids, proveedor=PROVEEDOR, tipo=ReferenciaMetadatos.Tipo.ACTOR)
+        .order_by("-pk").values_list("actor_id", "identificador")
+    )
+    return [
+        {**actor, "retrato": actor["id"] in with_portrait, "theporndb_id": sources.get(actor["id"])}
+        for actor in actors
+    ]
 
 
 @api_access
@@ -459,11 +478,32 @@ def cargar_foto_actor(request, actor_id):
     if request.content_type != "multipart/form-data":
         return multipart_error()
     rechazar_archivos_extra(request, {"archivo"})
+    approve = request.POST.get("aprobar", "").strip().lower()
+    if approve not in ("", "true", "false"):
+        raise EntradaIngestaError("aprobar debe ser true o false.")
+    approve = approve == "true"
+    if approve and not user.has_perm("app.change_recursometadato"):
+        return forbidden()
+    raw_source = request.POST.get("url_origen", "").strip()
+    source_url = https_url(raw_source)
+    if raw_source and not source_url:
+        raise EntradaIngestaError("url_origen debe ser una URL HTTPS válida de hasta 1000 caracteres.")
     data = {"tipo": request.POST.get("tipo", "retrato"), "autorizacion": request.POST.get("autorizacion", "")}
-    form = FotoActorIngestaForm(data, request.FILES, instance=RecursoMetadato(actor=actor))
+    # El retrato importado desde ThePornDB queda como referencia sin archivo: se completa en lugar de duplicarlo.
+    instance = (
+        RecursoMetadato.objects.filter(actor=actor, tipo=data["tipo"], url_origen=source_url, archivo="")
+        .exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO)).order_by("pk").first()
+        if source_url else None
+    ) or RecursoMetadato(actor=actor, url_origen=source_url)
+    form = FotoActorIngestaForm(data, request.FILES, instance=instance)
     if not form.is_valid():
         return error("validacion", "Revisa la foto y sus datos.", status=422, campos=form.errors.get_json_data())
     photo = form.save(commit=False)
+    if approve:
+        if not photo.autorizacion.strip():
+            return error("validacion", "Indica la referencia de autorización para aprobar la foto.", status=422,
+                         campos={"autorizacion": [{"message": "Requerida para aprobar.", "code": "required"}]})
+        photo.estado = EstadoRevision.APROBADO
     return guardar_carga(user, key, operation, photo, ("archivo",), lambda using: photo.save(using=using))
 
 

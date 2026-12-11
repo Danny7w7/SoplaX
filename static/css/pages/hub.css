@@ -67,16 +67,18 @@
     list-style: none;
   }
 
-  .hub-grid--actors {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-  }
-
+  .hub-grid--actors,
   .hub-grid--categories {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
     gap: var(--space-3);
   }
 
   @media (min-width: 40rem) {
+    .hub-grid--actors {
+      grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+      gap: var(--space-4);
+    }
+
     .hub-grid--categories {
       grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
       gap: var(--space-4);
@@ -112,28 +114,8 @@
     }
   }
 
-  .hub-card__avatar {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 3.5rem;
-    height: 3.5rem;
-    overflow: hidden;
-    border-radius: var(--radius-md);
-    background: var(--color-background);
-    color: var(--color-accent);
-    font-size: var(--text-xl);
-    font-weight: var(--font-weight-bold);
-  }
-
-  .hub-card__avatar img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .hub-card--category {
+  .hub-card--category,
+  .hub-card--actor {
     flex-direction: column;
     align-items: stretch;
     gap: 0;
@@ -149,6 +131,10 @@
     background: var(--color-background);
   }
 
+  .hub-card__cover--portrait {
+    aspect-ratio: 4 / 5;
+  }
+
   .hub-card__cover img {
     display: block;
     width: 100%;
@@ -157,13 +143,26 @@
     transition: transform var(--duration-slow) var(--ease-standard);
   }
 
+  .hub-card__cover--portrait img {
+    object-position: center top;
+  }
+
+  .hub-card__initial {
+    color: var(--color-accent);
+    font-size: var(--text-3xl);
+    font-weight: var(--font-weight-black);
+    line-height: 1;
+  }
+
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .hub-card--category:hover .hub-card__cover img {
+    .hub-card--category:hover .hub-card__cover img,
+    .hub-card--actor:hover .hub-card__cover img {
       transform: scale(1.04);
     }
   }
 
-  .hub-card--category .hub-card__body {
+  .hub-card--category .hub-card__body,
+  .hub-card--actor .hub-card__body {
     padding: var(--space-3);
   }
 

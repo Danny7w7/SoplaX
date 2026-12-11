@@ -60,7 +60,7 @@ El encabezado `Location` indica la ruta de consulta. Revisa los derechos desde *
 
 ## Consultar el video o los catálogos
 
-`GET /api/v1/videos/41/` devuelve el título, la duración medida, el estado de derechos y si el video está publicado. `vista_previa_disponible` indica si la vista previa ya existe. La respuesta incluye los primeros 200 marcadores para una cuenta con permiso de consultarlos.
+`GET /api/v1/videos/41/` devuelve el título, la duración medida, el estado de derechos y si el video está publicado. `vista_previa_disponible` indica si la vista previa ya existe. La respuesta incluye los primeros 200 marcadores para una cuenta con permiso de consultarlos. Con permiso de ver o editar actores, `actores` lista el reparto con `id`, `nombre`, `estado`, `retrato` (si ya tiene una foto propia aprobada) y `theporndb_id` (UUID del perfil vinculado o `null`).
 
 `GET /api/v1/catalogo/{tipo}/` admite `actores`, `categorias`, `posturas`, `idiomas` y `estudios`. Usa `q` para buscar por nombre y `pagina` para recorrer el catálogo. Cada página contiene hasta 50 resultados con `id` y `nombre`. El objeto de respuesta lleva `resultados`, `total` y `siguiente`.
 
@@ -84,7 +84,9 @@ curl --fail-with-body --silent --show-error \
   https://soplax.com/api/v1/actores/12/fotos/
 ```
 
-La respuesta incluye el ID del recurso. La foto se guarda como WebP y queda pendiente. Abre **Studio → Actores → Editar perfil → Fotos del perfil** para revisar la autorización y aprobarla. Para sustituir un retrato, aprueba el nuevo y retira el anterior. En el mismo perfil, **Subir foto** permite adjuntar un archivo desde el navegador.
+`url_origen` (opcional) indica la URL HTTPS de la que proviene la foto. Si el perfil ya tiene un retrato importado de ThePornDB con esa URL y sin archivo, la carga lo completa en lugar de crear otro recurso. `aprobar=true` publica la foto en el acto: requiere el permiso **Editar recursos de metadatos** y una `autorizacion` no vacía.
+
+La respuesta incluye el ID del recurso. La foto se guarda como WebP y, sin `aprobar`, queda pendiente. Abre **Studio → Actores → Editar perfil → Fotos del perfil** para revisar la autorización y aprobarla. Para sustituir un retrato, aprueba el nuevo y retira el anterior. En el mismo perfil, **Subir foto** permite adjuntar un archivo desde el navegador.
 
 ## Errores y reintentos
 

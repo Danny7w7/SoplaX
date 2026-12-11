@@ -43,11 +43,11 @@
             </span>
           {% endif %}
           {% if hub_kind == 'actors' %}
-            <span class="hub-card__avatar" aria-hidden="true">
+            <span class="hub-card__cover hub-card__cover--portrait" aria-hidden="true">
               {% if item.public_portrait %}
-                <img src="{{ item.public_portrait.url }}" alt="{{ item.nombre }}" width="160" height="160" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                <img src="{{ item.public_portrait.url }}" alt="" width="360" height="450" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
               {% else %}
-                <span>{{ item.nombre|slice:":1"|upper }}</span>
+                <span class="hub-card__initial">{{ item.nombre|slice:":1"|upper }}</span>
               {% endif %}
             </span>
           {% endif %}

@@ -134,6 +134,46 @@ class IngestaAPITests(TestCase):
         self.assertEqual(self.upload().status_code, 409)
         self.assertEqual(RecursoMetadato.objects.count(), 1)
 
+    def test_actor_photo_completes_imported_portrait_and_can_be_approved(self):
+        source = "https://cdn.theporndb.net/performer/aa/poster/perfil.jpg"
+        imported = RecursoMetadato.objects.create(actor=self.actor, tipo="retrato", url_origen=source)
+        url = reverse("api_actor_foto", args=[self.actor.pk])
+        data = {"archivo": png(), "autorizacion": "ThePornDB · perfil", "url_origen": source, "aprobar": "true"}
+        self.assertEqual(self.upload(url, data).status_code, 403)
+
+        self.user.user_permissions.add(Permission.objects.get(codename="change_recursometadato"))
+        self.user = Usuario.objects.get(pk=self.user.pk)
+        missing = self.upload(url, {**data, "archivo": png(), "autorizacion": ""}, key=str(uuid4()))
+        self.assertEqual(missing.status_code, 422, missing.content)
+
+        response = self.upload(url, {**data, "archivo": png()}, key=str(uuid4()))
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["id"], imported.pk)
+        imported.refresh_from_db()
+        self.assertEqual((imported.estado, imported.autorizacion), ("aprobado", "ThePornDB · perfil"))
+        self.assertTrue(imported.archivo.name.endswith(".webp"))
+        self.assertEqual(RecursoMetadato.objects.count(), 1)
+        self.assertEqual(self.upload(url, {**data, "archivo": png(), "url_origen": "http://x"}, key=str(uuid4())).status_code, 400)
+
+    def test_video_detail_lists_actors_with_portrait_and_source(self):
+        response = self.upload()
+        video_id = response.json()["id"]
+        other = Actor.objects.create(nombre="Con retrato")
+        Videos.objects.get(pk=video_id).actores.add(other)
+        ReferenciaMetadatos.objects.create(
+            proveedor="theporndb", tipo="actor", identificador="bcdd0de2-c8af-4236-af87-63924aff899a",
+            nombre=self.actor.nombre, actor=self.actor,
+        )
+        RecursoMetadato.objects.create(
+            actor=other, tipo="retrato", archivo="upload/metadatos/r.webp", autorizacion="ok", estado="aprobado",
+        )
+        detail = self.client.get(response["Location"], HTTP_AUTHORIZATION=f"Bearer {TOKEN}").json()
+        self.assertEqual(detail["actores"], [
+            {"id": self.actor.pk, "nombre": self.actor.nombre, "estado": "pendiente", "retrato": False,
+             "theporndb_id": "bcdd0de2-c8af-4236-af87-63924aff899a"},
+            {"id": other.pk, "nombre": "Con retrato", "estado": "pendiente", "retrato": True, "theporndb_id": None},
+        ])
+
     def test_catalog_lookup_excludes_withdrawn_profiles(self):
         Actor.objects.create(nombre="Perfil retirado", estado="retirado")
         url = reverse("api_catalogo", args=["actores"])

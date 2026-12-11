@@ -75,6 +75,8 @@ Dentro de la ficha, **ThePornDB** permite elegir un resultado por nombre o UUID.
 
 En **Fotos del perfil**, puedes adjuntar un archivo autorizado o copiar un retrato pendiente del CDN de ThePornDB. Para copiarlo, activa **Copiar el retrato de ThePornDB al almacenamiento de SoplaX**, registra la autorización y guarda el recurso como **Aprobado**. La ficha muestra el archivo propio cuando el modo seguro está desactivado.
 
+Para copiar de una vez los retratos pendientes de todos los perfiles sin foto, simula y después aplica `python manage.py copiar_retratos_theporndb --dry-run` y `--aplicar`. El comando prefiere la imagen principal y usa la miniatura si la primera falla. Guarda cada retrato como WebP y lo aprueba con la referencia `ThePornDB · <UUID del perfil>`. `--actor ID` y `--limite N` acotan el lote.
+
 ## Copiar los medios de S3 a Cloudflare R2
 
 El cambio conserva las claves de los objetos (`upload/videos/`, `upload/Miniaturas/`, `upload/previews/` y las rutas heredadas dentro de `upload/`). No reescribe referencias del catálogo ni agrega migraciones de base de datos. S3 sigue siendo el proveedor predeterminado hasta seleccionar R2 explícitamente.
