@@ -56,10 +56,21 @@
     aspect-ratio: 4 / 5;
   }
 
+  .entity-card__media--wide {
+    width: calc(var(--space-16) * 16 / 9);
+    aspect-ratio: 16 / 9;
+  }
+
   .entity-card__media img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+
+  .entity-card__media--logo img {
+    box-sizing: border-box;
+    padding: var(--space-2) var(--space-3);
+    object-fit: contain;
   }
 
   .entity-card__body {

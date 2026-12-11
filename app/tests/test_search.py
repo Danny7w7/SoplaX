@@ -10,7 +10,8 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from ..models import (
-    Actor, AliasActor, Categoria, DerechosVideo, EstadoRevision, Estudio, IndiceBusqueda, ReferenciaMetadatos, Videos,
+    Actor, AliasActor, Categoria, DerechosVideo, EstadoRevision, Estudio, IndiceBusqueda, RecursoMetadato, ReferenciaMetadatos,
+    Videos,
 )
 from ..search import Filtros, analizar, buscar, corregir
 from ..search_index import indexable, normalizar, reindexar, reparar_faltantes
@@ -308,10 +309,33 @@ class SearchSuggestTests(TestCase):
         categories = self.suggest("athl").json()
         self.assertEqual([item["url"] for item in categories["categories"]], [self.category.get_absolute_url()])
 
+    @override_settings(SFW_ENABLED=False)
+    def test_studios_and_categories_include_thumbnails(self):
+        logo = RecursoMetadato.objects.create(
+            estudio=self.studio, tipo="logo", archivo="upload/metadatos/logo.webp", autorizacion="ok", estado=APROBADO,
+        )
+        studios = self.suggest("brazz").json()["studios"]
+        self.assertEqual(studios[0]["image"], logo.archivo.url)
+        categories = self.suggest("athl").json()["categories"]
+        # Sin fotogramas de marcadores, la portada de respaldo es la miniatura de un video de la categoría.
+        self.assertEqual(categories[0]["image"], self.item.miniatura.url)
+
+        results = self.client.get(reverse("home"), {"search": "athletic"})
+        self.assertContains(results, 'class="entity-card__media entity-card__media--wide"')
+        self.assertContains(results, "Miniaturas/Premium/chasing.webp", count=2)
+
     def test_sfw_mode_hides_thumbnails(self):
+        RecursoMetadato.objects.create(
+            estudio=self.studio, tipo="logo", archivo="upload/metadatos/logo.webp", autorizacion="ok", estado=APROBADO,
+        )
         with override_settings(SFW_ENABLED=True):
             data = self.suggest("chasing").json()
+            categories = self.suggest("athl").json()["categories"]
+            studios = self.suggest("brazz").json()["studios"]
         self.assertEqual(data["videos"][0]["thumbnail"], "")
+        self.assertEqual(categories[0]["image"], "")
+        # Un logo no es explícito: se muestra también con SFW, como en el directorio de estudios.
+        self.assertTrue(studios[0]["image"])
 
     def test_typos_and_short_queries(self):
         corrected = self.suggest("chasng cyclist").json()

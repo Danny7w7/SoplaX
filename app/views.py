@@ -107,8 +107,8 @@ def _search_context(request, query, result, page):
     entity = None
     if page.number == 1 and result.efectiva and not filters:
         entity = search.entidad_destacada(result.efectiva, result.huella)
-        if entity and entity["tipo"] == "performer" and not request.sfw_active:
-            entity["image"] = search.url_retrato(entity["extra"])
+        if entity:
+            entity["image"] = search.imagenes_entidades([entity], sfw=request.sfw_active).get((entity["tipo"], entity["id"]), "")
     corrected = result.corregida.original if result.corregida else ""
     suggested = result.sugerida.original if result.sugerida else ""
     popular = {}

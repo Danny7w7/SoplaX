@@ -350,6 +350,17 @@
     object-fit: cover;
   }
 
+  /* Los logos de estudio son transparentes: se contienen con aire dentro de la caja 16:9. */
+  .search-suggest__media--logo img {
+    box-sizing: border-box;
+    padding: var(--space-1) var(--space-2);
+    object-fit: contain;
+  }
+
+  .search-suggest__media--logo {
+    color: var(--color-text-muted);
+  }
+
   .search-suggest__text {
     display: grid;
     gap: var(--space-1);

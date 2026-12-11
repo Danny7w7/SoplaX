@@ -113,6 +113,12 @@
       return wrapper;
     }
 
+    const MEDIA_CLASSES = {
+      performers: "search-suggest__media--portrait",
+      studios: "search-suggest__media--video search-suggest__media--logo",
+      categories: "search-suggest__media--video",
+    };
+
     function media(src, fallback, className) {
       const box = doc.createElement("span");
       box.className = `search-suggest__media ${className}`.trim();
@@ -178,7 +184,7 @@
             const link = option(item.url, `search-suggest__option--${key}`);
             const initial = Array.from(item.name)[0] || "";
             link.append(
-              media(item.image, initial.toUpperCase(), key === "performers" ? "search-suggest__media--portrait" : ""),
+              media(item.image, initial.toUpperCase(), MEDIA_CLASSES[key]),
               textBlock(item.name, countLabel(item.count), words),
             );
             wrapper.append(link);

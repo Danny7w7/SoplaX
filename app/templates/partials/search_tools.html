@@ -13,9 +13,9 @@
 
 {% if search_entity %}
 <a class="entity-card" href="{{ search_entity.url }}">
-  <span class="entity-card__media{% if search_entity.tipo == 'performer' %} entity-card__media--portrait{% endif %}" aria-hidden="true">
+  <span class="entity-card__media{% if search_entity.tipo == 'performer' %} entity-card__media--portrait{% else %} entity-card__media--wide{% if search_entity.tipo == 'studio' %} entity-card__media--logo{% endif %}{% endif %}" aria-hidden="true">
     {% if search_entity.image %}
-    <img src="{{ search_entity.image }}" alt="" width="96" height="120" decoding="async">
+    <img src="{{ search_entity.image }}" alt=""{% if search_entity.tipo == 'performer' %} width="96" height="120"{% else %} width="160" height="90"{% endif %} decoding="async">
     {% else %}
     <span class="entity-card__initial">{{ search_entity.nombre|slice:":1"|upper }}</span>
     {% endif %}

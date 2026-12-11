@@ -458,6 +458,32 @@ def url_retrato(nombre):
     return RecursoMetadato._meta.get_field("archivo").storage.url(nombre) if nombre else ""
 
 
+def imagenes_entidades(items, *, sfw):
+    """URL de la miniatura de cada entidad: {(tipo, id): url}.
+
+    Retratos de intérpretes y portadas de categorías son contenido explícito y se omiten con SFW;
+    el logo de un estudio no lo es y se muestra siempre, igual que en el directorio de estudios.
+    """
+    from .category_covers import category_cover_urls
+    from .hubs import studio_logos
+
+    por_tipo = {}
+    for item in items:
+        por_tipo.setdefault(item["tipo"], []).append(item)
+    imagenes = {}
+    if not sfw:
+        for item in por_tipo.get("performer", ()):
+            if item["extra"]:
+                imagenes[("performer", item["id"])] = url_retrato(item["extra"])
+        categorias = Categoria.objects.filter(pk__in=[item["id"] for item in por_tipo.get("category", ())])
+        for pk, url in category_cover_urls(categorias).items():
+            imagenes[("category", pk)] = url
+    if por_tipo.get("studio"):
+        for pk, logo in studio_logos([item["id"] for item in por_tipo["studio"]]).items():
+            imagenes[("studio", pk)] = logo.url
+    return imagenes
+
+
 # ---------------------------------------------------------------------------
 # Autocompletado
 # ---------------------------------------------------------------------------
@@ -483,11 +509,12 @@ def _sugerencias(consulta, *, sfw, huella_actual):
         parecidas = _similares(con_reproducciones(_base()), consulta)
         videos = list(parecidas.order_by("-relevancia", "-pk")[:SUGERENCIAS_VIDEOS])
     grupos = entidades_sugeridas(corregida or consulta, huella_actual)
+    imagenes = imagenes_entidades([item for grupo in grupos.values() for item in grupo], sfw=sfw)
 
     def entidad(item):
         return {
             "name": item["nombre"], "url": item["url"], "count": item["total"],
-            "image": "" if sfw or item["tipo"] != "performer" else url_retrato(item["extra"]),
+            "image": imagenes.get((item["tipo"], item["id"]), ""),
         }
 
     return {
@@ -516,7 +543,7 @@ def sugerencias(texto, *, sfw, idioma):
     reparar_faltantes()
     huella_actual = huella()
     resumen = sha256(consulta.original.casefold().encode()).hexdigest()[:32]
-    clave = f"buscador:sugerencias:v1:{huella_actual}:{idioma}:{int(bool(sfw))}:{resumen}"
+    clave = f"buscador:sugerencias:v2:{huella_actual}:{idioma}:{int(bool(sfw))}:{resumen}"
     try:
         guardadas = cache.get(clave)
     except Exception:
