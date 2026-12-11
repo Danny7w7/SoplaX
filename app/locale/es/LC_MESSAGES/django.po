@@ -1113,6 +1113,12 @@ msgid_plural "%(total)s videos"
 msgstr[0] "%(total)s video"
 msgstr[1] "%(total)s videos"
 
+#, python-format
+msgid "%(total)s site"
+msgid_plural "%(total)s sites"
+msgstr[0] "%(total)s sitio"
+msgstr[1] "%(total)s sitios"
+
 msgid "Premium porn videos, completely free in HD"
 msgstr "Videos porno premium, completamente gratis en HD"
 

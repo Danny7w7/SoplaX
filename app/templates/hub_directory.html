@@ -61,15 +61,12 @@
             </span>
           {% endif %}
           <span class="hub-card__body">
-            {% if hub_kind == 'studios' and item.red and item.red.estado == 'aprobado' %}
-              <span class="hub-card__eyebrow">{{ item.red.nombre }}</span>
-            {% endif %}
             <span class="hub-card__title">{{ item.nombre }}</span>
             {% if item.descripcion %}
               <span class="hub-card__excerpt">{{ item.descripcion|truncatechars:96 }}</span>
             {% endif %}
             <span class="hub-card__meta">
-              {% blocktranslate count total=item.video_count %}{{ total }} video{% plural %}{{ total }} videos{% endblocktranslate %}
+              {% blocktranslate count total=item.video_count %}{{ total }} video{% plural %}{{ total }} videos{% endblocktranslate %}{% if hub_kind == 'studios' and item.site_count > 1 %} · {% blocktranslate count total=item.site_count %}{{ total }} site{% plural %}{{ total }} sites{% endblocktranslate %}{% endif %}
             </span>
           </span>
         </a>

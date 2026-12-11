@@ -159,6 +159,40 @@ class SEOPhase2HubTests(TestCase):
         self.assertContains(network_page, self.v1.nombre)
         self.assertContains(network_page, self.studio.get_absolute_url())
 
+    def test_studio_directory_groups_sites_under_their_approved_network(self):
+        sister = Estudio.objects.create(nombre="Amber Site", red=self.network, estado=EstadoRevision.APROBADO)
+        Videos.objects.create(nombre="Amber Scene", video="qa/amber.mp4", visitas=0, estudio=sister)
+        Estudio.objects.create(nombre="Empty Site", red=self.network, estado=EstadoRevision.APROBADO)
+        sub_network = Estudio.objects.create(nombre="Onyx Label", red=self.network, estado=EstadoRevision.APROBADO)
+        deep_site = Estudio.objects.create(nombre="Deep Site", red=sub_network, estado=EstadoRevision.APROBADO)
+        deep_video = Videos.objects.create(nombre="Deep Scene", video="qa/deep.mp4", visitas=0, estudio=deep_site)
+        independent = Estudio.objects.create(nombre="Lone Films", estado=EstadoRevision.APROBADO)
+        Videos.objects.create(nombre="Lone Scene", video="qa/lone.mp4", visitas=0, estudio=independent)
+        pending_network = Estudio.objects.create(nombre="Hidden Network", estado=EstadoRevision.PENDIENTE)
+        orphan = Estudio.objects.create(nombre="Orphan Site", red=pending_network, estado=EstadoRevision.APROBADO)
+        Videos.objects.create(nombre="Orphan Scene", video="qa/orphan.mp4", visitas=0, estudio=orphan)
+
+        response = self.client.get(reverse("studios_index"))
+        cards = {item.nombre: item for item in response.context["items"]}
+        self.assertEqual(set(cards), {"Obsidian Network", "Lone Films", "Orphan Site"})
+        self.assertEqual([item.nombre for item in response.context["items"]][0], "Obsidian Network")
+        self.assertEqual(cards["Obsidian Network"].video_count, 4)
+        self.assertEqual(cards["Obsidian Network"].site_count, 3)
+        self.assertContains(response, "4 videos · 3 sites")
+        self.assertNotContains(response, "Velvet Studios")
+        self.assertNotContains(response, "Hidden Network")
+        self.assertContains(self.client.get("/es/estudios/"), "4 videos · 3 sitios")
+
+        network_page = self.client.get(self.network.get_absolute_url())
+        self.assertEqual(network_page.context["page"].paginator.count, 4)
+        self.assertContains(network_page, deep_video.nombre)
+        links = [name for name, _url in network_page.context["related_links"]]
+        self.assertEqual(links, ["Velvet Studios", "Amber Site", "Deep Site"])
+
+        sub_page = self.client.get(sub_network.get_absolute_url())
+        self.assertEqual(sub_page.context["page"].paginator.count, 1)
+        self.assertEqual([name for name, _url in sub_page.context["related_links"]], ["Obsidian Network", "Deep Site"])
+
     def test_popular_and_latest_ordering(self):
         popular = self.client.get(reverse("popular_videos"))
         latest = self.client.get(reverse("latest_videos"))

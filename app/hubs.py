@@ -344,14 +344,60 @@ def studio_logos(studio_ids):
     return logos
 
 
+def studio_rollup():
+    """Agrupa los estudios aprobados bajo su red aprobada más alta.
+
+    Devuelve ``(studios, top_of)``: ``studios`` mapea cada pk a su estudio, anotado con
+    ``direct_count`` (videos públicos propios) y, en los de nivel superior, con
+    ``video_count`` (propios y de todos sus sitios) y ``site_count`` (sitios con videos).
+    ``top_of`` mapea cada pk a su estudio de nivel superior. Un sitio cuya red no está aprobada queda como independiente.
+    """
+    studios = {
+        studio.pk: studio
+        for studio in Estudio.objects.filter(estado=EstadoRevision.APROBADO)
+        .annotate(direct_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
+        .only("pk", "nombre", "descripcion", "red_id")
+    }
+
+    def top(studio):
+        seen = {studio.pk}
+        while studio.red_id in studios and studio.red_id not in seen:
+            seen.add(studio.red_id)
+            studio = studios[studio.red_id]
+        return studio
+
+    top_of = {pk: top(studio) for pk, studio in studios.items()}
+    for studio in studios.values():
+        studio.video_count = 0
+        studio.site_count = 0
+    for pk, studio in studios.items():
+        root = top_of[pk]
+        root.video_count += studio.direct_count
+        if pk != root.pk and studio.direct_count:
+            root.site_count += 1
+    return studios, top_of
+
+
+def _descendant_ids(root_pk, studios):
+    """El pk del estudio y los de todos los estudios aprobados que cuelgan de él por ``red``."""
+    children = {}
+    for pk, studio in studios.items():
+        children.setdefault(studio.red_id, []).append(pk)
+    found, pending = {root_pk}, [root_pk]
+    while pending:
+        for child in children.get(pending.pop(), ()):
+            if child not in found:
+                found.add(child)
+                pending.append(child)
+    return found
+
+
 @require_safe
 def studios_index(request):
-    items = (
-        Estudio.objects.filter(estado=EstadoRevision.APROBADO)
-        .select_related("red")
-        .annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
-        .filter(video_count__gte=1)
-        .order_by("-video_count", "nombre")
+    studios_by_pk, top_of = studio_rollup()
+    items = sorted(
+        (studio for pk, studio in studios_by_pk.items() if top_of[pk] is studio and studio.video_count >= 1),
+        key=lambda studio: (-studio.video_count, studio.nombre.casefold(), studio.pk),
     )
     page = _paginate(items, request, DIRECTORY_PAGE_SIZE, _("This studios page does not exist."))
     studios = list(page.object_list)
@@ -410,11 +456,9 @@ def studio_detail(request, slug, id):
         query = request.GET.urlencode()
         return HttpResponsePermanentRedirect(f"{base_path}?{query}" if query else base_path)
 
-    videos = ordenar_mas_recientes(
-        con_reproducciones(
-            public_videos_qs().filter(Q(estudio=studio) | Q(estudio__red=studio)).distinct()
-        )
-    )
+    studios_by_pk, _top_of = studio_rollup()
+    member_ids = _descendant_ids(studio.pk, studios_by_pk)
+    videos = ordenar_mas_recientes(con_reproducciones(public_videos_qs().filter(estudio_id__in=member_ids)))
     page = _paginate(videos, request, HUB_PAGE_SIZE, _("This studio page does not exist."))
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
@@ -444,8 +488,12 @@ def studio_detail(request, slug, id):
     related_links = []
     if studio.red and studio.red.estado == EstadoRevision.APROBADO:
         related_links.append((studio.red.nombre, studio.red.get_absolute_url()))
-    for child in studio.sitios.filter(estado=EstadoRevision.APROBADO).order_by("nombre")[:12]:
-        related_links.append((child.nombre, child.get_absolute_url()))
+    sites = sorted(
+        (studios_by_pk[pk] for pk in member_ids if pk != studio.pk and studios_by_pk[pk].direct_count),
+        key=lambda site: (-site.direct_count, site.nombre.casefold(), site.pk),
+    )
+    for site in sites:
+        related_links.append((site.nombre, site.get_absolute_url()))
     breadcrumbs = [
         (_("Home"), reverse("home")),
         (_("Studios"), reverse("studios_index")),
