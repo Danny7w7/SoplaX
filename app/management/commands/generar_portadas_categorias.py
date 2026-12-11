@@ -35,6 +35,15 @@ class Command(BaseCommand):
         if options["limite"]:
             candidates = candidates[: options["limite"]]
 
+        try:
+            self.process(candidates, apply)
+        except KeyboardInterrupt:
+            # Sin traceback: el de FFmpeg incluiría la URL firmada del video.
+            raise CommandError(
+                "Interrumpido. Los fotogramas ya guardados se conservan; vuelve a ejecutar para completar el resto."
+            ) from None
+
+    def process(self, candidates, apply):
         planned = saved = 0
         failures = []
         for video_id in candidates:
@@ -47,7 +56,8 @@ class Command(BaseCommand):
                 if apply:
                     count = generate_video_cover_frames(video_id)
                     saved += count
-                    self.stdout.write(f"Video {video_id}: {count} fotogramas guardados de {total} planeados.")
+                    note = "" if count >= total else " Los faltantes quedan pendientes para la próxima ejecución."
+                    self.stdout.write(f"Video {video_id}: {count} fotogramas guardados de {total} planeados.{note}")
                 else:
                     self.stdout.write(f"Video {video_id}: {new} fotogramas nuevos y {pending} por regenerar.")
             except (CategoryCoverError, DatabaseError) as error:

@@ -245,7 +245,7 @@ Cada tarjeta de `/categories/` muestra una portada que rota cada día sin repeti
 1. **Fotogramas.** Salen de los marcadores aprobados cuyo título coincide con la categoría o con sus *marcadores asociados* de Studio. También cuentan las portadas elegidas a mano en Studio.
 2. **Miniatura de respaldo.** Si la categoría no tiene fotogramas, se usa la miniatura de uno de sus videos públicos.
 
-Se extraen tres fotogramas por marcador, repartidos en su tramo. Se guardan como WebP de 540 px de alto en `upload/portadas-categorias/`, con el mismo almacenamiento público de las miniaturas.
+Se extraen tres fotogramas por marcador, repartidos en su tramo. Se guardan como WebP de 540 px de alto en `upload/portadas-categorias/`, con el mismo almacenamiento público de las miniaturas. FFmpeg extrae un fotograma a la vez, con un solo hilo y con prioridad mínima de CPU y disco (`nice` e `ionice`). Así el sitio conserva sus recursos mientras corre el comando o el `preview_worker`.
 
 Aprobar un marcador encola sus fotogramas en `video_previews`, y el `preview_worker` los procesa. Agregar o restaurar una portada en Studio también los encola. Si se reemplaza el MP4, sus fotogramas se regeneran. Los descartados en Studio no se vuelven a generar.
 

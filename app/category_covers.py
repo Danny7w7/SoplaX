@@ -1,6 +1,7 @@
 """Portadas del directorio de categorías: fotogramas de marcadores, elegidas en Studio y miniaturas de respaldo."""
 import logging
 import random
+import shutil
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -24,10 +25,11 @@ logger = logging.getLogger(__name__)
 FRAME_POSITIONS = (0.25, 0.5, 0.75)
 OPEN_MARKER_SECONDS = 20
 MIN_FRAME_GAP_SECONDS = 2
-FRAMES_PER_COMMAND = 12
 FRAME_HEIGHT = 540
-FRAME_TIMEOUT_SECONDS = 180
-FRAME_JOB_TIMEOUT_SECONDS = 900
+FRAME_TIMEOUT_SECONDS = 60
+FRAME_JOB_TIMEOUT_SECONDS = 3600
+FRAME_URL_SECONDS = 300
+MAX_CONSECUTIVE_FAILURES = 3
 QUEUE_DEDUP_SECONDS = 30
 
 
@@ -92,45 +94,58 @@ def marker_frame_seconds(start, end, duration):
     return seconds
 
 
-def frames_command(source, seconds, directory, *, remote=False):
-    """Un solo FFmpeg que busca cada segundo y escribe un PNG por fotograma."""
-    command = ["ffmpeg", "-nostdin", "-v", "error", "-y"]
-    for second in seconds:
-        command += [*mp4_input_options(remote=remote), "-ss", str(second), "-i", str(source)]
-    for index, _second in enumerate(seconds):
-        command += [
-            "-map", f"{index}:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
-            "-vf", f"scale=-2:{FRAME_HEIGHT}", "-f", "image2", "-c:v", "png",
-            str(Path(directory) / f"{index}.png"),
-        ]
-    return command
+def low_priority_prefix():
+    """Baja la prioridad de CPU y disco de FFmpeg para que la web siempre tenga recursos."""
+    prefix = []
+    if shutil.which("nice"):
+        prefix += ["nice", "-n", "19"]
+    if shutil.which("ionice"):
+        prefix += ["ionice", "-c", "3", "-t"]
+    return prefix
 
 
-def extract_frames(source, seconds, *, remote=False):
-    """Devuelve {segundo: bytes WebP}. Omite los segundos cuyo fotograma no se pudo leer."""
-    frames = {}
-    for offset in range(0, len(seconds), FRAMES_PER_COMMAND):
-        chunk = seconds[offset:offset + FRAMES_PER_COMMAND]
-        with TemporaryDirectory(prefix="soplax-portadas-") as directory:
+def frame_command(source, second, output_path, *, remote=False):
+    """FFmpeg de un solo hilo que busca el segundo indicado y escribe un PNG."""
+    return [
+        *low_priority_prefix(),
+        "ffmpeg", "-nostdin", "-v", "error", "-y",
+        *mp4_input_options(remote=remote), "-threads", "1", "-ss", str(second), "-i", str(source),
+        "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
+        "-filter_threads", "1", "-vf", f"scale=-2:{FRAME_HEIGHT}", "-threads", "1",
+        "-f", "image2", "-c:v", "png", str(output_path),
+    ]
+
+
+def extract_frames(get_source, seconds, *, remote=False):
+    """Extrae los fotogramas de uno en uno y entrega (segundo, bytes WebP) apenas cada uno está listo.
+
+    `get_source` devuelve la ruta o una URL firmada recién creada, para que no venza en videos largos.
+    Un fotograma que falla se omite y queda pendiente para la próxima ejecución.
+    """
+    failures = successes = 0
+    with TemporaryDirectory(prefix="soplax-portadas-") as directory:
+        for second in seconds:
+            if failures >= MAX_CONSECUTIVE_FAILURES and not successes:
+                raise CategoryCoverError("No se pudieron extraer los fotogramas del MP4.")
+            path = Path(directory) / f"{second}.png"
             try:
                 subprocess.run(
-                    frames_command(source, chunk, directory, remote=remote),
+                    frame_command(get_source(), second, path, remote=remote),
                     check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=FRAME_TIMEOUT_SECONDS,
                 )
+                content = thumbnail_webp_content(path.read_bytes())
             except FileNotFoundError:
                 raise CategoryCoverError("ffmpeg no está disponible para extraer fotogramas.") from None
-            except subprocess.TimeoutExpired:
-                raise CategoryCoverError("Se agotó el tiempo para extraer los fotogramas.") from None
-            except (OSError, subprocess.CalledProcessError):
+            except (OSError, ValueError, subprocess.SubprocessError):
                 # La salida de FFmpeg puede incluir la URL firmada de S3. Solo se informa un mensaje fijo.
-                raise CategoryCoverError("No se pudieron extraer los fotogramas del MP4.") from None
-            for index, second in enumerate(chunk):
-                path = Path(directory) / f"{index}.png"
-                try:
-                    frames[second] = thumbnail_webp_content(path.read_bytes())
-                except (OSError, ValueError):
-                    logger.warning("El fotograma del segundo %s no se pudo convertir.", second)
-    return frames
+                failures += 1
+                logger.warning("No se pudo extraer el fotograma del segundo %s.", second)
+                continue
+            finally:
+                path.unlink(missing_ok=True)
+            failures = 0
+            successes += 1
+            yield second, content
 
 
 def discard_cover_file(name):
@@ -210,20 +225,28 @@ def generate_video_cover_frames(video_id):
     )
     if not pending:
         return 0
+    storage = Videos._meta.get_field("video").storage
+
+    def get_source():
+        try:
+            return stored_video_source(storage, video_key, expire=FRAME_URL_SECONDS)[0]
+        except VideoDurationError as error:
+            raise CategoryCoverError(str(error)) from None
+
     try:
-        source, remote = stored_video_source(
-            Videos._meta.get_field("video").storage, video_key, expire=FRAME_JOB_TIMEOUT_SECONDS,
-        )
+        remote = stored_video_source(storage, video_key, expire=FRAME_URL_SECONDS)[1]
     except VideoDurationError as error:
         raise CategoryCoverError(str(error)) from None
-
-    seconds = sorted({cover.segundo for cover in pending if duration is None or cover.segundo < duration})
-    frames = extract_frames(source, seconds, remote=remote)
-    saved = 0
+    by_second = {}
     for cover in pending:
-        content = frames.get(cover.segundo)
-        if content and _store_frame(cover, content, video_key, using):
-            saved += 1
+        if duration is None or cover.segundo < duration:
+            by_second.setdefault(cover.segundo, []).append(cover)
+    saved = 0
+    # Cada fotograma se guarda apenas se extrae: una interrupción no pierde el trabajo hecho.
+    for second, content in extract_frames(get_source, sorted(by_second), remote=remote):
+        for cover in by_second[second]:
+            if _store_frame(cover, content, video_key, using):
+                saved += 1
     return saved
 
 

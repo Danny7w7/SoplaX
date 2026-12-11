@@ -11,7 +11,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from ..category_covers import (
-    category_aliases, category_cover_urls, frames_command, generate_video_cover_frames, marker_frame_seconds,
+    category_aliases, category_cover_urls, frame_command, generate_video_cover_frames, marker_frame_seconds,
     marker_keys, video_cover_plan,
 )
 from ..models import Categoria, EstadoRevision, MarcadorVideo, PortadaCategoria, Usuario, Videos
@@ -35,15 +35,18 @@ class FramePlanningTests(SimpleTestCase):
         self.assertEqual(marker_keys(category), {"standingdoggystyle", "doggystyle", "pronebone"})
         self.assertEqual(marker_keys(Categoria(nombre="Trío")), {"trio"})
 
-    def test_frames_command_seeks_each_second_and_writes_one_png_each(self):
-        command = frames_command("https://cdn.example/v.mp4", [12, 40], "/tmp/out", remote=True)
-        self.assertEqual(command[:5], ["ffmpeg", "-nostdin", "-v", "error", "-y"])
-        self.assertEqual(command.count("-i"), 2)
-        self.assertIn("12", command)
-        self.assertIn("40", command)
-        self.assertEqual(command.count("-frames:v"), 2)
-        self.assertIn(str(Path("/tmp/out") / "1.png"), command)
+    def test_frame_command_is_single_threaded_and_low_priority(self):
+        with patch("app.category_covers.shutil.which", return_value="/usr/bin/tool"):
+            command = frame_command("https://cdn.example/v.mp4", 40, "/tmp/out/40.png", remote=True)
+        self.assertEqual(command[:5], ["nice", "-n", "19", "ionice", "-c"])
+        self.assertEqual(command.count("-i"), 1)
+        self.assertEqual(command[command.index("-ss") + 1], "40")
+        self.assertLess(command.index("-threads"), command.index("-i"))
+        self.assertEqual(command.count("-threads"), 2)
         self.assertIn("https,tls,tcp", command)
+        self.assertEqual(command[-1], "/tmp/out/40.png")
+        with patch("app.category_covers.shutil.which", return_value=None):
+            self.assertEqual(frame_command("/v.mp4", 1, "/o.png")[0], "ffmpeg")
 
 
 class CoverStorageTestCase(TestCase):
@@ -86,8 +89,25 @@ class CoverStorageTestCase(TestCase):
         return cover
 
 
-def fake_frames(source, seconds, *, remote=False):
-    return {second: WEBP for second in seconds}
+def fake_frames(get_source, seconds, *, remote=False):
+    get_source()
+    for second in seconds:
+        yield second, WEBP
+
+
+def fake_ffmpeg(failing=()):
+    """Simula FFmpeg: escribe un PNG en la ruta de salida o falla en los segundos indicados."""
+    from subprocess import CalledProcessError
+
+    from PIL import Image
+
+    def run(command, **kwargs):
+        second = int(command[command.index("-ss") + 1])
+        if second in failing:
+            raise CalledProcessError(1, command)
+        Image.new("RGB", (32, 18), "purple").save(command[-1], "PNG")
+
+    return run
 
 
 class GenerationTests(CoverStorageTestCase):
@@ -179,6 +199,45 @@ class GenerationTests(CoverStorageTestCase):
         call_command("generar_portadas_categorias", "--aplicar", stdout=out)
         self.assertIn("Aplicado: 3 fotogramas guardados de 3 planeados", out.getvalue())
         self.assertEqual(PortadaCategoria.objects.exclude(imagen="").count(), 3)
+
+    @patch("app.category_covers.subprocess.run", side_effect=fake_ffmpeg(failing={130}))
+    def test_partial_runs_keep_saved_frames_and_interrupts_end_cleanly(self, run):
+        from django.core.management.base import CommandError
+
+        video = self.create_video("Scene Six")
+        self.approved_marker(video, "Riding", 100, 160)
+        out = StringIO()
+        with self.assertLogs("app.category_covers", "WARNING"):
+            call_command("generar_portadas_categorias", "--aplicar", stdout=out)
+        self.assertIn("2 fotogramas guardados de 3 planeados. Los faltantes quedan pendientes", out.getvalue())
+        self.assertEqual(video_cover_plan(video.pk), (0, 1))
+
+        run.side_effect = KeyboardInterrupt
+        with self.assertRaisesMessage(CommandError, "Interrumpido. Los fotogramas ya guardados se conservan"):
+            call_command("generar_portadas_categorias", "--aplicar", stdout=StringIO())
+
+
+class ExtractionFailureTests(SimpleTestCase):
+    def test_a_failing_frame_is_skipped_and_the_rest_are_extracted(self):
+        from ..category_covers import extract_frames
+
+        sources = []
+        with patch("app.category_covers.subprocess.run", side_effect=fake_ffmpeg(failing={20})), \
+                self.assertLogs("app.category_covers", "WARNING"):
+            frames = dict(extract_frames(lambda: sources.append(1) or "/v.mp4", [10, 20, 30]))
+        self.assertEqual(sorted(frames), [10, 30])
+        self.assertTrue(all(content.startswith(b"RIFF") for content in frames.values()))
+        self.assertEqual(len(sources), 3)
+
+    def test_a_broken_source_stops_after_three_consecutive_failures(self):
+        from ..category_covers import CategoryCoverError, extract_frames
+
+        run = fake_ffmpeg(failing={1, 2, 3, 4, 5})
+        with patch("app.category_covers.subprocess.run", side_effect=run) as mocked, \
+                self.assertLogs("app.category_covers", "WARNING"), \
+                self.assertRaisesMessage(CategoryCoverError, "No se pudieron extraer"):
+            list(extract_frames(lambda: "/v.mp4", [1, 2, 3, 4, 5]))
+        self.assertEqual(mocked.call_count, 3)
 
 
 class SelectionTests(CoverStorageTestCase):
