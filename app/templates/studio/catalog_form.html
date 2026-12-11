@@ -1,7 +1,10 @@
 {% extends "studio/base.html" %}
-{% load studio %}
+{% load static studio %}
 
 {% block studio_title %}{% if item %}Editar {{ item.nombre }}{% else %}Agregar {{ kind.plural|lower }}{% endif %}{% endblock %}
+
+{% block studio_styles %}{% if cover_form %}<link rel="stylesheet" href="{% static 'css/pages/studio-covers.css' %}">{% endif %}{% endblock %}
+{% block scripts %}{% if cover_form %}<script src="{% static 'js/category-covers.js' %}" defer></script>{% endif %}{% endblock %}
 
 {% block studio_content %}
 <header class="studio-head">
@@ -26,6 +29,14 @@
     {% if form.alias_marcadores %}
       {% include "studio/partials/field.html" with field=form.alias_marcadores only %}
       <datalist id="marcadores-sugeridos">{% for title in marker_suggestions %}<option value="{{ title }}">{% endfor %}</datalist>
+      {% if alias_candidates %}
+      <div class="studio-covers__suggest">
+        <p class="field__help">Marcadores parecidos que aún no la ilustran:</p>
+        <ul class="studio-chips" role="list">
+          {% for title in alias_candidates %}<li><button class="studio-chip" type="button" data-alias-add="{{ title }}" aria-label="Agregar «{{ title }}» a los marcadores asociados">+ {{ title }}</button></li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
     {% endif %}
   {% else %}
     {% include "studio/partials/field.html" with field=form.nombres only %}
@@ -40,11 +51,18 @@
 <section class="studio-card studio-covers" id="portadas" aria-labelledby="portadas-titulo">
   <div class="studio-card__head">
     <h2 class="studio-card__title" id="portadas-titulo">Portadas del directorio</h2>
+    {% if unverified_count %}
+    <form method="post" action="{% url 'studio_category_covers_approve_all' item.pk %}">
+      {% csrf_token %}
+      <button class="button button--secondary button--sm" type="submit">{% studio_icon "check" %}Aprobar {{ unverified_count }} por verificar</button>
+    </form>
+    {% endif %}
   </div>
   <p class="studio-card__empty">
-    Rotan cada día en el directorio de categorías. Se usan los fotogramas de los marcadores
-    {% if matched_titles %}<strong>{{ matched_titles|join:", " }}</strong>{% else %}asociados{% endif %}
-    y las portadas que elijas aquí. Si no hay ninguna, se muestra la miniatura de un video de la categoría.
+    Rotan cada día en el directorio. Si la categoría tiene portadas aprobadas, solo se muestran esas; si no, se usan los
+    fotogramas automáticos de los marcadores
+    {% if matched_titles %}<strong>{{ matched_titles|join:", " }}</strong>{% else %}asociados{% endif %}.
+    Sin ninguna, se muestra la miniatura de un video de la categoría.
   </p>
 
   {% if covers %}
@@ -53,40 +71,84 @@
     <li class="studio-covers__item{% if cover.item.descartada %} is-discarded{% endif %}">
       <div class="studio-covers__thumb">
         {% if cover.item.imagen and not cover.stale %}
-          <img src="{{ cover.item.imagen.url }}" alt="Fotograma de {{ cover.item.video.nombre }} en {{ cover.momento }}" width="320" height="180" loading="lazy" decoding="async">
+          <img src="{{ cover.item.imagen.url }}" alt="Portada de {{ cover.item.video.nombre }}{% if cover.item.origen != 'miniatura' %} en {{ cover.momento }}{% endif %}" width="320" height="180" loading="lazy" decoding="async">
         {% else %}
           <span class="studio-covers__pending">Generando…</span>
         {% endif %}
       </div>
       <div class="studio-covers__copy">
         <div class="studio-badges">
-          {% if cover.item.origen == "manual" %}<span class="studio-badge studio-badge--accent">Elegida</span>{% else %}<span class="studio-badge">{{ cover.item.marcador.titulo }}</span>{% endif %}
-          {% if cover.item.descartada %}<span class="studio-badge studio-badge--muted">Descartada</span>{% endif %}
+          {% if cover.item.origen == "manual" %}<span class="studio-badge studio-badge--accent">Elegida</span>
+          {% elif cover.item.origen == "miniatura" %}<span class="studio-badge studio-badge--accent">Miniatura</span>
+          {% else %}<span class="studio-badge">{{ cover.item.marcador.titulo }}</span>{% endif %}
+          {% if cover.item.descartada %}<span class="studio-badge studio-badge--muted">Descartada</span>
+          {% elif cover.item.verificada %}<span class="studio-badge studio-badge--success">Aprobada</span>
+          {% elif cover.item.imagen %}<span class="studio-badge studio-badge--warning">Por verificar</span>{% endif %}
         </div>
-        <span class="studio-covers__meta">{{ cover.momento }} · {{ cover.item.video.nombre }}</span>
+        <span class="studio-covers__meta">{% if cover.item.origen != "miniatura" %}{{ cover.momento }} · {% endif %}{{ cover.item.video.nombre }}</span>
       </div>
-      <form method="post" action="{% url 'studio_category_cover_toggle' cover.item.pk %}">
-        {% csrf_token %}
-        <input type="hidden" name="categoria" value="{{ item.pk }}">
-        <button class="button button--ghost button--sm" type="submit">{% if cover.item.descartada %}Restaurar{% else %}Descartar{% endif %}</button>
-      </form>
+      <div class="studio-covers__actions">
+        {% if cover.item.descartada %}
+          {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="restaurar" label="Restaurar" only %}
+        {% else %}
+          {% if not cover.item.verificada and cover.item.imagen %}
+            {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="aprobar" label="Aprobar" only %}
+          {% endif %}
+          {% include "studio/partials/cover_action.html" with cover=cover.item category=item accion="descartar" label="Descartar" only %}
+        {% endif %}
+      </div>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="studio-card__empty">Todavía no hay fotogramas para esta categoría.</p>
+  <p class="studio-card__empty">Todavía no hay portadas para esta categoría.</p>
   {% endif %}
 
-  <form class="studio-covers__add form" method="post" action="{% url 'studio_category_cover_add' item.pk %}">
+  <form class="studio-covers__add form" method="post" action="{% url 'studio_category_cover_add' item.pk %}" data-cover-picker>
     {% csrf_token %}
     <h3 class="studio-covers__subtitle">Elegir una portada</h3>
     {% if cover_form.non_field_errors %}
     <div class="form-alert" role="alert">{% for error in cover_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
     {% endif %}
+    <fieldset class="studio-covers__tipo">
+      <legend class="field__label">{{ cover_form.tipo.label }}</legend>
+      <div class="studio-segmented">
+        {% for option in cover_form.tipo %}
+        <label class="studio-segmented__item studio-covers__option">{{ option.tag }}<span>{{ option.choice_label }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    {% if moments %}
+    <div class="studio-covers__suggest" data-cover-moments>
+      <p class="field__label">Momentos sugeridos por los marcadores</p>
+      <ul class="studio-chips" role="list">
+        {% for moment in moments %}
+        <li>
+          <button class="studio-chip{% if moment.coincide %} studio-chip--match{% endif %}" type="button"
+                  data-cover-moment data-video="{{ moment.video }}" data-second="{{ moment.segundo }}">
+            {{ moment.titulo }} · {{ moment.momento }}<span class="studio-chip__meta">{{ moment.video_nombre }}</span>
+          </button>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
     <div class="studio-covers__fields">
       {% include "studio/partials/field.html" with field=cover_form.video only %}
-      {% include "studio/partials/field.html" with field=cover_form.momento only %}
+      <div data-cover-time-field>{% include "studio/partials/field.html" with field=cover_form.momento only %}</div>
     </div>
+
+    <div class="studio-covers__preview" data-cover-preview hidden>
+      <div class="studio-covers__stage">
+        <video muted playsinline preload="metadata" disablepictureinpicture disableremoteplayback data-cover-preview-video></video>
+        <img alt="Vista previa de la portada" data-cover-preview-image hidden>
+      </div>
+      <input class="studio-covers__scrub" type="range" min="0" max="0" step="1" value="0" data-cover-scrub aria-label="Elegir el momento del fotograma">
+      <p class="studio-covers__status" data-cover-preview-status aria-live="polite"></p>
+    </div>
+
     <div class="studio-form__actions">
       <button class="button button--primary" type="submit">Agregar portada</button>
     </div>

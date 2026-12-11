@@ -25,7 +25,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_safe
 
 from .category_covers import (
-    approved_marker_titles, category_aliases, marker_keys, queue_video_cover_frames, studio_category_covers,
+    CategoryCoverError, alias_candidates, approved_marker_titles, category_aliases, category_cover_status,
+    copy_video_thumbnail, discard_cover_file, marker_keys, marker_moments, queue_video_cover_frames,
+    studio_category_covers,
 )
 from .forms import AccountSetPasswordForm
 from .metadata_models import nombre_normalizado
@@ -226,6 +228,19 @@ class CatalogItemForm(forms.Form):
         return slug
 
 
+def category_cover_overview():
+    """Estados de portada de las categorías con videos públicos y los totales de las alertas."""
+    public_ids = Videos.objects.publicos().exclude(video="").values("pk")
+    visible = list(Categoria.objects.filter(videos__in=public_ids).distinct())
+    statuses = category_cover_status(visible)
+    missing = [category.pk for category in visible if category.pk not in statuses]
+    return statuses, {
+        "pending": sum(1 for _verified, pending in statuses.values() if pending),
+        "missing": len(missing),
+        "missing_ids": missing,
+    }
+
+
 def create_catalog_items(model, names):
     """Crea los nombres que no existan (sin distinguir mayúsculas) y devuelve (creados, omitidos)."""
     matches = reduce(operator.or_, (Q(nombre__iexact=name) for name in names))
@@ -277,8 +292,21 @@ def catalog_list(request, kind):
             ).count()
     if query:
         items = items.filter(nombre__icontains=query)
+    cover_alerts, cover_filter = None, ""
+    if kind.model is Categoria:
+        statuses, cover_alerts = category_cover_overview()
+        cover_filter = request.GET.get("portadas", "")
+        if cover_filter == "por-verificar":
+            items = items.filter(pk__in=[pk for pk, (_v, pending) in statuses.items() if pending])
+        elif cover_filter == "sin-portada":
+            items = items.filter(pk__in=cover_alerts["missing_ids"])
+        else:
+            cover_filter = ""
     items = items.order_by("-total_videos", "nombre") if order == "videos" else items.order_by("nombre")
     page = Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
+    if cover_alerts is not None:
+        for item in page.object_list:
+            item.cover_status = statuses.get(item.pk)
     return render(
         request,
         "studio/catalog_list.html",
@@ -291,6 +319,8 @@ def catalog_list(request, kind):
             "estado": estado,
             "actor_states": actor_states,
             "publishable_basic": publishable_basic,
+            "cover_alerts": cover_alerts,
+            "cover_filter": cover_filter,
             "total": kind.model.objects.count(),
             "quick_form": CatalogNamesForm(),
             "can_add": has_model_perm(request.user, "add", kind.model),
@@ -387,15 +417,38 @@ def video_choice_label(video):
     return f"{video.nombre} · {duration}"
 
 
+class CoverVideoSelect(forms.Select):
+    """Opciones con la fuente del video y su miniatura para la vista previa en vivo."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        video = getattr(value, "instance", None)
+        if video is not None:
+            try:
+                option["attrs"]["data-src"] = video.video.url if video.video else ""
+                option["attrs"]["data-thumb"] = video.miniatura.url if video.miniatura else ""
+            except Exception:
+                logger.warning("No se pudo preparar la vista previa del video %s.", video.pk)
+            if video.duracion_segundos:
+                option["attrs"]["data-duration"] = video.duracion_segundos
+        return option
+
+
 class CategoryCoverForm(forms.Form):
+    TIPOS = (("fotograma", "Fotograma del video"), ("miniatura", "Miniatura del video"))
+
+    tipo = forms.ChoiceField(label="Tipo de portada", choices=TIPOS, initial="fotograma", widget=forms.RadioSelect)
     video = forms.ModelChoiceField(
         label="Video", queryset=Videos.objects.none(), empty_label="Selecciona un video",
-        widget=forms.Select(attrs={"class": "input"}),
+        widget=CoverVideoSelect(attrs={"class": "input", "data-cover-video": ""}),
     )
     momento = forms.CharField(
-        label="Momento", max_length=12,
+        label="Momento", max_length=12, required=False,
         help_text="Minuto y segundo del fotograma, por ejemplo 12:34.",
-        widget=forms.TextInput(attrs={"class": "input", "inputmode": "numeric", "placeholder": "12:34", "autocomplete": "off"}),
+        widget=forms.TextInput(attrs={
+            "class": "input", "inputmode": "numeric", "placeholder": "12:34", "autocomplete": "off",
+            "data-cover-time": "",
+        }),
     )
 
     def __init__(self, *args, category, **kwargs):
@@ -405,8 +458,14 @@ class CategoryCoverForm(forms.Form):
 
     def clean(self):
         data = super().clean()
-        video, raw = data.get("video"), data.get("momento")
-        if raw is None:
+        video, raw = data.get("video"), (data.get("momento") or "").strip()
+        if data.get("tipo") == "miniatura":
+            if video and not video.miniatura:
+                self.add_error("video", "Este video no tiene miniatura.")
+            data["segundo"] = 0
+            return data
+        if not raw:
+            self.add_error("momento", "Escribe el momento del fotograma.")
             return data
         second = parse_timestamp(raw)
         if second is None:
@@ -420,19 +479,28 @@ class CategoryCoverForm(forms.Form):
 
 def category_cover_context(category, cover_form=None):
     keys = marker_keys(category)
-    suggestions = approved_marker_titles()
+    titles = approved_marker_titles()
+    covers = [
+        {
+            "item": cover,
+            "momento": f"{cover.segundo // 60}:{cover.segundo % 60:02d}",
+            "stale": (
+                bool(cover.imagen) and cover.origen != PortadaCategoria.Origen.MINIATURA
+                and cover.archivo_video != cover.video.video.name
+            ),
+        }
+        for cover in studio_category_covers(category)
+    ]
     return {
-        "covers": [
-            {
-                "item": cover,
-                "momento": f"{cover.segundo // 60}:{cover.segundo % 60:02d}",
-                "stale": bool(cover.imagen) and cover.archivo_video != cover.video.video.name,
-            }
-            for cover in studio_category_covers(category)
-        ],
+        "covers": covers,
+        "unverified_count": sum(
+            1 for cover in covers if cover["item"].imagen and not cover["item"].verificada and not cover["item"].descartada
+        ),
         "cover_form": cover_form or CategoryCoverForm(category=category),
-        "matched_titles": [title for title, _total in suggestions if nombre_normalizado(title) in keys],
-        "marker_suggestions": [title for title, _total in suggestions][:200],
+        "matched_titles": [title for title, _total in titles if nombre_normalizado(title) in keys],
+        "marker_suggestions": [title for title, _total in titles][:200],
+        "alias_candidates": alias_candidates(category, titles),
+        "moments": marker_moments(category),
     }
 
 
@@ -445,23 +513,40 @@ def category_cover_add(request, pk):
     edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category.pk})
     if form.is_valid():
         video, second = form.cleaned_data["video"], form.cleaned_data["segundo"]
+        thumbnail = form.cleaned_data["tipo"] == "miniatura"
+        origen = PortadaCategoria.Origen.MINIATURA if thumbnail else PortadaCategoria.Origen.MANUAL
+        stored = ""
         try:
             with transaction.atomic():
                 cover, created = PortadaCategoria.objects.get_or_create(
-                    origen=PortadaCategoria.Origen.MANUAL, categoria=category, video=video, segundo=second,
+                    origen=origen, categoria=category, video=video, segundo=second,
+                    defaults={"verificada": True},
                 )
-                if not created and cover.descartada:
-                    cover.descartada = False
-                    cover.save(update_fields=["descartada"])
-                queue_video_cover_frames(video.pk)
+                changes = []
+                if cover.descartada or not cover.verificada:
+                    cover.descartada, cover.verificada = False, True
+                    changes += ["descartada", "verificada"]
+                if thumbnail and not cover.imagen:
+                    stored = copy_video_thumbnail(cover)
+                    changes.append("imagen")
+                if changes:
+                    cover.save(update_fields=changes)
+                if not thumbnail:
+                    queue_video_cover_frames(video.pk)
+        except CategoryCoverError as error:
+            messages.error(request, str(error))
         except DatabaseError:
+            if stored:
+                discard_cover_file(stored)
             logger.exception("No se pudo agregar la portada de la categoría %s.", pk)
             messages.error(request, "No se pudo agregar la portada. Vuelve a intentarlo.")
         else:
-            if created:
-                messages.success(request, f"Se agregó la portada de «{video.nombre}». El fotograma se genera en segundo plano.")
+            if not created:
+                messages.info(request, "Esa portada ya estaba agregada; quedó aprobada.")
+            elif thumbnail:
+                messages.success(request, f"Se agregó la miniatura de «{video.nombre}» como portada.")
             else:
-                messages.info(request, "Esa portada ya estaba agregada.")
+                messages.success(request, f"Se agregó el fotograma de «{video.nombre}». Se genera en segundo plano.")
         return redirect(f"{edit_url}#portadas")
     kind = get_catalog_kind("categorias")
     context = {
@@ -474,27 +559,55 @@ def category_cover_add(request, pk):
     return render(request, "studio/catalog_form.html", context, status=400)
 
 
+COVER_ACTIONS = {
+    "aprobar": ({"verificada": True, "descartada": False}, "Se aprobó la portada."),
+    "descartar": ({"verificada": False, "descartada": True}, "Se descartó la portada; ya no aparecerá en el directorio."),
+    "restaurar": ({"verificada": True, "descartada": False}, "Se restauró y aprobó la portada."),
+}
+
+
 @require_http_methods(["POST"])
 @studio_required
-def category_cover_toggle(request, pk):
+def category_cover_action(request, pk):
     require_model_perm(request.user, "change", Categoria)
     cover = get_object_or_404(PortadaCategoria, pk=pk)
     category_id = _positive_int_value(request.POST.get("categoria"))
     if category_id is None or not Categoria.objects.filter(pk=category_id).exists():
         raise Http404("Esta categoría no existe.")
-    cover.descartada = not cover.descartada
+    action = COVER_ACTIONS.get(request.POST.get("accion", ""))
+    if action is None:
+        raise Http404("Esta acción no existe.")
+    changes, message = action
     try:
-        cover.save(update_fields=["descartada"])
+        PortadaCategoria.objects.filter(pk=cover.pk).update(**changes)
     except DatabaseError:
         logger.exception("No se pudo cambiar la portada %s.", pk)
         messages.error(request, "No se pudo cambiar la portada. Vuelve a intentarlo.")
     else:
-        if cover.descartada:
-            messages.success(request, "Se descartó la portada; ya no aparecerá en el directorio.")
-        else:
+        if not changes["descartada"] and cover.origen != PortadaCategoria.Origen.MINIATURA:
             queue_video_cover_frames(cover.video_id)
-            messages.success(request, "Se restauró la portada.")
+        messages.success(request, message)
     edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category_id})
+    return redirect(f"{edit_url}#portadas")
+
+
+@require_http_methods(["POST"])
+@studio_required
+def category_covers_approve_all(request, pk):
+    require_model_perm(request.user, "change", Categoria)
+    category = get_object_or_404(Categoria, pk=pk)
+    ids = [
+        cover.pk for cover in studio_category_covers(category)
+        if cover.imagen and not cover.verificada and not cover.descartada
+    ]
+    try:
+        approved = PortadaCategoria.objects.filter(pk__in=ids).update(verificada=True)
+    except DatabaseError:
+        logger.exception("No se pudieron aprobar las portadas de la categoría %s.", pk)
+        messages.error(request, "No se pudieron aprobar las portadas. Vuelve a intentarlo.")
+    else:
+        messages.success(request, f"Se aprobaron {approved} portada{'' if approved == 1 else 's'}.")
+    edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category.pk})
     return redirect(f"{edit_url}#portadas")
 
 

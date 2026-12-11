@@ -187,6 +187,7 @@ class PortadaCategoria(models.Model):
     class Origen(models.TextChoices):
         MARCADOR = "marcador", "Marcador"
         MANUAL = "manual", "Elegida en Studio"
+        MINIATURA = "miniatura", "Miniatura del video"
 
     origen = models.CharField(max_length=10, choices=Origen)
     video = models.ForeignKey("Videos", on_delete=models.CASCADE, related_name="portadas_categoria")
@@ -202,6 +203,9 @@ class PortadaCategoria(models.Model):
         upload_to=ruta_portada_categoria, storage=almacenamiento_medios_publicos, blank=True, max_length=150,
     )
     descartada = models.BooleanField(default=False, db_index=True)
+    verificada = models.BooleanField(
+        default=False, db_index=True, help_text="Revisada y aprobada en Studio.",
+    )
     creada = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -212,12 +216,12 @@ class PortadaCategoria(models.Model):
             models.CheckConstraint(
                 condition=(
                     Q(origen="marcador", marcador__isnull=False, categoria__isnull=True)
-                    | Q(origen="manual", marcador__isnull=True, categoria__isnull=False)
+                    | Q(origen__in=["manual", "miniatura"], marcador__isnull=True, categoria__isnull=False)
                 ),
-                name="portada_categoria_origen_valido",
+                name="portada_categoria_origen_valido_v2",
             ),
             models.UniqueConstraint(fields=["marcador", "segundo"], name="portada_marcador_segundo_unica"),
-            models.UniqueConstraint(fields=["categoria", "video", "segundo"], name="portada_manual_unica"),
+            models.UniqueConstraint(fields=["categoria", "video", "segundo", "origen"], name="portada_elegida_unica"),
         ]
 
     def __str__(self):

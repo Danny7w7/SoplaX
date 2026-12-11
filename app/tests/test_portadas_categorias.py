@@ -272,6 +272,22 @@ class SelectionTests(CoverStorageTestCase):
             self.assertIn("Miniaturas", urls[blonde.pk])
             self.assertNotIn(hidden.imagen.name, urls[anal.pk])
 
+    def test_verified_covers_replace_automatic_ones_once_any_exists(self):
+        video = self.create_video("Verified Scene")
+        other = self.create_video("Other Scene")
+        category = Categoria.objects.create(nombre="Riding")
+        video.categorias.add(category)
+        other.categorias.add(category)
+        marker = self.approved_marker(video, "Riding", 10, 40)
+        automatic = {self.frame(video, marker=marker, second=s).imagen.name for s in (15, 20, 25)}
+        for day in range(1, 6):
+            with patch("app.category_covers.timezone.localdate", return_value=date(2026, 12, day)):
+                self.assertIn(category_cover_urls([category])[category.pk].removeprefix("/media/"), automatic)
+        approved = self.frame(video, marker=marker, second=30, verificada=True)
+        for day in range(1, 6):
+            with patch("app.category_covers.timezone.localdate", return_value=date(2026, 12, day)):
+                self.assertEqual(category_cover_urls([category])[category.pk], f"/media/{approved.imagen.name}")
+
     def test_directory_renders_frame_covers(self):
         video = self.create_video("Directory Scene")
         other = self.create_video("Second Scene")
@@ -304,7 +320,7 @@ class StudioCoverTests(CoverStorageTestCase):
         self.assertContains(response, 'value="anal-hd"')
         self.assertContains(response, "Texto SEO.")
         self.assertContains(response, '<option value="Anal">')
-        self.assertContains(response, f'<option value="{self.video.pk}">Studio Scene · 10:00</option>', html=True)
+        self.assertRegex(response.content.decode(), rf'<option value="{self.video.pk}"[^>]*>Studio Scene · 10:00</option>')
 
         response = self.client.post(self.edit_url, {
             "nombre": "Anal", "slug": "anal-hd", "descripcion": "Texto SEO.",
@@ -319,32 +335,110 @@ class StudioCoverTests(CoverStorageTestCase):
     def test_add_manual_cover_validates_time_and_queues_generation(self):
         add_url = reverse("studio_category_cover_add", kwargs={"pk": self.category.pk})
         with patch("app.studio.queue_video_cover_frames") as queue:
-            response = self.client.post(add_url, {"video": self.video.pk, "momento": "8:34"})
+            response = self.client.post(add_url, {"tipo": "fotograma", "video": self.video.pk, "momento": "8:34"})
         self.assertRedirects(response, f"{self.edit_url}#portadas")
         cover = PortadaCategoria.objects.get()
         self.assertEqual((cover.origen, cover.categoria, cover.segundo), ("manual", self.category, 514))
+        self.assertTrue(cover.verificada)
         queue.assert_called_once_with(self.video.pk)
 
-        for momento in ("10:00", "1:75", "abc"):
+        for momento in ("10:00", "1:75", "abc", ""):
             with self.subTest(momento=momento), patch("app.studio.queue_video_cover_frames"):
-                response = self.client.post(add_url, {"video": self.video.pk, "momento": momento})
+                response = self.client.post(add_url, {"tipo": "fotograma", "video": self.video.pk, "momento": momento})
                 self.assertEqual(response.status_code, 400)
         outsider = self.create_video("Outside Scene")
-        response = self.client.post(add_url, {"video": outsider.pk, "momento": "1:00"})
+        response = self.client.post(add_url, {"tipo": "fotograma", "video": outsider.pk, "momento": "1:00"})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(PortadaCategoria.objects.count(), 1)
 
-    def test_toggle_discards_and_restores(self):
-        cover = self.frame(self.video, category=self.category, second=30)
-        toggle = reverse("studio_category_cover_toggle", kwargs={"pk": cover.pk})
-        response = self.client.post(toggle, {"categoria": self.category.pk})
+    def test_actions_approve_discard_and_restore(self):
+        cover = self.frame(self.video, marker=self.approved_marker(self.video, "Anal", 10, 40), second=17)
+        action = reverse("studio_category_cover_action", kwargs={"pk": cover.pk})
+        self.assertContains(self.client.get(self.edit_url), "Por verificar")
+        for accion, verified, discarded in (("aprobar", True, False), ("descartar", False, True), ("restaurar", True, False)):
+            with self.subTest(accion=accion), patch("app.studio.queue_video_cover_frames"):
+                response = self.client.post(action, {"categoria": self.category.pk, "accion": accion})
+                self.assertRedirects(response, f"{self.edit_url}#portadas")
+                cover.refresh_from_db()
+                self.assertEqual((cover.verificada, cover.descartada), (verified, discarded))
+        self.assertEqual(self.client.post(action, {"categoria": self.category.pk, "accion": "borrar"}).status_code, 404)
+
+    def test_approve_all_verifies_pending_frames_of_the_category(self):
+        marker = self.approved_marker(self.video, "Anal", 10, 40)
+        first = self.frame(self.video, marker=marker, second=15)
+        second = self.frame(self.video, marker=marker, second=20)
+        dropped = self.frame(self.video, marker=marker, second=25, descartada=True)
+        other = self.frame(self.video, marker=self.approved_marker(self.video, "Kissing", 50), second=55)
+        response = self.client.post(reverse("studio_category_covers_approve_all", kwargs={"pk": self.category.pk}))
         self.assertRedirects(response, f"{self.edit_url}#portadas")
-        cover.refresh_from_db()
-        self.assertTrue(cover.descartada)
-        with patch("app.studio.queue_video_cover_frames"):
-            self.client.post(toggle, {"categoria": self.category.pk})
-        cover.refresh_from_db()
-        self.assertFalse(cover.descartada)
+        verified = set(PortadaCategoria.objects.filter(verificada=True).values_list("pk", flat=True))
+        self.assertEqual(verified, {first.pk, second.pk})
+        self.assertNotIn(dropped.pk, verified)
+        self.assertNotIn(other.pk, verified)
+
+    def test_thumbnail_cover_is_copied_verified_and_never_regenerated(self):
+        self.storage.save(self.video.miniatura.name, ContentFile(WEBP))
+        add_url = reverse("studio_category_cover_add", kwargs={"pk": self.category.pk})
+        with patch("app.studio.queue_video_cover_frames") as queue:
+            response = self.client.post(add_url, {"tipo": "miniatura", "video": self.video.pk, "momento": ""})
+        self.assertRedirects(response, f"{self.edit_url}#portadas")
+        queue.assert_not_called()
+        cover = PortadaCategoria.objects.get()
+        self.assertEqual((cover.origen, cover.verificada, cover.segundo), ("miniatura", True, 0))
+        self.assertTrue(cover.imagen.name.startswith("upload/portadas-categorias/"))
+        self.assertTrue(self.storage.exists(cover.imagen.name))
+        self.assertEqual(video_cover_plan(self.video.pk), (0, 0))
+        self.assertEqual(category_cover_urls([self.category])[self.category.pk], f"/media/{cover.imagen.name}")
+        # Borrar la portada no toca la miniatura original del video.
+        with self.captureOnCommitCallbacks(execute=True):
+            cover.delete()
+        self.assertTrue(self.storage.exists(self.video.miniatura.name))
+
+    def test_thumbnail_cover_requires_a_thumbnail(self):
+        Videos.objects.filter(pk=self.video.pk).update(miniatura="")
+        add_url = reverse("studio_category_cover_add", kwargs={"pk": self.category.pk})
+        response = self.client.post(add_url, {"tipo": "miniatura", "video": self.video.pk})
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "Este video no tiene miniatura.", status_code=400)
+
+    def test_picker_offers_preview_sources_marker_moments_and_alias_candidates(self):
+        self.approved_marker(self.video, "Anal", 100, 160)
+        self.approved_marker(self.video, "Anal Fingering", 200, 230)
+        self.approved_marker(self.video, "Kissing", 10, 40)
+        response = self.client.get(self.edit_url)
+        html = response.content.decode()
+        self.assertIn("data-cover-picker", html)
+        self.assertIn("js/category-covers.js", html)
+        self.assertRegex(html, r'data-src="[^"]*video\.mp4"')
+        self.assertRegex(html, r'data-thumb="[^"]*studio-scene\.webp"')
+        import re
+        moments = re.findall(r'class="studio-chip( studio-chip--match)?" type="button"\s+data-cover-moment ', html)
+        self.assertEqual(moments, [" studio-chip--match", "", ""])
+        self.assertContains(response, 'data-second="130"')
+        self.assertContains(response, 'data-alias-add="Anal Fingering"')
+        self.assertNotContains(response, 'data-alias-add="Kissing"')
+
+    def test_category_list_alerts_pending_and_missing_covers(self):
+        pending = self.category
+        self.frame(self.video, marker=self.approved_marker(self.video, "Anal", 10, 40), second=17)
+        verified = Categoria.objects.create(nombre="POV")
+        self.video.categorias.add(verified)
+        self.frame(self.video, category=verified, second=30, verificada=True)
+        missing = Categoria.objects.create(nombre="Lingerie")
+        self.video.categorias.add(missing)
+        Categoria.objects.create(nombre="Empty")
+        list_url = reverse("studio_catalog", kwargs={"kind": "categorias"})
+
+        response = self.client.get(list_url)
+        self.assertContains(response, "<strong>1</strong> categoría con fotogramas por verificar", html=True)
+        self.assertContains(response, "<strong>1</strong> categoría con videos y sin fotograma", html=True)
+        self.assertContains(response, "1 por verificar")
+        self.assertContains(response, "Verificada")
+        self.assertContains(response, "Sin fotograma")
+
+        names = lambda response: [item.nombre for item in response.context["items"]]
+        self.assertEqual(names(self.client.get(list_url, {"portadas": "por-verificar"})), [pending.nombre])
+        self.assertEqual(names(self.client.get(list_url, {"portadas": "sin-portada"})), [missing.nombre])
 
     def test_cover_actions_require_change_permission(self):
         staff = Usuario.objects.create_user("viewer", "viewer@example.com", "long-test-password", is_staff=True)
@@ -352,5 +446,7 @@ class StudioCoverTests(CoverStorageTestCase):
         cover = self.frame(self.video, category=self.category, second=30)
         add_url = reverse("studio_category_cover_add", kwargs={"pk": self.category.pk})
         self.assertEqual(self.client.post(add_url, {"video": self.video.pk, "momento": "1:00"}).status_code, 403)
-        toggle = reverse("studio_category_cover_toggle", kwargs={"pk": cover.pk})
-        self.assertEqual(self.client.post(toggle, {"categoria": self.category.pk}).status_code, 403)
+        action = reverse("studio_category_cover_action", kwargs={"pk": cover.pk})
+        self.assertEqual(self.client.post(action, {"categoria": self.category.pk, "accion": "aprobar"}).status_code, 403)
+        approve_all = reverse("studio_category_covers_approve_all", kwargs={"pk": self.category.pk})
+        self.assertEqual(self.client.post(approve_all).status_code, 403)

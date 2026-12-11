@@ -221,7 +221,8 @@ def generate_video_cover_frames(video_id):
                 existing[(marker_id, second)] = covers.get(marcador_id=marker_id, segundo=second)
 
     pending = list(
-        covers.filter(video_id=video_id, descartada=False).filter(Q(imagen="") | ~Q(archivo_video=video_key))
+        covers.filter(video_id=video_id, descartada=False).exclude(origen=PortadaCategoria.Origen.MINIATURA)
+        .filter(Q(imagen="") | ~Q(archivo_video=video_key))
     )
     if not pending:
         return 0
@@ -270,7 +271,7 @@ def video_cover_plan(video_id):
         if (marker_id, second) not in existing
     )
     pending = (
-        PortadaCategoria.objects.filter(video_id=video_id, descartada=False)
+        PortadaCategoria.objects.filter(video_id=video_id, descartada=False).exclude(origen=PortadaCategoria.Origen.MINIATURA)
         .filter(Q(imagen="") | ~Q(archivo_video=video_key)).count()
     )
     return new, pending
@@ -281,7 +282,7 @@ def videos_needing_covers():
     with_markers = MarcadorVideo.objects.filter(
         estado=EstadoRevision.APROBADO, archivo_validado=F("video__video"),
     ).values("video_id")
-    with_pending = PortadaCategoria.objects.filter(descartada=False).filter(
+    with_pending = PortadaCategoria.objects.filter(descartada=False).exclude(origen=PortadaCategoria.Origen.MINIATURA).filter(
         Q(imagen="") | ~Q(archivo_video=F("video__video"))
     ).values("video_id")
     return (
@@ -350,32 +351,52 @@ def _usable_covers():
     return (
         PortadaCategoria.objects.filter(descartada=False, video_id__in=public_ids)
         .exclude(imagen="")
-        .filter(archivo_video=F("video__video"))
+        .filter(Q(archivo_video=F("video__video")) | Q(origen=PortadaCategoria.Origen.MINIATURA))
     )
 
 
-def cover_pools(categories):
-    """Fotogramas utilizables por categoría: {id: [nombre de imagen, ...]}."""
+def category_cover_entries(categories):
+    """Portadas utilizables por categoría: {id: [(nombre de imagen, verificada), ...]}."""
     keys = {category.pk: marker_keys(category) for category in categories}
-    pools = {category.pk: [] for category in categories}
+    entries = {category.pk: [] for category in categories}
     usable = _usable_covers()
-    manual = (
-        usable.filter(origen=PortadaCategoria.Origen.MANUAL, categoria_id__in=list(pools))
-        .order_by("pk").values_list("categoria_id", "imagen")
+    picked = (
+        usable.filter(origen__in=[PortadaCategoria.Origen.MANUAL, PortadaCategoria.Origen.MINIATURA], categoria_id__in=list(entries))
+        .order_by("pk").values_list("categoria_id", "imagen", "verificada")
     )
-    for category_id, image in manual:
-        pools[category_id].append(image)
+    for category_id, image, verified in picked:
+        entries[category_id].append((image, verified))
     by_key = {}
     from_markers = (
         usable.filter(origen=PortadaCategoria.Origen.MARCADOR, marcador__estado=EstadoRevision.APROBADO)
-        .order_by("pk").values_list("marcador__titulo", "imagen")
+        .order_by("pk").values_list("marcador__titulo", "imagen", "verificada")
     )
-    for title, image in from_markers:
-        by_key.setdefault(nombre_normalizado(title), []).append(image)
+    for title, image, verified in from_markers:
+        by_key.setdefault(nombre_normalizado(title), []).append((image, verified))
     for category_id, category_keys in keys.items():
         for key in sorted(category_keys):
-            pools[category_id].extend(by_key.get(key, ()))
-    return {category_id: list(dict.fromkeys(images)) for category_id, images in pools.items() if images}
+            entries[category_id].extend(by_key.get(key, ()))
+    return {category_id: list(dict.fromkeys(items)) for category_id, items in entries.items() if items}
+
+
+def cover_pools(categories):
+    """Imágenes candidatas por categoría: solo las verificadas si hay alguna; si no, las automáticas."""
+    pools = {}
+    for category_id, items in category_cover_entries(categories).items():
+        verified = [image for image, is_verified in items if is_verified]
+        pools[category_id] = list(dict.fromkeys(verified or [image for image, _ in items]))
+    return pools
+
+
+def category_cover_status(categories):
+    """Estado de portada por categoría: {id: (verificadas, por verificar)}. Sin entrada: sin portada."""
+    return {
+        category_id: (
+            sum(1 for _, verified in items if verified),
+            sum(1 for _, verified in items if not verified),
+        )
+        for category_id, items in category_cover_entries(categories).items()
+    }
 
 
 def thumbnail_pools(category_ids):
@@ -440,7 +461,7 @@ def studio_category_covers(category):
     ]
     covers = (
         PortadaCategoria.objects.filter(
-            Q(origen=PortadaCategoria.Origen.MANUAL, categoria=category)
+            Q(origen__in=[PortadaCategoria.Origen.MANUAL, PortadaCategoria.Origen.MINIATURA], categoria=category)
             | Q(origen=PortadaCategoria.Origen.MARCADOR, marcador__titulo__in=titles,
                 marcador__estado=EstadoRevision.APROBADO)
         )
@@ -448,3 +469,72 @@ def studio_category_covers(category):
         .order_by("descartada", "origen", "video__nombre", "segundo")[:STUDIO_COVER_LIMIT]
     )
     return list(covers)
+
+
+def copy_video_thumbnail(cover):
+    """Copia la miniatura del video como imagen propia de la portada, en WebP."""
+    thumbnail = Videos._meta.get_field("miniatura").storage
+    field = PortadaCategoria._meta.get_field("imagen")
+    name = cover.video.miniatura.name
+    if not name:
+        raise CategoryCoverError("El video no tiene miniatura.")
+    try:
+        with thumbnail.open(name, "rb") as source:
+            content = thumbnail_webp_content(source.read())
+        stored = field.storage.save(field.generate_filename(cover, "portada.webp"), ContentFile(content),
+                                    max_length=field.max_length)
+    except (BotoCoreError, ClientError, OSError, ValueError):
+        logger.exception("No se pudo copiar la miniatura del video %s.", cover.video_id)
+        raise CategoryCoverError("No se pudo copiar la miniatura del video.") from None
+    cover.imagen = stored
+    return stored
+
+
+SUGGESTION_LIMIT = 40
+
+
+def marker_moments(category):
+    """Momentos sugeridos de los videos de la categoría: primero los marcadores que coinciden con ella."""
+    keys = marker_keys(category)
+    rows = (
+        MarcadorVideo.objects.filter(
+            video__categorias=category, estado=EstadoRevision.APROBADO, archivo_validado=F("video__video"),
+        )
+        .exclude(video__video="")
+        .order_by("video__nombre", "inicio")
+        .values_list("video_id", "video__nombre", "titulo", "inicio", "fin", "video__duracion_segundos")
+    )
+    moments = []
+    for video_id, video_name, title, start, end, duration in rows:
+        seconds = marker_frame_seconds(start, end, duration)
+        if not seconds:
+            continue
+        second = seconds[len(seconds) // 2]
+        moments.append({
+            "video": video_id, "video_nombre": video_name, "titulo": title, "segundo": second,
+            "momento": f"{second // 60}:{second % 60:02d}", "coincide": nombre_normalizado(title) in keys,
+        })
+    moments.sort(key=lambda item: not item["coincide"])
+    return moments[:SUGGESTION_LIMIT]
+
+
+def _words(text):
+    return {
+        word for word in ("".join(c if c.isalnum() else " " for c in text.casefold())).split()
+        if len(word) >= 3
+    }
+
+
+def alias_candidates(category, titles):
+    """Títulos de marcadores parecidos a la categoría que todavía no la ilustran."""
+    keys = marker_keys(category)
+    words = {nombre_normalizado(word) for word in _words(category.nombre)}
+    candidates = []
+    for title, _total in titles:
+        key = nombre_normalizado(title)
+        if key in keys:
+            continue
+        title_words = {nombre_normalizado(word) for word in _words(title)}
+        if words & title_words or any(word and word in key for word in words if len(word) >= 4):
+            candidates.append(title)
+    return candidates[:12]

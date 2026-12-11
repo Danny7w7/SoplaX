@@ -244,8 +244,9 @@ Si PostgreSQL es externo, omite `--profile postgres`. El paso a paso completo, c
 
 Cada tarjeta de `/categories/` muestra una portada que rota cada día sin repetirse en la página. Se elige en este orden:
 
-1. **Fotogramas.** Salen de los marcadores aprobados cuyo título coincide con la categoría o con sus *marcadores asociados* de Studio. También cuentan las portadas elegidas a mano en Studio.
-2. **Miniatura de respaldo.** Si la categoría no tiene fotogramas, se usa la miniatura de uno de sus videos públicos.
+1. **Portadas aprobadas.** Si la categoría tiene alguna aprobada en Studio, solo se usan esas. Las elegidas en Studio, sea un fotograma o la miniatura de un video, quedan aprobadas al agregarlas.
+2. **Fotogramas automáticos por verificar.** Salen de los marcadores aprobados cuyo título coincide con la categoría o con sus *marcadores asociados* de Studio. Se usan mientras la categoría no tenga portadas aprobadas.
+3. **Miniatura de respaldo.** Sin ninguna de las anteriores, se usa la miniatura de uno de sus videos públicos.
 
 Se extraen tres fotogramas por marcador, repartidos en su tramo. Se guardan como WebP de 540 px de alto en `upload/portadas-categorias/`, con el mismo almacenamiento público de las miniaturas. FFmpeg extrae un fotograma a la vez, con un solo hilo y con prioridad mínima de CPU y disco (`nice` e `ionice`). Así el sitio conserva sus recursos mientras corre el comando o el `preview_worker`.
 
@@ -263,12 +264,16 @@ Revisa la salida y aplica. `--video ID` y `--limite N` acotan el lote. Una segun
 docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py generar_portadas_categorias --aplicar
 ```
 
+El listado de categorías de Studio avisa cuántas categorías tienen fotogramas por verificar y cuántas tienen videos públicos pero ningún fotograma; cada aviso filtra el listado. La columna *Portada* muestra el estado de cada una.
+
 En Studio, la edición de cada categoría permite:
 
-- revisar sus portadas;
-- descartar o restaurar fotogramas;
-- elegir uno nuevo por video y minuto (por ejemplo, `12:34`);
-- escribir los títulos de marcadores asociados, como `Missionary, Doggystyle` para *Hardcore*.
+- aprobar, descartar o restaurar cada portada, o aprobar de una vez las que están por verificar;
+- elegir un fotograma por video y minuto (por ejemplo, `12:34`) o la miniatura de un video, con vista previa antes de guardar;
+- partir de los *momentos sugeridos*: los marcadores de los videos de la categoría, primero los que coinciden con ella;
+- escribir los títulos de marcadores asociados, como `Missionary, Doggystyle` para *Hardcore*, o agregar con un clic los *marcadores parecidos* que propone.
+
+La migración `app.0023_portadas_miniatura_y_verificacion` marca como aprobadas las portadas elegidas antes en Studio. Los fotogramas automáticos existentes quedan por verificar.
 
 ## Espacios publicitarios
 

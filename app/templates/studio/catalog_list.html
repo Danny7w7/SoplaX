@@ -1,7 +1,8 @@
 {% extends "studio/base.html" %}
-{% load studio %}
+{% load static studio %}
 
 {% block studio_title %}{{ kind.plural }}{% endblock %}
+{% block studio_styles %}{% if cover_alerts %}<link rel="stylesheet" href="{% static 'css/pages/studio-covers.css' %}">{% endif %}{% endblock %}
 
 {% block studio_content %}
 <header class="studio-head">
@@ -35,6 +36,22 @@
 </form>
 {% endif %}
 
+{% if cover_alerts and cover_alerts.pending or cover_alerts and cover_alerts.missing or cover_filter %}
+<div class="studio-cover-alerts" role="group" aria-label="Portadas del directorio">
+  {% if cover_alerts.pending %}
+  <a class="studio-cover-alert studio-cover-alert--warning" href="{% querystring portadas='por-verificar' page=None %}"{% if cover_filter == "por-verificar" %} aria-current="true"{% endif %}>
+    {% studio_icon "alert" %}<span><strong>{{ cover_alerts.pending|miles }}</strong> categoría{{ cover_alerts.pending|pluralize }} con fotogramas por verificar</span>
+  </a>
+  {% endif %}
+  {% if cover_alerts.missing %}
+  <a class="studio-cover-alert studio-cover-alert--danger" href="{% querystring portadas='sin-portada' page=None %}"{% if cover_filter == "sin-portada" %} aria-current="true"{% endif %}>
+    {% studio_icon "image" %}<span><strong>{{ cover_alerts.missing|miles }}</strong> categoría{{ cover_alerts.missing|pluralize }} con videos y sin fotograma</span>
+  </a>
+  {% endif %}
+  {% if cover_filter %}<a class="button button--ghost button--sm" href="{% querystring portadas=None page=None %}">Ver todas</a>{% endif %}
+</div>
+{% endif %}
+
 <section class="studio-section" aria-labelledby="list-title">
   <div class="studio-toolbar">
     <h2 class="visually-hidden" id="list-title">Listado de {{ kind.plural|lower }}</h2>
@@ -44,6 +61,7 @@
       <input class="input" id="catalog-search" type="search" name="q" value="{{ query }}" maxlength="100"
              placeholder="Buscar en {{ kind.plural|lower }}">
       {% if order != "nombre" %}<input type="hidden" name="orden" value="{{ order }}">{% endif %}
+      {% if cover_filter %}<input type="hidden" name="portadas" value="{{ cover_filter }}">{% endif %}
       {% if kind.slug == "actores" and estado != "todos" %}<input type="hidden" name="estado" value="{{ estado }}">{% endif %}
       {% if query %}<a class="button button--ghost button--sm" href="{% querystring q=None page=None %}">Limpiar</a>{% endif %}
       <button class="button button--secondary button--sm" type="submit">Buscar</button>
@@ -72,6 +90,7 @@
         <th scope="col">Estado</th>
         <th scope="col" class="studio-table__num">Fotos</th>
         {% endif %}
+        {% if cover_alerts %}<th scope="col">Portada</th>{% endif %}
         <th scope="col" class="studio-table__num">Videos</th>
         {% if can_change or can_delete %}<th scope="col" class="studio-table__actions"><span class="visually-hidden">Acciones</span></th>{% endif %}
       </tr>
@@ -88,6 +107,15 @@
           {% else %}<span class="studio-badge studio-badge--muted">Retirado</span>{% endif %}
         </td>
         <td class="studio-table__num" data-label="Fotos">{{ item.total_recursos|miles }}</td>
+        {% endif %}
+        {% if cover_alerts %}
+        <td data-label="Portada">
+          {% if item.cover_status %}
+            {% if item.cover_status.1 %}<span class="studio-badge studio-badge--warning">{{ item.cover_status.1 }} por verificar</span>
+            {% else %}<span class="studio-badge studio-badge--success">Verificada</span>{% endif %}
+          {% elif item.total_videos %}<span class="studio-badge studio-badge--danger">Sin fotograma</span>
+          {% else %}<span class="studio-badge studio-badge--muted">Sin videos</span>{% endif %}
+        </td>
         {% endif %}
         <td class="studio-table__num" data-label="Videos">{{ item.total_videos|miles }}</td>
         {% if can_change or can_delete %}
