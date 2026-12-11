@@ -1,0 +1,5 @@
+<div class="studio-segmented" role="group" aria-label="Período">
+  {% for link in period_links %}
+  <a class="studio-segmented__item" href="{% querystring dias=link.days page=None %}"{% if link.current %} aria-current="true"{% endif %}>{{ link.days }} días</a>
+  {% endfor %}
+</div>

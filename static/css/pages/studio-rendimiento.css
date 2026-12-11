@@ -1,0 +1,244 @@
+/* SoplaX Studio — Panel de rendimiento: gráfica diaria, tabla por video y detalle. */
+@layer pages {
+  /* ---------- Variación ---------- */
+  .perf-change {
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-semibold);
+    white-space: nowrap;
+  }
+
+  .perf-change--up {
+    color: var(--color-success);
+  }
+
+  .perf-change--up::before {
+    content: "▲ ";
+    font-size: 0.75em;
+  }
+
+  .perf-change--down {
+    color: var(--color-text-muted);
+  }
+
+  .perf-change--down::before {
+    content: "▼ ";
+    font-size: 0.75em;
+  }
+
+  .perf-change--neutral {
+    color: var(--color-text-muted);
+  }
+
+  /* ---------- Gráfica ---------- */
+  .perf-chart {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .perf-chart__plot {
+    position: relative;
+  }
+
+  .perf-chart__svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .perf-chart__grid line {
+    stroke: var(--color-border);
+    stroke-width: 1;
+  }
+
+  .perf-chart__grid .perf-chart__baseline {
+    stroke: var(--color-border-strong);
+  }
+
+  .perf-chart__grid text,
+  .perf-chart__average text {
+    fill: var(--color-text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .perf-chart__bars path {
+    fill: var(--color-primary);
+  }
+
+  .perf-chart__average line {
+    stroke: var(--color-text-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+
+  .perf-chart__hits rect {
+    fill: transparent;
+    cursor: default;
+  }
+
+  .perf-chart__hits rect:hover {
+    fill: color-mix(in oklab, var(--color-text) 6%, transparent);
+  }
+
+  .perf-chart__tooltip {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    pointer-events: none;
+    transform: translate(-50%, calc(-100% - var(--space-2)));
+    white-space: nowrap;
+  }
+
+  .perf-chart__tooltip strong {
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .perf-chart__caption {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .perf-chart__table summary {
+    width: fit-content;
+    color: var(--color-accent);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  .perf-chart__table[open] summary {
+    margin-block-end: var(--space-3);
+  }
+
+  .perf-chart__table .studio-table {
+    max-width: 28rem;
+  }
+
+  /* ---------- Tabla de videos ---------- */
+  .perf-table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius-lg);
+  }
+
+  .perf-table {
+    min-width: 48rem;
+  }
+
+  .perf-table th,
+  .perf-table td {
+    padding-inline: var(--space-3);
+  }
+
+  .perf-table thead th {
+    white-space: nowrap;
+  }
+
+  .perf-table thead th:first-child {
+    width: 2.5rem;
+  }
+
+  .perf-table thead th:nth-child(2) {
+    width: auto;
+    min-width: 14rem;
+  }
+
+  .perf-table abbr {
+    text-decoration: none;
+    cursor: help;
+  }
+
+  .perf-table td strong {
+    color: var(--color-text);
+  }
+
+  .perf-video {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    color: var(--color-text);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+  }
+
+  .perf-video:hover .perf-video__name {
+    color: var(--color-accent);
+  }
+
+  .perf-video__thumb {
+    flex: 0 0 4.5rem;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-sunken);
+  }
+
+  .perf-video__thumb img,
+  .perf-video-head__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .perf-video__name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  /* ---------- Detalle ---------- */
+  .perf-back a {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+
+  .perf-back a:hover {
+    color: var(--color-text);
+  }
+
+  .perf-video-head {
+    align-items: start;
+  }
+
+  .perf-video-head__thumb {
+    overflow: hidden;
+    width: min(100%, 16rem);
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+  }
+
+  .perf-video-head__title {
+    overflow-wrap: anywhere;
+  }
+
+  .perf-video-head__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+  }
+
+  .perf-flag {
+    color: var(--color-warning);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .perf-video__name {
+      transition: none;
+    }
+  }
+}

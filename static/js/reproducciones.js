@@ -17,10 +17,10 @@
       document.documentElement.dataset.accessBlocked !== "true" && !document.getElementById("age-gate");
   }
 
-  async function submit(retries = 2) {
+  async function submit(retries = 2, url = form.action) {
     if (document.documentElement.dataset.accessBlocked === "true") return;
     try {
-      const response = await fetch(form.action, {
+      const response = await fetch(url, {
         method: "POST",
         body: new URLSearchParams(new FormData(form)),
         credentials: "same-origin",
@@ -30,7 +30,24 @@
     } catch {
       // The same attempt is safe to retry if the response was lost.
     }
-    if (retries > 0) window.setTimeout(() => submit(retries - 1), (3 - retries) * 1000);
+    if (retries > 0) window.setTimeout(() => submit(retries - 1, url), (3 - retries) * 1000);
+  }
+
+  // Un clic por apertura de la página, contado después de aceptar la verificación de edad.
+  function registerOpening() {
+    const url = form.dataset.aperturaUrl;
+    if (!url) return;
+    const ageGate = document.getElementById("age-gate");
+    if (!ageGate) {
+      void submit(2, url);
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (ageGate.isConnected) return;
+      observer.disconnect();
+      void submit(2, url);
+    });
+    observer.observe(ageGate.parentNode, { childList: true });
   }
 
   function count() {
@@ -86,4 +103,5 @@
   });
   document.addEventListener("soplax:access-blocked", () => { sample = undefined; });
   window.addEventListener("pagehide", stopSampling);
+  registerOpening();
 })();

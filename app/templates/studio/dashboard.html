@@ -53,7 +53,7 @@
   <section class="studio-card" aria-labelledby="top-title">
     <header class="studio-card__head">
       <h2 class="studio-card__title" id="top-title">Más vistos · últimos 30 días</h2>
-      <a class="studio-card__link" href="{% url 'video_manager' %}">Ver todos</a>
+      <a class="studio-card__link" href="{% url 'studio_performance' %}">Ver rendimiento</a>
     </header>
     {% include "studio/partials/video_items.html" with videos=top_videos show_reproducciones=True empty="Aún no hay reproducciones registradas en este período." %}
   </section>

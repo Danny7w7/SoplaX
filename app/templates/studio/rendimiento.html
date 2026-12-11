@@ -1,0 +1,117 @@
+{% extends "studio/base.html" %}
+{% load static studio soplax %}
+
+{% block studio_title %}Rendimiento{% endblock %}
+{% block studio_styles %}<link rel="stylesheet" href="{% static 'css/pages/studio-rendimiento.css' %}">{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <p class="eyebrow">General</p>
+    <h1 class="studio-head__title">Rendimiento</h1>
+    <p class="studio-head__lead">Reproducciones válidas y clics de los videos publicados. Una reproducción es válida cuando alguien ve al menos 5 segundos del video, sin contar anuncios ni vistas previas.</p>
+  </div>
+  <div class="studio-head__actions">{% include "studio/partials/rendimiento_periodo.html" %}</div>
+</header>
+
+<section class="studio-stats" aria-label="Métricas de los últimos {{ period.days }} días">
+  <div class="studio-stat">
+    <span class="studio-stat__label">Reproducciones válidas · {{ period.days }} días</span>
+    <strong class="studio-stat__value">{{ kpis.periodo|miles }}</strong>
+    <span class="studio-stat__hint"><span class="perf-change perf-change--{{ kpis.tono }}">{{ kpis.variacion }}</span> frente a los {{ period.days }} días anteriores ({{ kpis.anterior|miles }})</span>
+  </div>
+  <div class="studio-stat">
+    <span class="studio-stat__label">Hoy</span>
+    <strong class="studio-stat__value">{{ kpis.hoy|miles }}</strong>
+    <span class="studio-stat__hint">Media diaria del período: {{ kpis.media|miles }}</span>
+  </div>
+  <div class="studio-stat">
+    <span class="studio-stat__label">Videos con reproducciones</span>
+    <strong class="studio-stat__value">{{ kpis.activos|miles }}</strong>
+    <span class="studio-stat__hint">de {{ kpis.videos|miles }} publicado{{ kpis.videos|pluralize }} en el período</span>
+  </div>
+  <div class="studio-stat">
+    <span class="studio-stat__label">Reproducciones válidas · total</span>
+    <strong class="studio-stat__value">{{ kpis.total|miles }}</strong>
+    <span class="studio-stat__hint">{% if kpis.primer_dia %}Desde el {{ kpis.primer_dia|date:"d/m/Y" }}{% else %}Sin registros todavía{% endif %}</span>
+  </div>
+  <div class="studio-stat">
+    <span class="studio-stat__label">Clics</span>
+    <strong class="studio-stat__value">{{ kpis.clics|miles }}</strong>
+    <span class="studio-stat__hint">{% if kpis.tasa is not None %}{{ kpis.tasa }} % terminan en reproducción válida{% else %}Aperturas de la página de cada video{% endif %}</span>
+  </div>
+</section>
+
+<section class="studio-card" aria-labelledby="perf-chart-title">
+  <header class="studio-card__head">
+    <h2 class="studio-card__title" id="perf-chart-title">Reproducciones válidas por día</h2>
+  </header>
+  {% include "studio/partials/rendimiento_grafica.html" with title="Todo el catálogo" %}
+</section>
+
+<section class="studio-section" aria-labelledby="perf-videos-title">
+  <h2 class="studio-section__title" id="perf-videos-title">Videos</h2>
+  <div class="studio-toolbar">
+    <form class="studio-search" method="get" role="search">
+      <label class="visually-hidden" for="perf-search">Buscar videos</label>
+      {% studio_icon "search" %}
+      <input class="input" id="perf-search" type="search" name="q" value="{{ query }}" maxlength="100" placeholder="Nombre del video">
+      <input type="hidden" name="dias" value="{{ period.days }}">
+      {% if order != "periodo" %}<input type="hidden" name="orden" value="{{ order }}">{% endif %}
+      {% if query %}<a class="button button--ghost button--sm" href="{% querystring q=None page=None %}">Limpiar</a>{% endif %}
+      <button class="button button--secondary button--sm" type="submit">Buscar</button>
+    </form>
+    <div class="studio-segmented" role="group" aria-label="Ordenar por">
+      {% for key, label in orderings %}
+      <a class="studio-segmented__item" href="{% querystring orden=key page=None %}"{% if key == order %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if rows %}
+  <div class="perf-table-wrap">
+    <table class="studio-table perf-table">
+      <caption class="visually-hidden">Rendimiento por video en los últimos {{ period.days }} días, ordenado por {{ order_label|lower }}</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="studio-table__num">#</th>
+          <th scope="col">Video</th>
+          <th scope="col" class="studio-table__num"{% if order == "periodo" %} aria-sort="descending"{% endif %}>{{ period.days }} días</th>
+          <th scope="col" class="studio-table__num"{% if order == "variacion" %} aria-sort="descending"{% endif %}>Variación</th>
+          <th scope="col" class="studio-table__num"{% if order == "hoy" %} aria-sort="descending"{% endif %}>Hoy</th>
+          <th scope="col" class="studio-table__num"{% if order == "total" %} aria-sort="descending"{% endif %}>Total válidas</th>
+          <th scope="col" class="studio-table__num"{% if order == "clics" %} aria-sort="descending"{% endif %}>Clics</th>
+          <th scope="col" class="studio-table__num"><abbr title="Clics que terminan en reproducción válida">Tasa</abbr></th>
+          <th scope="col" class="studio-table__num">Duración</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td class="studio-table__num studio-table__muted">{% if row.puesto %}{{ row.puesto }}{% else %}—{% endif %}</td>
+          <td>
+            <a class="perf-video" href="{% url 'studio_performance_video' row.video.pk %}?dias={{ period.days }}">
+              <span class="perf-video__thumb">{% if row.video.miniatura %}<img src="{{ row.video.miniatura.url }}" alt="" loading="lazy">{% endif %}</span>
+              <span class="perf-video__name">{{ row.video.nombre }}</span>
+            </a>
+          </td>
+          <td class="studio-table__num"><strong>{{ row.video.periodo|miles }}</strong>{% if row.cuota %}<span class="studio-table__sub">{{ row.cuota }} %</span>{% endif %}</td>
+          <td class="studio-table__num"><span class="perf-change perf-change--{{ row.tono }}">{{ row.variacion }}</span></td>
+          <td class="studio-table__num">{{ row.video.hoy|miles }}</td>
+          <td class="studio-table__num">{{ row.video.total|miles }}</td>
+          <td class="studio-table__num">{{ row.video.visitas|miles }}</td>
+          <td class="studio-table__num">{% if row.tasa is not None %}{{ row.tasa }} %{% else %}—{% endif %}</td>
+          <td class="studio-table__num studio-table__muted">{% if row.video.duracion_segundos %}{{ row.video.duracion_segundos|duracion_video }}{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "studio/partials/pagination.html" with label="Páginas de videos" %}
+  {% else %}
+  <p class="studio-card__empty">{% if query %}Ningún video coincide con «{{ query }}».{% else %}Aún no hay videos publicados.{% endif %}</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'js/studio-rendimiento.js' %}" defer></script>{% endblock %}

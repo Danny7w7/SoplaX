@@ -7,7 +7,10 @@ from django.urls import include, path
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import RedirectView
 
-from app import hubs, ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, video_sitemaps, views
+from app import (
+    hubs, ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, studio_rendimiento,
+    video_sitemaps, views,
+)
 from app.forms import EmailLoginForm
 from app.seo import indexnow
 
@@ -57,6 +60,8 @@ urlpatterns = [
     ),
     path("admin/videos/<int:video_id>/eliminar/", views.video_manager_delete, name="video_manager_delete"),
     path("admin/panel/", studio.dashboard, name="studio_dashboard"),
+    path("admin/rendimiento/", studio_rendimiento.performance, name="studio_performance"),
+    path("admin/rendimiento/<int:video_id>/", studio_rendimiento.performance_video, name="studio_performance_video"),
     path("admin/derechos/", studio_ops.rights_list, name="studio_rights"),
     path("admin/derechos/<int:video_id>/", studio_ops.rights_edit, name="studio_rights_edit"),
     path("admin/derechos/<int:pk>/evidencia/", studio_ops.rights_evidence_download, name="studio_rights_evidence"),
@@ -107,6 +112,7 @@ urlpatterns = [
     path("sitemap-studios-<int:page>.xml", video_sitemaps.sitemap_studios, name="sitemap_studios"),
     path("sitemap-positions-<int:page>.xml", video_sitemaps.sitemap_positions, name="sitemap_positions"),
     path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
+    path("videos/<int:id>/apertura/", reproducciones.registrar_apertura, name="registrar_apertura"),
     # Send unprefixed and old links to the canonical page in the default language.
     path("watch/<slug:slug>-<int:id>/", views.play_),
     path("watch/<slug:slug>-<int:id>", views.play_),

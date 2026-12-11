@@ -414,6 +414,40 @@ Revisa la salida de la simulación antes de programar la limpieza diaria en la V
 docker compose --env-file .env.production exec -T web python manage.py limpiar_intentos_reproduccion --aplicar
 ```
 
+### Clics y panel de rendimiento
+
+`Videos.visitas` vuelve a funcionar como contador de **clics**. Suma uno cada vez que alguien abre la ficha de un video en un navegador, después de aceptar la verificación de edad. El reproductor lo envía una sola vez por apertura, con el mismo token firmado y el mismo límite de peticiones que la reproducción. Su comprobante se guarda en `IntentoReproduccion` y `limpiar_intentos_reproduccion` lo elimina al vencer. Las peticiones de bots sin JavaScript, la precarga y el modo SFW del equipo no cuentan.
+
+Studio › **Rendimiento** (`/admin/rendimiento/`) muestra:
+
+- las reproducciones válidas de 7, 30 o 90 días UTC y su variación frente al período anterior;
+- las de hoy, la media diaria y los videos con reproducciones;
+- el total histórico, los clics y la tasa de clics que terminan en reproducción válida;
+- una gráfica diaria con su tabla de datos;
+- todos los videos publicados, con búsqueda, orden y paginación.
+
+Cada video tiene su propia página con:
+
+- su puesto en el período y su porcentaje del total;
+- la comparación con la media del catálogo;
+- el mejor día y el récord;
+- los días con reproducciones;
+- las medias, los clics y su gráfica diaria.
+
+Mientras estuvo congelado, el contador quedó por debajo de las reproducciones válidas. Toda reproducción válida implica al menos una apertura, así que `reconstruir_clics` le suma a cada video las reproducciones válidas registradas. No requiere migración. Ejecútalo justo después de desplegar el contador, en el mismo directorio de despliegue. Primero la simulación, que muestra video por video el valor actual, el nuevo y la diferencia:
+
+```sh
+docker compose --env-file .env.production exec -T web python manage.py reconstruir_clics --dry-run
+```
+
+Revisa la salida y aplica:
+
+```sh
+docker compose --env-file .env.production exec -T web python manage.py reconstruir_clics --aplicar
+```
+
+El comando se aplica una sola vez: deja un comprobante permanente y rechaza una segunda ejecución con `--aplicar`. Las reproducciones del día del despliegue que ya tengan su clic quedan contadas dos veces; es un margen mínimo.
+
 ## Indexación de páginas de video
 
 La raíz redirige con `301` a `/en/`. Las fichas de video usan rutas como `/en/watch/titulo-del-video-5/` y `/es/watch/titulo-del-video-5/`. Las antiguas fichas `/videos/`, los enlaces `/play/<id>/` y las variantes sin prefijo de idioma o con títulos anteriores redirigen con `301` a la ficha canónica. Los enlaces canónicos, las alternativas `hreflang`, el índice `/sitemap.xml` y su referencia en `/robots.txt` usan el origen de `DJANGO_PUBLIC_BASE_URL`.

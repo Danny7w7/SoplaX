@@ -6,31 +6,37 @@ const { runInNewContext } = require("node:vm");
 
 const source = readFileSync(join(__dirname, "../../static/js/reproducciones.js"), "utf8");
 
-function playerFixture(duration = 30) {
+function playerFixture(duration = 30, { aperturaUrl, ageGate = null, blocked = false } = {}) {
   const video = new EventTarget();
   const document = new EventTarget();
   const window = new EventTarget();
   const requests = [];
   let clock = 0;
   let preroll = false;
-  const form = { action: "/videos/1/reproduccion/" };
+  const form = { action: "/videos/1/reproduccion/", dataset: aperturaUrl ? { aperturaUrl } : {} };
+  const observers = [];
   Object.assign(video, {
     currentTime: 0, duration, playbackRate: 1, readyState: 4, paused: false, seeking: false,
     closest: () => ({ hasAttribute: () => preroll }),
     played: { length: 0 },
   });
   Object.assign(document, {
-    getElementById: (id) => id === "my-video" ? video : null,
+    getElementById: (id) => id === "my-video" ? video : id === "age-gate" ? ageGate : null,
     querySelector: () => form,
-    documentElement: { dataset: {} },
+    documentElement: { dataset: blocked ? { accessBlocked: "true" } : {} },
   });
   runInNewContext(source, {
     document, window, HTMLMediaElement: { HAVE_FUTURE_DATA: 3 }, performance: { now: () => clock },
     fetch: async (url, options) => { requests.push([url, options.method]); return { status: 204 }; },
     URLSearchParams, FormData: class { constructor() { return [["intento", "token"]]; } },
+    MutationObserver: class {
+      constructor(callback) { this.callback = callback; observers.push(this); }
+      observe() {}
+      disconnect() { this.callback = null; }
+    },
   });
   return {
-    video, requests, preroll: (active) => { preroll = active; },
+    video, requests, observers, preroll: (active) => { preroll = active; },
     sample(event, position = video.currentTime, seconds = 0) {
       clock += seconds * 1000;
       video.currentTime = position;
@@ -75,4 +81,28 @@ test("short clips count only when they end with at least 90% played", () => {
   assert.equal(requests.length, 0);
   sample("ended", 2, 0.09);
   assert.equal(requests.length, 1);
+});
+
+test("counts one click per page opening once the age gate is accepted", async () => {
+  const opened = playerFixture(30, { aperturaUrl: "/videos/1/apertura/" });
+  await Promise.resolve();
+  assert.deepEqual(opened.requests, [["/videos/1/apertura/", "POST"]]);
+
+  const ageGate = { isConnected: true, parentNode: {} };
+  const gated = playerFixture(30, { aperturaUrl: "/videos/1/apertura/", ageGate });
+  assert.equal(gated.requests.length, 0);
+  gated.observers[0].callback();
+  assert.equal(gated.requests.length, 0);
+  ageGate.isConnected = false;
+  gated.observers[0].callback();
+  await Promise.resolve();
+  assert.deepEqual(gated.requests, [["/videos/1/apertura/", "POST"]]);
+});
+
+test("does not count clicks when access is blocked or the page has no click URL", async () => {
+  const blocked = playerFixture(30, { aperturaUrl: "/videos/1/apertura/", blocked: true });
+  const missing = playerFixture(30);
+  await Promise.resolve();
+  assert.equal(blocked.requests.length, 0);
+  assert.equal(missing.requests.length, 0);
 });

@@ -1,0 +1,124 @@
+from datetime import timedelta
+
+from django.contrib.auth.models import Permission
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from ..models import ReproduccionesDiarias, Usuario, Videos
+from ..studio_rendimiento import _nice_ceiling, bar_chart, change_label
+
+
+class RendimientoTestCase(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = Usuario.objects.create_superuser("admin", "admin@example.com", "clave-segura-123")
+        cls.staff = Usuario.objects.create_user("staff", "staff@example.com", "clave-segura-123", is_staff=True)
+        cls.today = timezone.now().date()
+        cls.top = Videos.objects.create(nombre="Top", video="a.mp4", visitas=40, duracion_segundos=600)
+        cls.rising = Videos.objects.create(nombre="En alza", video="b.mp4", visitas=0)
+        cls.idle = Videos.objects.create(nombre="Quieto", video="c.mp4", visitas=5)
+        plays = [
+            (cls.top, 0, 6), (cls.top, 3, 4), (cls.top, 40, 20),
+            (cls.rising, 1, 3),
+            (cls.idle, 45, 9),
+        ]
+        for video, days_ago, total in plays:
+            ReproduccionesDiarias.objects.create(video=video, dia=cls.today - timedelta(days=days_ago), total=total)
+
+
+class RendimientoAccessTests(RendimientoTestCase):
+    def test_requires_permission_to_view_videos(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("studio_performance")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("studio_performance_video", args=[self.top.pk])).status_code, 403)
+        self.staff.user_permissions.add(Permission.objects.get(codename="view_videos"))
+        self.assertEqual(self.client.get(reverse("studio_performance")).status_code, 200)
+
+    def test_menu_and_dashboard_link_to_the_panel(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("studio_dashboard"))
+        self.assertContains(response, f'href="{reverse("studio_performance")}"', count=2)
+        self.assertContains(response, "Ver rendimiento")
+
+
+class RendimientoOverviewTests(RendimientoTestCase):
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_kpis_and_ranking_for_the_default_period(self):
+        response = self.client.get(reverse("studio_performance"))
+        kpis = response.context["kpis"]
+        self.assertEqual((kpis["periodo"], kpis["anterior"], kpis["hoy"]), (13, 29, 6))
+        self.assertEqual(kpis["variacion"], "−55 %")
+        self.assertEqual((kpis["activos"], kpis["videos"], kpis["total"], kpis["clics"]), (2, 3, 42, 45))
+        self.assertEqual(kpis["tasa"], 93)
+        rows = response.context["rows"]
+        self.assertEqual([row["video"].nombre for row in rows], ["Top", "En alza", "Quieto"])
+        self.assertEqual([row["puesto"] for row in rows], [1, 2, None])
+        self.assertEqual([row["variacion"] for row in rows], ["−50 %", "Nuevo", "−100 %"])
+        self.assertEqual(rows[0]["cuota"], 77)
+        self.assertEqual(rows[1]["tasa"], None)
+        self.assertEqual(len(response.context["series"]), 30)
+        self.assertContains(response, "perf-chart__svg")
+
+    def test_period_order_search_and_invalid_parameters(self):
+        response = self.client.get(reverse("studio_performance"), {"dias": "7"})
+        self.assertEqual(response.context["kpis"]["periodo"], 13)
+        self.assertEqual(len(response.context["series"]), 7)
+        response = self.client.get(reverse("studio_performance"), {"dias": "999", "orden": "nada"})
+        self.assertEqual((response.context["period"].days, response.context["order"]), (30, "periodo"))
+        response = self.client.get(reverse("studio_performance"), {"orden": "variacion"})
+        self.assertEqual([row["video"].nombre for row in response.context["rows"]], ["En alza", "Top", "Quieto"])
+        response = self.client.get(reverse("studio_performance"), {"orden": "clics"})
+        self.assertEqual([row["video"].nombre for row in response.context["rows"]], ["Top", "Quieto", "En alza"])
+        response = self.client.get(reverse("studio_performance"), {"q": "alza"})
+        self.assertEqual([row["video"].nombre for row in response.context["rows"]], ["En alza"])
+        response = self.client.get(reverse("studio_performance"), {"q": "nadie"})
+        self.assertContains(response, "Ningún video coincide")
+
+    def test_paginates_videos(self):
+        Videos.objects.bulk_create(Videos(nombre=f"Extra {n}", video="x.mp4", visitas=0) for n in range(30))
+        response = self.client.get(reverse("studio_performance"), {"page": "2"})
+        self.assertEqual(len(response.context["rows"]), 8)
+
+
+class RendimientoVideoTests(RendimientoTestCase):
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_video_detail(self):
+        response = self.client.get(reverse("studio_performance_video", args=[self.top.pk]))
+        kpis = response.context["kpis"]
+        self.assertEqual((kpis["periodo"], kpis["anterior"], kpis["variacion"]), (10, 20, "−50 %"))
+        self.assertEqual((kpis["puesto"], kpis["ranqueados"], kpis["cuota"]), (1, 2, "76,9"))
+        self.assertEqual((kpis["mejor"].total, kpis["mejor"].dia), (6, self.today))
+        self.assertEqual(kpis["mejor_historico"].total, 20)
+        self.assertEqual((kpis["activos"], kpis["total"], kpis["clics"], kpis["tasa"]), (2, 30, 40, 75))
+        # Media del catálogo: 13 reproducciones entre 3 videos publicados.
+        self.assertEqual((kpis["media_catalogo"], kpis["versus"]), ("4,3", "+131 %"))
+        self.assertContains(response, "Top")
+        self.assertContains(response, "Récord: 20")
+
+    def test_video_without_plays_shows_empty_state(self):
+        silent = Videos.objects.create(nombre="Silencio", video="d.mp4", visitas=0)
+        response = self.client.get(reverse("studio_performance_video", args=[silent.pk]))
+        self.assertEqual(response.context["kpis"]["puesto"], None)
+        self.assertContains(response, "Sin reproducciones válidas en los últimos 30 días")
+        self.assertEqual(self.client.get(reverse("studio_performance_video", args=[9999])).status_code, 404)
+
+
+class RendimientoHelpersTests(TestCase):
+    def test_axis_ceiling_splits_into_four_round_steps(self):
+        self.assertEqual([_nice_ceiling(value) for value in (0, 3, 5, 9, 137, 1001)], [4, 4, 8, 12, 200, 1200])
+
+    def test_change_labels(self):
+        self.assertEqual([change_label(*pair) for pair in ((5, 0), (0, 0), (10, 10), (15, 10))],
+                         ["Nuevo", "—", "Sin cambio", "+50 %"])
+
+    def test_chart_bars_stay_thin_and_skip_empty_days(self):
+        today = timezone.now().date()
+        chart = bar_chart([(today - timedelta(days=1), 0), (today, 8)])
+        self.assertEqual(chart["bars"][0]["path"], "")
+        self.assertIn("Q", chart["bars"][1]["path"])
+        self.assertEqual(chart["average"], "4")

@@ -36,6 +36,8 @@ def active_section(request):
         return "roles"
     if name.startswith("studio_api"):
         return "api"
+    if name.startswith("studio_performance"):
+        return "rendimiento"
     if name == "studio_advanced":
         return "avanzado"
     return "resumen" if name == "studio_dashboard" else ""
@@ -46,6 +48,8 @@ def studio_nav(context):
     request = context["request"]
     user = request.user
     groups = [{"label": "General", "items": [("resumen", "Resumen", reverse("studio_dashboard"), "dashboard", 0)]}]
+    if has_model_perm(user, "view", Videos):
+        groups[0]["items"].append(("rendimiento", "Rendimiento", reverse("studio_performance"), "chart", 0))
 
     content = []
     if has_model_perm(user, "view", Videos):

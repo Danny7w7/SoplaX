@@ -6,7 +6,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import connection, connections
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
@@ -117,3 +117,69 @@ class ReproduccionesConcurrentesTests(TransactionTestCase):
             list(workers.map(record, [repeated, repeated, repeated, another], timeout=15))
         self.assertEqual(IntentoReproduccion.objects.count(), 2)
         self.assertEqual(ReproduccionesDiarias.objects.get(video=video).total, 2)
+
+
+@override_settings(ACCESS_GATE_ENABLED=False, SFW_ENABLED=False)
+class AperturasTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.video = Videos.objects.create(nombre="Video", video="sample.mp4", visitas=14)
+        cls.url = reverse("registrar_apertura", args=[cls.video.pk])
+
+    def post(self, token):
+        return self.client.post(self.url, {"intento": token})
+
+    def test_each_page_opening_counts_one_click_even_with_retries(self):
+        page = self.client.get(self.video.get_absolute_url())
+        self.assertContains(page, f'data-apertura-url="{self.url}"')
+        token = page.context["reproduccion_token"]
+        for _ in range(2):
+            self.assertEqual(self.post(token).status_code, 204)
+        self.video.refresh_from_db()
+        self.assertEqual(self.video.visitas, 15)
+        # La reproducción del mismo intento usa su propio comprobante y sigue contando.
+        play = self.client.post(reverse("registrar_reproduccion", args=[self.video.pk]), {"intento": token})
+        self.assertEqual(play.status_code, 204)
+        self.assertEqual(ReproduccionesDiarias.objects.get(video=self.video).total, 1)
+        self.assertEqual(self.post(token_reproduccion(self.video.pk)).status_code, 204)
+        self.video.refresh_from_db()
+        self.assertEqual(self.video.visitas, 16)
+
+    def test_invalid_foreign_or_throttled_attempts_do_not_count(self):
+        self.assertEqual(self.post("invalid").status_code, 400)
+        self.assertEqual(self.post(token_reproduccion(self.video.pk + 1)).status_code, 400)
+        with patch("app.reproducciones.is_ratelimited", return_value=True):
+            self.assertEqual(self.post(token_reproduccion(self.video.pk)).status_code, 429)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.video.refresh_from_db()
+        self.assertEqual(self.video.visitas, 14)
+
+
+class ReconstruirClicsTests(TestCase):
+    def test_dry_run_writes_nothing_and_apply_runs_only_once(self):
+        today = timezone.now().date()
+        popular = Videos.objects.create(nombre="Popular", video="a.mp4", visitas=10)
+        quiet = Videos.objects.create(nombre="Sin reproducciones", video="b.mp4", visitas=3)
+        ReproduccionesDiarias.objects.create(video=popular, dia=today, total=7)
+        ReproduccionesDiarias.objects.create(video=popular, dia=today - timedelta(days=3), total=5)
+
+        output = StringIO()
+        call_command("reconstruir_clics", "--dry-run", stdout=output)
+        self.assertIn("Simulación: 1 video(s) recibirían 12 clic(s)", output.getvalue())
+        popular.refresh_from_db()
+        self.assertEqual(popular.visitas, 10)
+
+        output = StringIO()
+        call_command("reconstruir_clics", "--aplicar", stdout=output)
+        self.assertIn("Aplicado: 1 video(s) actualizados, 12 clic(s) sumados.", output.getvalue())
+        popular.refresh_from_db()
+        quiet.refresh_from_db()
+        self.assertEqual((popular.visitas, quiet.visitas), (22, 3))
+
+        with self.assertRaisesMessage(CommandError, "ya se aplicó"):
+            call_command("reconstruir_clics", "--aplicar", stdout=StringIO())
+        call_command("limpiar_intentos_reproduccion", "--aplicar", stdout=StringIO())
+        with self.assertRaisesMessage(CommandError, "ya se aplicó"):
+            call_command("reconstruir_clics", "--aplicar", stdout=StringIO())
+        popular.refresh_from_db()
+        self.assertEqual(popular.visitas, 22)

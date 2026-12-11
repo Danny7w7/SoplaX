@@ -1,7 +1,7 @@
 """Medición del reproductor y consultas de los totales de reproducción."""
 
 from datetime import date, timedelta
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from django.conf import settings
 from django.core import signing
@@ -122,6 +122,14 @@ def ordenar_catalogo_inicio(videos):
     )
 
 
+APERTURA_NAMESPACE = UUID("6f1d3b8e-2c4a-4e7f-9a51-3c0b7d2e8f14")
+
+
+def comprobante_apertura(intento_id):
+    """Comprobante propio de la apertura, distinto del de la reproducción del mismo intento."""
+    return uuid5(APERTURA_NAMESPACE, intento_id.hex)
+
+
 def registrar_intento(video_id, intento_id, vence, dia):
     with transaction.atomic():
         _, nuevo = IntentoReproduccion.objects.get_or_create(pk=intento_id, defaults={"vence": vence})
@@ -130,29 +138,57 @@ def registrar_intento(video_id, intento_id, vence, dia):
             ReproduccionesDiarias.objects.filter(pk=contador.pk).update(total=F("total") + 1)
 
 
+def registrar_clic(video_id, intento_id, vence):
+    with transaction.atomic():
+        _, nuevo = IntentoReproduccion.objects.get_or_create(
+            pk=comprobante_apertura(intento_id), defaults={"vence": vence}
+        )
+        if nuevo:
+            Videos.objects.filter(pk=video_id).update(visitas=F("visitas") + 1)
+
+
+def _intento_valido(request, id, grupo):
+    """Devuelve el UUID del intento firmado o la respuesta de error correspondiente."""
+    token = request.POST.get("intento", "")
+    if not token or len(token) > 256:
+        return None, HttpResponse(status=400)
+    try:
+        video_id, intento = signing.loads(token, salt=TOKEN_SALT, max_age=TOKEN_AGE)
+    except signing.SignatureExpired:
+        return None, HttpResponse(status=410)
+    except signing.BadSignature:
+        return None, HttpResponse(status=400)
+    if video_id != id:
+        return None, HttpResponse(status=400)
+    try:
+        if is_ratelimited(request, group=grupo, key="ip", rate="120/m", increment=True):
+            return None, HttpResponse(status=429)
+    except RedisError:
+        return None, HttpResponse(status=503)
+    if not Videos.objects.publicos().filter(pk=id).exclude(video="").exists():
+        return None, HttpResponse(status=404)
+    return UUID(hex=intento), None
+
+
 @require_POST
 @never_cache
 @csrf_protect
 def registrar_reproduccion(request, id):
-    token = request.POST.get("intento", "")
-    if not token or len(token) > 256:
-        return HttpResponse(status=400)
-    try:
-        video_id, intento = signing.loads(token, salt=TOKEN_SALT, max_age=TOKEN_AGE)
-    except signing.SignatureExpired:
-        return HttpResponse(status=410)
-    except signing.BadSignature:
-        return HttpResponse(status=400)
-    if video_id != id:
-        return HttpResponse(status=400)
-    try:
-        if is_ratelimited(request, group="reproducciones", key="ip", rate="120/m", increment=True):
-            return HttpResponse(status=429)
-    except RedisError:
-        return HttpResponse(status=503)
-    if not Videos.objects.publicos().filter(pk=id).exclude(video="").exists():
-        return HttpResponse(status=404)
+    intento, error = _intento_valido(request, id, "reproducciones")
+    if error:
+        return error
     ahora = timezone.now()
     # Retain receipts at least as long as the signed token could still be retried.
-    registrar_intento(id, UUID(hex=intento), ahora + timedelta(seconds=TOKEN_AGE), ahora.date())
+    registrar_intento(id, intento, ahora + timedelta(seconds=TOKEN_AGE), ahora.date())
+    return HttpResponse(status=204)
+
+
+@require_POST
+@never_cache
+@csrf_protect
+def registrar_apertura(request, id):
+    intento, error = _intento_valido(request, id, "aperturas")
+    if error:
+        return error
+    registrar_clic(id, intento, timezone.now() + timedelta(seconds=TOKEN_AGE))
     return HttpResponse(status=204)

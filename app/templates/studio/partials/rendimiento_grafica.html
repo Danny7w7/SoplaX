@@ -1,0 +1,52 @@
+{% load studio %}
+<figure class="perf-chart">
+  {% if chart.empty %}
+  <p class="studio-card__empty">Sin reproducciones válidas en los últimos {{ period.days }} días.</p>
+  {% else %}
+  <div class="perf-chart__plot" data-perf-chart>
+    <svg class="perf-chart__svg" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
+         aria-label="{{ title }}: reproducciones válidas por día, del {{ period.start|date:'d/m/Y' }} al {{ period.today|date:'d/m/Y' }}. Media diaria {{ chart.average }}. El detalle está en la tabla.">
+      <g class="perf-chart__grid" aria-hidden="true">
+        {% for tick in chart.ticks %}
+        <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}"{% if forloop.first %} class="perf-chart__baseline"{% endif %}/>
+        <text x="{{ chart.left|add:'-8' }}" y="{{ tick.y }}" dy="0.32em" text-anchor="end">{{ tick.value|miles }}</text>
+        {% endfor %}
+        {% for label in chart.labels %}
+        <text x="{{ label.x }}" y="{{ chart.label_y }}" text-anchor="{{ label.anchor }}">{{ label.text }}</text>
+        {% endfor %}
+      </g>
+      <g class="perf-chart__bars" aria-hidden="true">
+        {% for bar in chart.bars %}{% if bar.path %}<path d="{{ bar.path }}"/>{% endif %}{% endfor %}
+      </g>
+      {% if chart.average_y %}
+      <g class="perf-chart__average" aria-hidden="true">
+        <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ chart.average_y }}" y2="{{ chart.average_y }}"/>
+        <text x="{{ chart.right|add:'6' }}" y="{{ chart.average_y }}" dy="0.32em" text-anchor="start">Media</text>
+        <text x="{{ chart.right|add:'6' }}" y="{{ chart.average_y }}" dy="1.5em" text-anchor="start">{{ chart.average }}</text>
+      </g>
+      {% endif %}
+      <g class="perf-chart__hits">
+        {% for bar in chart.bars %}
+        <rect x="{{ bar.hit_x }}" y="{{ chart.top }}" width="{{ bar.hit_width }}" height="{{ chart.plot_height }}"
+              data-day="{{ bar.day|date:'d/m/Y' }}" data-value="{{ bar.value|miles }}"><title>{{ bar.day|date:'d/m/Y' }}: {{ bar.value|miles }}</title></rect>
+        {% endfor %}
+      </g>
+    </svg>
+    <div class="perf-chart__tooltip" role="presentation" hidden></div>
+  </div>
+  {% endif %}
+  <figcaption class="perf-chart__caption">Reproducciones válidas por día (UTC). La línea discontinua marca la media del período.</figcaption>
+  {% if not chart.empty %}
+  <details class="perf-chart__table">
+    <summary>Ver los datos en tabla</summary>
+    <table class="studio-table">
+      <thead><tr><th scope="col">Día</th><th scope="col" class="studio-table__num">Reproducciones válidas</th></tr></thead>
+      <tbody>
+        {% for day, value in series reversed %}
+        <tr><td>{{ day|date:"d/m/Y" }}</td><td class="studio-table__num">{{ value|miles }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endif %}
+</figure>

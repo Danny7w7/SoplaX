@@ -49,7 +49,7 @@
          {% if preroll_enabled %}data-preroll-frame="{% url 'preroll_ad' %}" data-preroll-title="{% translate 'Advertisement before the video' %}"{% endif %}
          {% if pause_ad_enabled %}data-pause-ad-frame="{% url 'pause_ad' %}" data-pause-ad-title="{% translate 'Advertisement during pause' %}"{% endif %}>
       <div class="player__frame">
-        <form hidden data-reproduccion action="{% url 'registrar_reproduccion' video.pk %}" method="post">
+        <form hidden data-reproduccion action="{% url 'registrar_reproduccion' video.pk %}" data-apertura-url="{% url 'registrar_apertura' video.pk %}" method="post">
           {% csrf_token %}
           <input type="hidden" name="intento" value="{{ reproduccion_token }}">
         </form>
