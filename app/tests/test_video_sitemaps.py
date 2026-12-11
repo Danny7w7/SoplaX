@@ -3,6 +3,7 @@ from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
 
 from django.core.cache import cache
+from django_redis.serializers.json import JSONSerializer
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils.translation import override
@@ -146,6 +147,26 @@ class VideoSitemapTests(TestCase):
             with self.assertNumQueries(0):
                 second = self._get(url)
             self.assertEqual(second.content, first.content)
+
+    def test_sitemap_cache_round_trips_through_the_production_json_serializer(self):
+        serializer = JSONSerializer({})
+        store = {}
+        json_cache = SimpleNamespace(
+            get=lambda key: serializer.loads(store[key]) if key in store else None,
+            set=lambda key, value, timeout: store.__setitem__(key, serializer.dumps(value)),
+        )
+        Videos.objects.create(nombre="Clip A", video="a.mp4", visitas=0)
+        url = reverse("sitemap_index")
+        with patch("app.video_sitemaps.connection", SimpleNamespace(in_atomic_block=False)), patch(
+            "app.video_sitemaps.cache", json_cache
+        ):
+            first = self._get(url)
+            self.assertEqual(first.status_code, 200)
+            self.assertTrue(store)
+            with self.assertNumQueries(0):
+                second = self._get(url)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(second.content, first.content)
 
     @override_settings(PUBLIC_THUMBNAIL_BASE_URL="https://thumbs.soplax.example")
     def test_video_sitemap_metadata_activates_only_with_stable_thumbnail_and_preview(self):

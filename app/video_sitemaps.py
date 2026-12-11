@@ -163,12 +163,13 @@ def _cached_xml(name, page, builder):
             cached = cache.get(cache_key)
         except SITEMAP_CACHE_ERRORS:
             cached = None
-        if cached is not None:
-            return _xml_bytes_response(cached)
+        if isinstance(cached, str):
+            return _xml_bytes_response(cached.encode("utf-8"))
     payload = tostring(builder(), encoding="utf-8", xml_declaration=True)
     if use_cache:
         try:
-            cache.set(cache_key, payload, SITEMAP_CACHE_TTL)
+            # The production cache serializes values as JSON, which cannot hold bytes.
+            cache.set(cache_key, payload.decode("utf-8"), SITEMAP_CACHE_TTL)
         except SITEMAP_CACHE_ERRORS:
             pass
     return _xml_bytes_response(payload)
