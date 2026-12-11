@@ -255,6 +255,40 @@ class SEOPhase2HubTests(TestCase):
         self.assertEqual(self.cat_pov.slug, "pov-hd")
         self.assertEqual(self.cat_pov.descripcion, "Updated SEO copy.")
 
+    def test_category_directory_covers_rotate_daily_without_repeating_videos(self):
+        from datetime import date
+        from unittest import mock
+
+        from ..hubs import _category_covers
+
+        Videos.objects.filter(pk=self.v1.pk).update(miniatura="upload/Miniaturas/Premium/first-scene.webp")
+        Videos.objects.filter(pk=self.v2.pk).update(miniatura="upload/Miniaturas/Premium/second-scene.webp")
+        cat_hd = Categoria.objects.create(nombre="Hardcore")
+        self.v1.categorias.add(cat_hd)
+        self.v2.categorias.add(cat_hd)
+        hidden = Videos.objects.create(
+            nombre="Hidden Scene", video="", miniatura="upload/Miniaturas/Premium/hidden.webp", visitas=0,
+        )
+        no_thumb = Videos.objects.create(nombre="No Thumb Scene", video="qa/v3.mp4", visitas=0)
+        hidden.categorias.add(self.cat_pov, cat_hd)
+        no_thumb.categorias.add(self.cat_pov, cat_hd)
+
+        seen = set()
+        for day in range(1, 22):
+            with mock.patch("app.hubs.timezone.localdate", return_value=date(2026, 12, day)):
+                covers = _category_covers([self.cat_pov, cat_hd, self.cat_empty])
+            self.assertEqual(set(covers), {self.cat_pov.pk, cat_hd.pk})
+            self.assertNotEqual(covers[self.cat_pov.pk].pk, covers[cat_hd.pk].pk)
+            self.assertTrue({cover.pk for cover in covers.values()} <= {self.v1.pk, self.v2.pk})
+            seen.add(covers[self.cat_pov.pk].pk)
+        self.assertEqual(seen, {self.v1.pk, self.v2.pk})
+
+        response = self.client.get(reverse("categories_index"))
+        html = response.content.decode()
+        self.assertIn('class="hub-card__cover" aria-hidden="true"', html)
+        self.assertRegex(html, r'<img src="[^"]*(first|second)-scene\.webp[^"]*" alt=""')
+        self.assertNotIn("hidden.webp", html)
+
     @override_settings(INDEXNOW_KEY="abcdef1234567890")
     def test_indexnow_includes_hub_directories_and_indexable_taxonomies(self):
         out = StringIO()
