@@ -240,6 +240,20 @@ else:
     if db_ssl_ca := os.getenv("DB_SSL_CA"):
         DATABASES["default"]["OPTIONS"].update(sslmode="verify-full", sslrootcert=db_ssl_ca)
 
+# The public search uses full-text search and trigrams on PostgreSQL; DJANGO_DEV_DB=postgres
+# runs development and tests against a local PostgreSQL instead of SQLite to exercise that path.
+if DEVELOPMENT and os.getenv("DJANGO_DEV_DB") == "postgres":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": required_env("DB_NAME"),
+            "USER": required_env("DB_USER", "DB_NAME"),
+            "PASSWORD": required_env("DB_PASSWORD"),
+            "HOST": os.getenv("DB_HOST", "127.0.0.1"),
+            "PORT": os.getenv("DB_PORT", "5432"),
+        }
+    }
+
 MEDIA_STORAGE_PROVIDER = os.getenv("SOPLAX_MEDIA_STORAGE", "s3")
 if MEDIA_STORAGE_PROVIDER not in {"s3", "r2"}:
     raise ImproperlyConfigured("SOPLAX_MEDIA_STORAGE debe ser s3 o r2.")

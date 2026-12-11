@@ -267,3 +267,4 @@ from .metadata_models import (  # noqa: E402,F401
 )
 from .seo_models import SEOChangeLog, SEOOverride, SEOSettings, SEOTemplate  # noqa: E402,F401
 from .ingest_models import CargaIngesta, CredencialIngesta  # noqa: E402,F401
+from .search_models import IndiceBusqueda  # noqa: E402,F401

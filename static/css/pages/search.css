@@ -1,0 +1,185 @@
+/* SoplaX — Resultados de búsqueda: avisos, perfil destacado, filtros y orden. */
+@layer pages {
+  .search-notice {
+    margin-block: calc(var(--space-2) * -1) var(--space-6);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .search-notice a {
+    font-weight: var(--font-weight-semibold);
+    text-decoration: underline;
+  }
+
+  .search-notice a:hover {
+    color: var(--color-primary-hover);
+  }
+
+  /* Perfil, estudio o categoría que coincide con toda la consulta */
+  .entity-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-block-end: var(--space-6);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-decoration: none;
+    transition:
+      border-color var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .entity-card:hover {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .entity-card__media {
+    display: grid;
+    place-items: center;
+    width: var(--space-16);
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+    color: var(--color-accent);
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .entity-card__media--portrait {
+    aspect-ratio: 4 / 5;
+  }
+
+  .entity-card__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .entity-card__body {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .entity-card__eyebrow {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+  }
+
+  .entity-card__title {
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--leading-snug);
+    overflow-wrap: anywhere;
+  }
+
+  .entity-card__meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .entity-card__action {
+    grid-column: 1 / -1;
+    color: var(--color-accent);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  @media (min-width: 40rem) {
+    .entity-card {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .entity-card__action {
+      grid-column: auto;
+    }
+  }
+
+  /* Filtros y orden: listas nativas que funcionan sin JavaScript */
+  .search-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    align-items: end;
+    gap: var(--space-3) var(--space-4);
+    margin-block-end: var(--space-6);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+
+  .search-filters__field {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .search-filters__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .search-filters__select {
+    text-overflow: ellipsis;
+  }
+
+  .search-filters__apply {
+    justify-self: start;
+    min-height: var(--control-height);
+  }
+
+  .search-active {
+    align-items: center;
+    margin-block: calc(var(--space-2) * -1) var(--space-6);
+  }
+
+  .search-active__link {
+    gap: var(--space-2);
+  }
+
+  .search-active__label {
+    color: var(--color-text-muted);
+  }
+
+  .search-active__remove {
+    color: var(--color-text-muted);
+    font-size: var(--text-base);
+    line-height: 1;
+  }
+
+  .search-active__link:hover .search-active__remove {
+    color: var(--color-accent);
+  }
+
+  /* Sin resultados: atajos a intérpretes y categorías populares */
+  .search-discover {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+  }
+
+  .search-discover__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+  }
+
+  .search-discover .chips {
+    justify-content: center;
+  }
+}

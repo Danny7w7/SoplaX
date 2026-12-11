@@ -4,7 +4,7 @@
 {% block title %}{% if query %}{{ query }} · {% endif %}SoplaX{% endblock %}
 {% block canonical %}
 {% if canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
-{% if query %}<meta name="robots" content="noindex, follow">{% endif %}
+{% if searching %}<meta name="robots" content="noindex, follow">{% endif %}
 {% endblock %}
 {% block resource_hints %}
 {% if featured_thumbnail %}
@@ -14,6 +14,7 @@
 {% block styles %}
 {% if ads.top_slots or ads.feed_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/home.css' %}">
+{% if searching %}<link rel="stylesheet" href="{% static 'css/pages/search.css' %}">{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -22,11 +23,11 @@
 {% endblock %}
 
 {% block content %}
-{% if not query %}
+{% if not searching %}
 <h1 class="visually-hidden">{% translate "SoplaX — Premium Porn Videos Completely Free in HD" %}</h1>
 {% endif %}
 
-{% if not query and page.number == 1 and videos %}
+{% if not searching and page.number == 1 and videos %}
 {% with featured=videos.0 %}
 <section class="hero" aria-labelledby="hero-title">
   <div class="container hero__inner">
@@ -74,21 +75,25 @@
 </section>
 {% endif %}
 
-<section class="catalog container{% if query %} catalog--results{% endif %}" aria-labelledby="catalog-title"
+<section class="catalog container{% if searching %} catalog--results{% endif %}" aria-labelledby="catalog-title"
          {% if popunder %}data-popunder-zone="{{ popunder.zone_id }}" data-popunder-period="{{ popunder.period_minutes }}" data-popunder-class="{{ popunder.trigger_class }}"{% endif %}>
   <header class="catalog__head">
     {% if query %}
     <h1 class="catalog__title" id="catalog-title">{% blocktranslate %}Results for <span class="catalog__query">“{{ query }}”</span>{% endblocktranslate %}</h1>
+    {% elif searching %}
+    <h1 class="catalog__title" id="catalog-title">{% translate "Filtered videos" %}</h1>
     {% else %}
     <h2 class="catalog__title" id="catalog-title">{% translate "Explore" %}</h2>
     {% endif %}
     <p class="catalog__count">{% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}</p>
   </header>
 
+  {% if searching %}{% include "partials/search_tools.html" %}{% endif %}
+
   {% if videos %}
   <ul class="video-grid" role="list">
     {% for video in videos %}
-      <li>{% include "partials/video_card.html" with popunder_trigger=popunder %}</li>
+      <li>{% include "partials/video_card.html" with popunder_trigger=popunder query=searching %}</li>
       {% for feed_break in ads.feed_breaks %}
         {% if forloop.parentloop.counter == feed_break.after %}
           {% include "partials/feed_ad.html" with slots=feed_break.slots card=True only %}
@@ -100,8 +105,24 @@
   <div class="empty-state">
     <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
     <p class="empty-state__title">{% translate "No videos found." %}</p>
-    {% if query %}
-    <p>{% translate "Try another word or part of the title." %}</p>
+    {% if searching %}
+    <p>{% translate "Try fewer or shorter words, check the spelling or remove a filter." %}</p>
+    {% if search_popular.performers %}
+    <div class="search-discover">
+      <p class="search-discover__label">{% translate "Popular performers" %}</p>
+      <ul class="chips" role="list">
+        {% for item in search_popular.performers %}<li class="chip"><a class="chip__link" href="{{ item.url }}">{{ item.nombre }}</a></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if search_popular.categories %}
+    <div class="search-discover">
+      <p class="search-discover__label">{% translate "Popular categories" %}</p>
+      <ul class="chips" role="list">
+        {% for item in search_popular.categories %}<li class="chip"><a class="chip__link" href="{{ item.url }}">{{ item.nombre }}</a></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
     <a class="button" href="{% url 'home' %}">{% translate "View the full catalog" %}</a>
     {% endif %}
   </div>
@@ -110,7 +131,7 @@
   {% include "partials/pagination.html" %}
 </section>
 
-{% if not query and page.number == 1 %}
+{% if not searching and page.number == 1 %}
 {% url 'categories_index' as categories_url %}
 {% url 'actors_index' as actors_url %}
 {% url 'studios_index' as studios_url %}

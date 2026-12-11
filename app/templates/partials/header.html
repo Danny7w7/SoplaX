@@ -3,10 +3,24 @@
   <div class="container site-header__inner">
     {% include "partials/brand.html" %}
     <form class="search" method="get" action="{% url 'home' %}" role="search" id="buscar">
-      <label class="visually-hidden" for="search-input">{% translate "Search by title" %}</label>
+      <label class="visually-hidden" for="search-input">{% translate "Search videos, performers, studios and tags" %}</label>
       <input class="search__input" id="search-input" type="search" name="search" value="{{ query }}"
-             placeholder="{% translate "Search by title…" %}" maxlength="100" autocomplete="off" enterkeyhint="search"
-             aria-keyshortcuts="/">
+             placeholder="{% translate "Search videos, performers, studios…" %}" maxlength="100" autocomplete="off" enterkeyhint="search"
+             aria-keyshortcuts="/" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggest"
+             spellcheck="false" autocapitalize="off">
+      <div class="search-suggest" id="search-suggest" role="listbox" aria-label="{% translate "Search suggestions" %}" hidden
+           data-endpoint="{% url 'search_suggest' %}"
+           data-heading-videos="{% translate "Videos" %}"
+           data-heading-performers="{% translate "Performers" %}"
+           data-heading-studios="{% translate "Studios" %}"
+           data-heading-categories="{% translate "Categories" %}"
+           data-count-one="{% translate "%s video" %}"
+           data-count-other="{% translate "%s videos" %}"
+           data-all-label="{% translate "See all results for “%s”" %}"
+           data-correction-label="{% translate "Showing results for “%s”" %}"
+           data-status-label="{% translate "%s suggestions available. Use the up and down arrows to review them." %}"
+           data-empty-label="{% translate "No quick matches. Press Enter to search everything." %}"></div>
+      <p class="visually-hidden" id="search-status" role="status" aria-live="polite"></p>
       {% if query %}
       <a class="search__clear" href="{% url 'home' %}" aria-label="{% translate "Clear search" %}" title="{% translate "Clear search" %}">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 7 10 10M17 7 7 17"/></svg>

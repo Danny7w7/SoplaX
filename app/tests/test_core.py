@@ -240,7 +240,9 @@ class CatalogSecurityTests(TestCase):
             "Excursión por el bosque",
             "El Ri\N{COMBINING ACUTE ACCENT}o azul en invierno",
         ]
-        Videos.objects.bulk_create([Videos(nombre=title, visitas=0) for title in titles])
+        # Search, like playback and the hubs, only lists videos that have a file.
+        Videos.objects.bulk_create([Videos(nombre=title, video="upload/videos/x.mp4", visitas=0) for title in titles])
+        Videos.objects.create(nombre="Río azul sin archivo", visitas=0)
 
         for query, expected in (
             ("  RIO   excurs  ", [titles[24]]),

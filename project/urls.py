@@ -122,6 +122,7 @@ urlpatterns = [
 
 urlpatterns += i18n_patterns(
     path("", views.index, name="home"),
+    path("search/suggest/", views.search_suggest, name="search_suggest"),
     path(_("popular/"), hubs.popular_videos, name="popular_videos"),
     path(_("latest/"), hubs.latest_videos, name="latest_videos"),
     path(_("categories/"), hubs.categories_index, name="categories_index"),

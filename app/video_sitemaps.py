@@ -342,6 +342,8 @@ def robots_txt(request):
         "Disallow: /es/preferencias/",
         "Disallow: /*?search=",
         "Disallow: /*&search=",
+        "Disallow: /en/search/",
+        "Disallow: /es/search/",
         f"Sitemap: {sitemap_url}",
     ]
     response = HttpResponse(

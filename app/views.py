@@ -12,12 +12,12 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import InvalidPage, Paginator
 from django.db import DatabaseError, IntegrityError, router, transaction
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Sum, Value
-from django.db.models.functions import Replace
-from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Sum
+from django.http import FileResponse, Http404, HttpResponsePermanentRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
@@ -25,6 +25,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
 
+from . import search
 from .account_mail import queue_account_email, send_password_reset_email, send_registration_email, token_digest
 from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
 from .middleware import auth_service_unavailable
@@ -49,13 +50,6 @@ from .video_uploads import (
 
 logger = logging.getLogger(__name__)
 REGISTRATION_SESSION_KEY = "_registration_token_hash"
-TITLE_SEARCH_REPLACEMENTS = {
-    **dict(zip("áéíóúüñÁÉÍÓÚÜÑ", "aeiouunaeiouun", strict=True)),
-    "\N{COMBINING ACUTE ACCENT}": "",
-    "\N{COMBINING TILDE}": "",
-    "\N{COMBINING DIAERESIS}": "",
-}
-TITLE_SEARCH_TRANSLATION = str.maketrans(TITLE_SEARCH_REPLACEMENTS)
 CATALOG_PAGE_SIZE = 24
 
 
@@ -73,14 +67,74 @@ def legacy_account(request, destination, **kwargs):
     return redirect(target, preserve_request=request.method == "POST")
 
 
-def _catalog_url(page_number=1, query=""):
-    params = {}
+def _catalog_url(page_number=1, query="", params=None):
+    """URL del catálogo; «params» conserva los filtros y el orden de una búsqueda."""
+    values = {}
     if query:
-        params["search"] = query
+        values["search"] = query
+    values.update({key: value for key, value in (params or {}).items() if value})
     if page_number != 1:
-        params["page"] = page_number
+        values["page"] = page_number
     path = reverse("home")
-    return f"{path}?{urlencode(params)}" if params else path
+    return f"{path}?{urlencode(values)}" if values else path
+
+
+def _search_context(request, query, result, page):
+    """Filtros, facetas, correcciones y entidad destacada de una página de resultados."""
+    filters = result.filtros
+    params = {**filters.parametros(), "sort": result.orden if result.orden != search.orden_valido("", con_texto=bool(result.efectiva)) else ""}
+    sort_options = [
+        (value, label) for value, label in (
+            ("relevance", _("Relevance")), ("newest", _("Newest")),
+            ("popular", _("Most viewed")), ("longest", _("Longest")),
+        )
+        if value != "relevance" or result.efectiva
+    ]
+    duration_options = [("short", _("Under 10 min")), ("medium", _("10–20 min")), ("long", _("Over 20 min"))]
+    selected = search.etiquetas_filtros(filters)
+    selected_labels = {
+        "studio": _("Studio"), "performer": _("Performer"), "category": _("Category"), "duration": _("Duration"),
+    }
+    if filters.duration:
+        selected["duration"] = dict(duration_options)[filters.duration]
+    active_filters = [
+        {
+            "label": selected_labels[key], "value": value,
+            "remove_url": _catalog_url(query=query, params={k: v for k, v in params.items() if k != key}),
+        }
+        for key, value in selected.items()
+    ]
+    entity = None
+    if page.number == 1 and result.efectiva and not filters:
+        entity = search.entidad_destacada(result.efectiva, result.huella)
+        if entity and entity["tipo"] == "performer" and not request.sfw_active:
+            entity["image"] = search.url_retrato(entity["extra"])
+    corrected = result.corregida.original if result.corregida else ""
+    suggested = result.sugerida.original if result.sugerida else ""
+    popular = {}
+    if not page.object_list:
+        catalog = search.entidades(result.huella)
+        popular = {
+            "performers": [search.con_url("performer", item) for item in catalog["actores"][:8]],
+            "categories": [search.con_url("category", item) for item in catalog["categorias"][:8]],
+        }
+    return {
+        "search_params": params,
+        "search_facets": search.facetas(result, selected),
+        "search_selected": {key: str(value) for key, value in filters.parametros().items()},
+        "search_sort": result.orden,
+        "sort_options": sort_options,
+        "duration_options": duration_options,
+        "active_filters": active_filters,
+        "clear_filters_url": _catalog_url(query=query) if len(active_filters) > 1 else "",
+        "search_entity": entity,
+        "search_corrected": corrected,
+        "search_corrected_url": _catalog_url(query=corrected) if corrected else "",
+        "search_suggested": suggested,
+        "search_suggested_url": _catalog_url(query=suggested, params=params) if suggested else "",
+        "search_approximate": result.aproximada,
+        "search_popular": popular,
+    }
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -89,18 +143,14 @@ def index(request):
         query = request.POST.get("search", "").strip()[:100]
         return redirect(_catalog_url(query=query))
     query = request.GET.get("search", "").strip()[:100]
-    results = con_reproducciones(Videos.objects.publicos())
-    if query:
-        searchable_title = F("nombre")
-        for char, replacement in TITLE_SEARCH_REPLACEMENTS.items():
-            searchable_title = Replace(searchable_title, Value(char), Value(replacement))
-        results = results.alias(searchable_title=searchable_title)
-        for term in query.split():
-            normalized_term = term.translate(TITLE_SEARCH_TRANSLATION) or term
-            results = results.filter(searchable_title__icontains=normalized_term)
-        results = results.order_by("-pk")
+    filters = search.Filtros.desde(request.GET)
+    searching = bool(query or filters)
+    result = None
+    if searching:
+        result = search.buscar(query, filters, request.GET.get("sort", ""))
+        results = result.videos
     else:
-        results = ordenar_catalogo_inicio(results)
+        results = ordenar_catalogo_inicio(con_reproducciones(Videos.objects.publicos()))
 
     try:
         page = Paginator(results, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))
@@ -110,21 +160,26 @@ def index(request):
     videos = page.object_list
     # Sign once so the head preload, poster, backdrop and card reuse one download.
     featured_thumbnail = ""
-    if not query and page.number == 1 and videos and videos[0].miniatura:
+    if not searching and page.number == 1 and videos and videos[0].miniatura:
         featured_thumbnail = videos[0].miniatura.url
-    ads = AdLayout() if query else get_home_ad_layout(len(videos), request=request)
+    ads = AdLayout() if searching else get_home_ad_layout(len(videos), request=request)
     request.ad_frame_origins = ads.origins
-    popunder = popunder_configuration(request, has_videos=bool(videos), search=query)
+    popunder = popunder_configuration(request, has_videos=bool(videos), search=searching)
     request.popunder_enabled = bool(popunder)
-    canonical_url = "" if query else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}"
+    canonical_url = "" if searching else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}"
     seo = resolve_seo(SEOContext(
-        PageType.CATALOG if query else PageType.PAGINATED if page.number > 1 else PageType.HOME,
+        PageType.CATALOG if searching else PageType.PAGINATED if page.number > 1 else PageType.HOME,
         # Search terms can contain private input. They are not SEO variables.
-        title=_("Search results") if query else (_("Catalog · Page %(page)s") % {"page": page.number} if page.number > 1 else ""),
+        title=_("Search results") if searching else (_("Catalog · Page %(page)s") % {"page": page.number} if page.number > 1 else ""),
         page_name=_("Catalog"), page_number=page.number, canonical=canonical_url, public_url=canonical_url,
-        robots="noindex, follow" if query else "", page_key="home" if not query and page.number == 1 else "",
+        robots="noindex, follow" if searching else "", page_key="home" if not searching and page.number == 1 else "",
         language=request.LANGUAGE_CODE,
     ))
+    params = {}
+    context = {}
+    if searching:
+        context = _search_context(request, query, result, page)
+        params = context["search_params"]
     return render(
         request,
         "index.html",
@@ -133,15 +188,37 @@ def index(request):
             "featured_thumbnail": featured_thumbnail,
             "page": page,
             "query": query,
+            "searching": searching,
             "canonical_url": canonical_url,
             "seo": seo,
-            "structured_data": home_structured_data(seo, language=request.LANGUAGE_CODE) if not query and page.number == 1 else (),
-            "previous_page_url": _catalog_url(page.previous_page_number(), query) if page.has_previous() else "",
-            "next_page_url": _catalog_url(page.next_page_number(), query) if page.has_next() else "",
+            "structured_data": home_structured_data(seo, language=request.LANGUAGE_CODE) if not searching and page.number == 1 else (),
+            "previous_page_url": _catalog_url(page.previous_page_number(), query, params) if page.has_previous() else "",
+            "next_page_url": _catalog_url(page.next_page_number(), query, params) if page.has_next() else "",
             "ads": ads,
             "popunder": popunder,
+            **context,
         },
     )
+
+
+@require_safe
+def search_suggest(request):
+    """Sugerencias del buscador de la cabecera, en JSON."""
+    query = request.GET.get("q", "").strip()[:100]
+    payload = {"query": query, "searchUrl": _catalog_url(query=query) if query else ""}
+    if len(query) >= 2:
+        try:
+            limited = is_ratelimited(request, group="search_suggest", key="ip", rate="120/m", increment=True)
+        except RedisError:
+            return JsonResponse({"error": "unavailable"}, status=503, headers={"Cache-Control": "no-store"})
+        if limited:
+            return JsonResponse({"error": "rate_limited"}, status=429, headers={"Cache-Control": "no-store"})
+    payload.update(search.sugerencias(query, sfw=request.sfw_active, idioma=request.LANGUAGE_CODE))
+    response = JsonResponse(payload)
+    response["Cache-Control"] = "private, max-age=60"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    patch_vary_headers(response, ("Cookie", "Accept-Language"))
+    return response
 
 
 def video_permission(action):

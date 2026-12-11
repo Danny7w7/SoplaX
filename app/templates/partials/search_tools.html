@@ -1,0 +1,104 @@
+{% load i18n %}
+{% if search_corrected %}
+<p class="search-notice" role="status">
+  {% blocktranslate with url=search_corrected_url corrected=search_corrected %}No exact matches. Showing results for <a href="{{ url }}">“{{ corrected }}”</a>.{% endblocktranslate %}
+</p>
+{% elif search_approximate %}
+<p class="search-notice" role="status">{% translate "No exact matches. Showing the closest videos." %}</p>
+{% elif search_suggested %}
+<p class="search-notice">
+  {% blocktranslate with url=search_suggested_url suggested=search_suggested %}Did you mean <a href="{{ url }}">“{{ suggested }}”</a>?{% endblocktranslate %}
+</p>
+{% endif %}
+
+{% if search_entity %}
+<a class="entity-card" href="{{ search_entity.url }}">
+  <span class="entity-card__media{% if search_entity.tipo == 'performer' %} entity-card__media--portrait{% endif %}" aria-hidden="true">
+    {% if search_entity.image %}
+    <img src="{{ search_entity.image }}" alt="" width="96" height="120" decoding="async">
+    {% else %}
+    <span class="entity-card__initial">{{ search_entity.nombre|slice:":1"|upper }}</span>
+    {% endif %}
+  </span>
+  <span class="entity-card__body">
+    <span class="entity-card__eyebrow">{% if search_entity.tipo == 'performer' %}{% translate "Performer" %}{% elif search_entity.tipo == 'studio' %}{% translate "Studio" %}{% else %}{% translate "Category" %}{% endif %}</span>
+    <span class="entity-card__title">{{ search_entity.nombre }}</span>
+    <span class="entity-card__meta">{% blocktranslate count total=search_entity.total %}{{ total }} video{% plural %}{{ total }} videos{% endblocktranslate %}</span>
+  </span>
+  <span class="entity-card__action">{% if search_entity.tipo == 'performer' %}{% translate "View profile" %}{% else %}{% translate "View all" %}{% endif %}<span aria-hidden="true"> →</span></span>
+</a>
+{% endif %}
+
+{% if search_facets.studio or search_facets.performer or search_facets.category or search_selected or page.paginator.count > 1 %}
+<form class="search-filters" method="get" action="{% url 'home' %}" data-search-filters aria-label="{% translate "Filter and sort results" %}">
+  {% if query %}<input type="hidden" name="search" value="{{ query }}">{% endif %}
+  {% if search_facets.studio %}
+  <div class="search-filters__field">
+    <label class="search-filters__label" for="filter-studio">{% translate "Studio" %}</label>
+    <select class="input search-filters__select" id="filter-studio" name="studio">
+      <option value="">{% translate "All studios" %}</option>
+      {% for value, label, total in search_facets.studio %}
+      <option value="{{ value }}"{% if value == search_selected.studio %} selected{% endif %}>{{ label }}{% if total %} ({{ total }}){% endif %}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  {% if search_facets.performer %}
+  <div class="search-filters__field">
+    <label class="search-filters__label" for="filter-performer">{% translate "Performer" %}</label>
+    <select class="input search-filters__select" id="filter-performer" name="performer">
+      <option value="">{% translate "All performers" %}</option>
+      {% for value, label, total in search_facets.performer %}
+      <option value="{{ value }}"{% if value == search_selected.performer %} selected{% endif %}>{{ label }}{% if total %} ({{ total }}){% endif %}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  {% if search_facets.category %}
+  <div class="search-filters__field">
+    <label class="search-filters__label" for="filter-category">{% translate "Category" %}</label>
+    <select class="input search-filters__select" id="filter-category" name="category">
+      <option value="">{% translate "All categories" %}</option>
+      {% for value, label, total in search_facets.category %}
+      <option value="{{ value }}"{% if value == search_selected.category %} selected{% endif %}>{{ label }}{% if total %} ({{ total }}){% endif %}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <div class="search-filters__field">
+    <label class="search-filters__label" for="filter-duration">{% translate "Duration" %}</label>
+    <select class="input search-filters__select" id="filter-duration" name="duration">
+      <option value="">{% translate "Any length" %}</option>
+      {% for value, label in duration_options %}
+      <option value="{{ value }}"{% if value == search_selected.duration %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="search-filters__field">
+    <label class="search-filters__label" for="filter-sort">{% translate "Sort by" %}</label>
+    <select class="input search-filters__select" id="filter-sort" name="sort">
+      {% for value, label in sort_options %}
+      <option value="{{ value }}"{% if value == search_sort %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="button button--sm search-filters__apply" type="submit" data-filters-apply>{% translate "Apply" %}</button>
+</form>
+{% endif %}
+
+{% if active_filters %}
+<ul class="search-active chips" role="list" aria-label="{% translate "Active filters" %}">
+  {% for item in active_filters %}
+  <li class="chip">
+    <a class="chip__link search-active__link" href="{{ item.remove_url }}">
+      <span><span class="search-active__label">{{ item.label }}:</span> {{ item.value }}</span>
+      <span class="search-active__remove" aria-hidden="true">×</span>
+      <span class="visually-hidden">{% translate "Remove filter" %}</span>
+    </a>
+  </li>
+  {% endfor %}
+  {% if clear_filters_url %}
+  <li><a class="button button--ghost button--sm" href="{{ clear_filters_url }}">{% translate "Clear filters" %}</a></li>
+  {% endif %}
+</ul>
+{% endif %}

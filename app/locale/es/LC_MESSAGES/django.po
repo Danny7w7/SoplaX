@@ -532,12 +532,6 @@ msgstr "Guardar preferencias"
 msgid "Search"
 msgstr "Buscar"
 
-msgid "Search by title"
-msgstr "Buscar por título"
-
-msgid "Search by title…"
-msgstr "Buscar por título…"
-
 msgid "Search results"
 msgstr "Resultados de búsqueda"
 
@@ -698,9 +692,6 @@ msgstr "Inténtalo de nuevo en unos minutos."
 
 msgid "Try again later."
 msgstr "Inténtalo más tarde."
-
-msgid "Try another word or part of the title."
-msgstr "Prueba con otra palabra o con una parte del título."
 
 msgid "Turn off ad blocking for this site."
 msgstr "Desactiva el bloqueo de anuncios solo para este sitio."
@@ -1151,3 +1142,122 @@ msgstr "Mira %(title)s completamente gratis en HD en SoplaX."
 #, python-format
 msgid "Full scene in %(categories)s."
 msgstr "Escena completa en %(categories)s."
+
+msgid "Search videos, performers, studios and tags"
+msgstr "Busca videos, actores, estudios y etiquetas"
+
+msgid "Search videos, performers, studios…"
+msgstr "Busca videos, actores, estudios…"
+
+msgid "Search suggestions"
+msgstr "Sugerencias de búsqueda"
+
+msgid "Videos"
+msgstr "Videos"
+
+#, python-format
+msgid "%%s video"
+msgstr "%%s video"
+
+#, python-format
+msgid "%%s videos"
+msgstr "%%s videos"
+
+#, python-format
+msgid "See all results for “%%s”"
+msgstr "Ver todos los resultados de «%%s»"
+
+#, python-format
+msgid "Showing results for “%%s”"
+msgstr "Resultados de «%%s»"
+
+#, python-format
+msgid "%%s suggestions available. Use the up and down arrows to review them."
+msgstr "%%s sugerencias disponibles. Usa las flechas arriba y abajo para recorrerlas."
+
+msgid "No quick matches. Press Enter to search everything."
+msgstr "Sin coincidencias rápidas. Pulsa Intro para buscar en todo el catálogo."
+
+msgid "Filtered videos"
+msgstr "Videos filtrados"
+
+msgid "Try fewer or shorter words, check the spelling or remove a filter."
+msgstr "Prueba con menos palabras o más cortas, revisa la ortografía o quita un filtro."
+
+msgid "Popular performers"
+msgstr "Actores populares"
+
+#, python-format
+msgid ""
+"No exact matches. Showing results for <a href=\"%(url)s\">“%(corrected)s”</"
+"a>."
+msgstr ""
+"No hubo coincidencias exactas. Mostramos resultados de <a href=\"%(url)s\">«"
+"%(corrected)s»</a>."
+
+msgid "No exact matches. Showing the closest videos."
+msgstr "No hubo coincidencias exactas. Mostramos los videos más parecidos."
+
+#, python-format
+msgid "Did you mean <a href=\"%(url)s\">“%(suggested)s”</a>?"
+msgstr "¿Quisiste decir <a href=\"%(url)s\">«%(suggested)s»</a>?"
+
+msgid "Performer"
+msgstr "Actor"
+
+msgid "View profile"
+msgstr "Ver perfil"
+
+msgid "View all"
+msgstr "Ver todo"
+
+msgid "Filter and sort results"
+msgstr "Filtrar y ordenar resultados"
+
+msgid "All studios"
+msgstr "Todos los estudios"
+
+msgid "All performers"
+msgstr "Todos los actores"
+
+msgid "All categories"
+msgstr "Todas las categorías"
+
+msgid "Any length"
+msgstr "Cualquier duración"
+
+msgid "Sort by"
+msgstr "Ordenar por"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Active filters"
+msgstr "Filtros activos"
+
+msgid "Remove filter"
+msgstr "Quitar filtro"
+
+msgid "Clear filters"
+msgstr "Quitar filtros"
+
+msgid "Relevance"
+msgstr "Relevancia"
+
+msgid "Newest"
+msgstr "Más recientes"
+
+msgid "Most viewed"
+msgstr "Más vistos"
+
+msgid "Longest"
+msgstr "Más largos"
+
+msgid "Under 10 min"
+msgstr "Menos de 10 min"
+
+msgid "10–20 min"
+msgstr "10–20 min"
+
+msgid "Over 20 min"
+msgstr "Más de 20 min"
