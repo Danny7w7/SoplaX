@@ -13,6 +13,7 @@ Con «Reducir movimiento», Ahorro de datos o el acceso bloqueado no se activa e
 El preview es un **archivo propio guardado en S3**, generado una sola vez a partir del video original.
 
 1. **Al generarlo.** FFmpeg lee el MP4 original en S3 mediante una URL firmada. No lo descarga completo: solo pide los rangos de bytes de cinco fragmentos de 2 s, tomados del 10 %, 30 %, 50 %, 70 % y 90 % del video. Los videos de menos de 12 s usan un único fragmento de hasta 10 s.
+   Si el MP4 original tiene huecos (tramos perdidos en la descarga, donde un fotograma dura varios segundos), el fragmento se mueve al punto más cercano fuera del hueco. Los huecos se leen del índice del MP4 (`moov`), sin descargar el video.
 2. **Lo que produce.** Un MP4 nuevo a 360p, sin audio y con `faststart`, de unos 200–900 KB. Se guarda en `upload/previews/<id>.mp4` y su ruta queda en el campo `Videos.preview`.
 3. **Al hacer hover.** El navegador descarga solo ese MP4 pequeño, con una URL firmada igual que las miniaturas. El video original no se toca.
 
@@ -89,6 +90,23 @@ El comando también completa la duración de los videos que no la tengan, así q
 
 Si un video falla, el comando sigue con los demás, muestra el error de cada uno y termina con error. Los que sí se generaron quedan guardados, y una nueva ejecución reintenta solo los pendientes.
 
+## Revisar y rehacer previews dañados
+
+Un preview está dañado si **se queda con la imagen quieta** más de 1 s, porque en el sitio parece que la reproducción se pausó, o si **no dura lo que suman sus fragmentos**: unos 10 s, o la duración del video si es corto. El comando `revisar_previews_videos` revisa cada preview con `freezedetect` de FFmpeg y lee el índice del MP4 original para informar sus huecos.
+
+```sh
+docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py revisar_previews_videos --dry-run
+docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py revisar_previews_videos --aplicar --limite 50
+```
+
+- `--dry-run` no escribe nada. Lista los previews dañados y su motivo, y los MP4 originales con huecos con el minuto de cada uno. Al final da los **IDs a volver a descargar**.
+- `--aplicar` rehace solo los dañados. Al preview nuevo se le hace la misma revisión antes de guardarlo. **El anterior se borra solo cuando el nuevo pasa la revisión y queda registrado.** Si el nuevo no la pasa, se conserva el anterior y el video aparece como error.
+- `--video ID` (repetible) revisa solo esos videos.
+
+Cada preview nuevo, también el de un video recién subido, se revisa igual antes de guardarse. Si el primer intento sale con otra duración, por ejemplo por una lectura cortada desde S3, se repite una vez.
+
+Un MP4 original con huecos también se congela y se queda sin sonido en el reproductor. Rehacer el preview no lo arregla: hay que volver a descargar el video y reemplazar el MP4.
+
 ## Comprobaciones
 
 - **En el sitio:** pasa el cursor sobre varias miniaturas del inicio y de las recomendaciones de Play.
@@ -104,6 +122,8 @@ Si un video falla, el comando sigue con los demás, muestra el error de cada uno
 
 - `app/video_previews.py`: genera el preview, lo guarda y lo encola.
 - `app/management/commands/generar_previews_videos.py`: genera los previews del catálogo existente.
+- `app/management/commands/revisar_previews_videos.py`: revisa y rehace los previews dañados.
+- `app/video_timeline.py`: lee del índice del MP4 los huecos de imagen y audio.
 - `app/migrations/0010_videos_preview.py`: campo `Videos.preview`.
 - `static/js/app.js` y `static/css/components/cards.css`: reproducción al pasar el cursor.
 - `compose.yaml`: servicio `preview_worker`.

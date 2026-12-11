@@ -1,7 +1,9 @@
+import shutil
 import subprocess
 from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.contrib.auth.models import Permission
@@ -14,21 +16,23 @@ from django.urls import reverse
 from PIL import Image
 
 from ..models import Usuario, Videos
-from ..video_durations import VideoDurationError
 from ..video_previews import (
     VideoPreviewError,
     build_preview,
+    expected_preview_seconds,
     generate_video_preview,
     preview_clips,
     preview_command,
+    preview_problems,
 )
+from ..video_timeline import TrackTimeline, VideoTimeline, VideoTimelineError, read_local_timeline
 
 
 MP4_HEADER = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp42"
 PREVIEW_BYTES = b"preview mp4"
 
 
-def write_preview(source, duration, output_path, *, remote=False):
+def write_preview(source, duration, output_path, *, remote=False, gaps=()):
     Path(output_path).write_bytes(PREVIEW_BYTES)
 
 
@@ -43,6 +47,22 @@ class PreviewCommandTests(SimpleTestCase):
         for start, length in preview_clips(3725):
             self.assertLessEqual(start + length, 3725)
 
+    def test_clips_move_to_the_nearest_spot_outside_the_gaps_of_the_original(self):
+        # Hueco de 12 s a mitad del video: el tramo central se adelanta para no mostrarlo congelado.
+        clips = preview_clips(100, gaps=[(49, 12)])
+        self.assertEqual(clips, [(10.0, 2), (30.0, 2), (46.5, 2), (70.0, 2), (90.0, 2)])
+        # Un hueco al final empuja el último tramo hacia atrás, dentro del video.
+        self.assertEqual(preview_clips(100, gaps=[(97, 3)])[-1], (90.0, 2))
+        self.assertEqual(preview_clips(100, gaps=[(89, 11)])[-1], (86.5, 2))
+        # Sin espacio libre se conservan las posiciones de siempre.
+        self.assertEqual(preview_clips(100, gaps=[(0, 100)]), preview_clips(100))
+        for start, length in preview_clips(1923, gaps=[(960.21, 12.5), (1008.17, 12.5)]):
+            self.assertFalse(any(start < gap + size and start + length > gap for gap, size in [(960.21, 12.5)]))
+
+    def test_expected_duration_is_the_sum_of_the_clips(self):
+        self.assertEqual(expected_preview_seconds(1923), 10)
+        self.assertEqual(expected_preview_seconds(8), 8)
+
     def test_command_restricts_inputs_and_writes_a_silent_streamable_mp4(self):
         command = preview_command("/videos/a.mp4", preview_clips(100), "/tmp/out.mp4")
 
@@ -51,6 +71,7 @@ class PreviewCommandTests(SimpleTestCase):
         self.assertEqual(command[command.index("-protocol_whitelist") + 1], "file")
         self.assertIn("concat=n=5:v=1:a=0[preview]", command[command.index("-filter_complex") + 1])
         self.assertIn("scale=-2:360", command[command.index("-filter_complex") + 1])
+        self.assertIn("fps=24,trim=duration=2,setpts=PTS-STARTPTS", command[command.index("-filter_complex") + 1])
         self.assertIn("-an", command)
         self.assertEqual(command[command.index("-movflags") + 1], "+faststart")
         self.assertEqual(command[-1], "/tmp/out.mp4")
@@ -61,14 +82,15 @@ class PreviewCommandTests(SimpleTestCase):
         self.assertEqual(command[command.index("-protocol_whitelist") + 1], "https,tls,tcp")
         self.assertEqual(command[command.index("-tls_verify") + 1], "1")
 
-    @patch("app.video_previews.read_local_video_duration", return_value=10)
+    @patch("app.video_previews.preview_problems", return_value=[])
     @patch("app.video_previews.subprocess.run")
-    def test_build_validates_the_generated_file(self, run, read_duration):
-        build_preview("/videos/a.mp4", 100, "/tmp/out.mp4")
+    def test_build_validates_the_generated_file(self, run, problems):
+        build_preview("/videos/a.mp4", 100, "/tmp/out.mp4", gaps=[(49, 12)])
 
         run.assert_called_once()
         self.assertEqual(run.call_args.kwargs["timeout"], 240)
-        read_duration.assert_called_once_with("/tmp/out.mp4")
+        self.assertIn("46.5", run.call_args.args[0])
+        problems.assert_called_once_with("/tmp/out.mp4", 100)
 
     def test_build_errors_never_include_ffmpeg_output(self):
         secret_url = "https://bucket.example/a.mp4?X-Amz-Signature=secret"
@@ -82,11 +104,22 @@ class PreviewCommandTests(SimpleTestCase):
                     build_preview(secret_url, 100, "/tmp/out.mp4", remote=True)
                 self.assertNotIn("secret", str(raised.exception))
 
-    @patch("app.video_previews.read_local_video_duration", side_effect=VideoDurationError("x"))
     @patch("app.video_previews.subprocess.run")
-    def test_build_rejects_an_unreadable_result(self, run, read_duration):
-        with self.assertRaisesMessage(VideoPreviewError, "no es un MP4 válido"):
-            build_preview("/videos/a.mp4", 100, "/tmp/out.mp4")
+    def test_build_rejects_a_result_that_fails_the_review_twice(self, run):
+        for problems in (["no es un MP4 válido"], ["dura 21.75 s en vez de 10 s", "imagen congelada 8.25 s"]):
+            run.reset_mock()
+            with self.subTest(problems=problems), patch("app.video_previews.preview_problems", return_value=problems):
+                with self.assertLogs("app.video_previews", "WARNING"):
+                    with self.assertRaisesMessage(VideoPreviewError, "; ".join(problems)):
+                        build_preview("/videos/a.mp4", 100, "/tmp/out.mp4")
+                self.assertEqual(run.call_count, 2)
+
+    @patch("app.video_previews.subprocess.run")
+    def test_build_retries_once_after_a_short_result(self, run):
+        with patch("app.video_previews.preview_problems", side_effect=[["dura 6 s en vez de 10 s"], []]):
+            with self.assertLogs("app.video_previews", "WARNING"):
+                build_preview("/videos/a.mp4", 100, "/tmp/out.mp4")
+        self.assertEqual(run.call_count, 2)
 
 
 class PreviewStorageTestCase(TestCase):
@@ -117,9 +150,26 @@ class PreviewStorageTestCase(TestCase):
         return sorted(path.name for path in folder.glob("*")) if folder.exists() else []
 
 
+@patch("app.video_previews.read_stored_timeline", side_effect=VideoTimelineError("sin índice"))
 @patch("app.video_previews.build_preview", side_effect=write_preview)
 class GenerateVideoPreviewTests(PreviewStorageTestCase):
-    def test_stores_the_preview_and_replaces_the_previous_one(self, build):
+    def test_clips_avoid_the_gaps_of_the_original_mp4(self, build, timeline):
+        timeline.side_effect = None
+        timeline.return_value = VideoTimeline(video=TrackTimeline(duration=100, gaps=((49, 12),)))
+        video = self.create_video()
+
+        generate_video_preview(video.pk, video.video.name)
+
+        self.assertEqual(build.call_args.kwargs["gaps"], ((49, 12),))
+
+    def test_an_unreadable_index_falls_back_to_the_usual_positions(self, build, timeline):
+        video = self.create_video()
+
+        with self.assertLogs("app.video_previews", "WARNING"):
+            self.assertTrue(generate_video_preview(video.pk, video.video.name))
+        self.assertEqual(build.call_args.kwargs["gaps"], ())
+
+    def test_stores_the_preview_and_replaces_the_previous_one(self, build, timeline):
         old_preview = self.storage.save("upload/previews/old.mp4", ContentFile(b"old"))
         video = self.create_video(preview=old_preview)
 
@@ -135,7 +185,7 @@ class GenerateVideoPreviewTests(PreviewStorageTestCase):
         self.assertEqual(build.call_args.args[0], self.storage.path(video.video.name))
 
     @patch("app.video_previews.read_stored_video_duration", return_value=487)
-    def test_reads_and_saves_a_missing_duration(self, read_duration, build):
+    def test_reads_and_saves_a_missing_duration(self, read_duration, build, timeline):
         video = self.create_video(duracion_segundos=None)
 
         generate_video_preview(video.pk, video.video.name)
@@ -144,13 +194,13 @@ class GenerateVideoPreviewTests(PreviewStorageTestCase):
         self.assertEqual(video.duracion_segundos, 487)
         self.assertEqual(build.call_args.args[1], 487)
 
-    def test_skips_a_video_whose_file_changed_before_starting(self, build):
+    def test_skips_a_video_whose_file_changed_before_starting(self, build, timeline):
         video = self.create_video()
 
         self.assertIsNone(generate_video_preview(video.pk, "upload/videos/other.mp4"))
         build.assert_not_called()
 
-    def test_discards_the_preview_when_the_video_changes_while_generating(self, build):
+    def test_discards_the_preview_when_the_video_changes_while_generating(self, build, timeline):
         video = self.create_video()
 
         def replace_video_then_write(*args, **kwargs):
@@ -164,7 +214,7 @@ class GenerateVideoPreviewTests(PreviewStorageTestCase):
         self.assertEqual(video.preview.name, "")
         self.assertEqual(self.saved_previews(), [])
 
-    def test_failed_generation_keeps_the_current_preview(self, build):
+    def test_failed_generation_keeps_the_current_preview(self, build, timeline):
         old_preview = self.storage.save("upload/previews/old.mp4", ContentFile(b"old"))
         video = self.create_video(preview=old_preview)
         build.side_effect = VideoPreviewError("No se pudo crear la vista previa del MP4.")
@@ -224,7 +274,7 @@ class PreviewSchedulingTests(PreviewStorageTestCase):
         get_queue.assert_called_once_with("video_previews", commit_mode="auto")
         enqueue = get_queue.return_value.enqueue
         self.assertEqual(enqueue.call_args.args[1:], (video.pk, video.video.name))
-        self.assertEqual(enqueue.call_args.kwargs["job_timeout"], 360)
+        self.assertEqual(enqueue.call_args.kwargs["job_timeout"], 600)
         self.generate.assert_not_called()
 
     def test_generation_failure_keeps_the_upload(self):
@@ -300,6 +350,10 @@ class PreviewMarkupTests(PreviewStorageTestCase):
 @patch("app.management.commands.generar_previews_videos.read_stored_video_duration", return_value=487)
 @patch("app.video_previews.build_preview", side_effect=write_preview)
 class GenerarPreviewsVideosTests(PreviewStorageTestCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch("app.video_previews.read_stored_timeline", return_value=HEALTHY))
+
     def run_command(self, *args):
         stdout = StringIO()
         call_command("generar_previews_videos", *args, stdout=stdout, stderr=StringIO())
@@ -355,3 +409,144 @@ class GenerarPreviewsVideosTests(PreviewStorageTestCase):
         broken.refresh_from_db()
         self.assertTrue(ok.preview.name)
         self.assertEqual(broken.preview.name, "")
+
+
+def make_mp4(path, *segments):
+    """Crea un MP4 con los tramos (inicio, segundos, color); el espacio entre tramos queda como hueco."""
+    with TemporaryDirectory() as temporary:
+        parts = []
+        for index, (offset, seconds, color) in enumerate(segments):
+            part = Path(temporary) / f"part{index}.ts"
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=320x180:r=24,hue=s={color}",
+                "-f", "lavfi", "-i", "sine=r=48000", "-t", str(seconds), "-c:v", "libx264", "-g", "24",
+                "-c:a", "aac", "-output_ts_offset", str(offset), "-f", "mpegts", str(part),
+            ], check=True, capture_output=True)
+            parts.append(part.read_bytes())
+        transport = Path(temporary) / "joined.ts"
+        transport.write_bytes(b"".join(parts))
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-copyts", "-start_at_zero", "-i", str(transport), "-c", "copy",
+            "-movflags", "+faststart", "-f", "mp4", str(path),
+        ], check=True, capture_output=True)
+
+
+@skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "Requiere FFmpeg y ffprobe")
+class RealPreviewTests(SimpleTestCase):
+    def setUp(self):
+        self.directory = Path(self.enterContext(TemporaryDirectory()))
+
+    def test_index_reveals_lost_segments_without_decoding(self):
+        damaged = self.directory / "damaged.mp4"
+        make_mp4(damaged, (0, 20, 1), (32, 18, 1))
+
+        timeline = read_local_timeline(damaged)
+
+        self.assertEqual(len(timeline.video.gaps), 1)
+        start, length = timeline.video.gaps[0]
+        self.assertAlmostEqual(start, 20, delta=0.1)
+        self.assertAlmostEqual(length, 12, delta=0.1)
+        self.assertTrue(timeline.audio.gaps)
+        continuous = self.directory / "continuous.mp4"
+        make_mp4(continuous, (0, 15, 1))
+        self.assertEqual(read_local_timeline(continuous).gaps, ())
+
+    def test_preview_from_a_damaged_original_avoids_the_frozen_stretch(self):
+        damaged = self.directory / "damaged.mp4"
+        make_mp4(damaged, (0, 20, 1), (32, 18, 1))
+        gaps = read_local_timeline(damaged).video.gaps
+
+        # Con las posiciones fijas, el tramo del 50 % (25 s) cae dentro del hueco y se congela.
+        old_command = preview_command(damaged, preview_clips(50), self.directory / "old.mp4")
+        filters = old_command.index("-filter_complex") + 1
+        old_command[filters] = old_command[filters].replace(",trim=duration=2,setpts=PTS-STARTPTS", "")
+        subprocess.run(old_command, check=True, capture_output=True)
+        self.assertTrue(preview_problems(self.directory / "old.mp4", 50))
+
+        repaired = self.directory / "repaired.mp4"
+        build_preview(damaged, 50, repaired, gaps=gaps)
+        self.assertEqual(preview_problems(repaired, 50), [])
+        self.assertAlmostEqual(read_local_timeline(repaired).video.duration, 10, delta=0.5)
+
+    def test_a_frozen_preview_is_reported(self):
+        still = self.directory / "still.mp4"
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=320x180:r=24", "-t", "10",
+            "-c:v", "libx264", "-f", "mp4", str(still),
+        ], check=True, capture_output=True)
+
+        problems = preview_problems(still, 100)
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("imagen congelada", problems[0])
+        self.assertEqual(preview_problems(self.directory / "missing.mp4", 100), ["no es un MP4 válido"])
+
+
+DAMAGED = VideoTimeline(video=TrackTimeline(duration=100, gaps=((49, 12),)))
+HEALTHY = VideoTimeline(video=TrackTimeline(duration=100))
+
+
+@patch("app.management.commands.revisar_previews_videos.read_stored_timeline", return_value=HEALTHY)
+@patch("app.management.commands.revisar_previews_videos.preview_problems", return_value=[])
+class RevisarPreviewsVideosTests(PreviewStorageTestCase):
+    def setUp(self):
+        super().setUp()
+        self.generate = self.enterContext(patch("app.management.commands.revisar_previews_videos.generate_video_preview"))
+
+    def run_command(self, *args):
+        stdout, stderr = StringIO(), StringIO()
+        call_command("revisar_previews_videos", *args, stdout=stdout, stderr=stderr)
+        return stdout.getvalue()
+
+    def create_with_preview(self, name):
+        return self.create_video(preview=self.storage.save(f"upload/previews/{name}.mp4", ContentFile(b"preview")))
+
+    def test_dry_run_reports_damaged_previews_and_originals_without_writing(self, problems, timeline):
+        healthy, damaged = self.create_with_preview("ok"), self.create_with_preview("bad")
+        self.create_video()  # Sin vista previa: la crea generar_previews_videos.
+        problems.side_effect = lambda path, duration: (
+            ["dura 21.75 s en vez de 10 s"] if timeline.call_args.args[1] == damaged.video.name else []
+        )
+        timeline.side_effect = lambda storage, key: DAMAGED if key == damaged.video.name else HEALTHY
+
+        output = self.run_command()
+
+        self.assertIn(f"Video {damaged.pk}: el MP4 original tiene 1 huecos: 0:49 (+12 s).", output)
+        self.assertIn(f"Video {damaged.pk}: vista previa dañada (dura 21.75 s en vez de 10 s); se rehará.", output)
+        self.assertNotIn(f"Video {healthy.pk}:", output)
+        self.assertIn("Simulación: 1 vistas previas por rehacer. Revisadas: 2. Sanas: 1. Dañadas: 1.", output)
+        self.assertIn(f"IDs a volver a descargar: {damaged.pk}.", output)
+        self.generate.assert_not_called()
+
+    def test_apply_rebuilds_only_damaged_previews(self, problems, timeline):
+        healthy, damaged = self.create_with_preview("ok"), self.create_with_preview("bad")
+        problems.side_effect = lambda path, duration: (
+            ["imagen congelada 8.25 s"] if timeline.call_args.args[1] == damaged.video.name else []
+        )
+        self.generate.return_value = "upload/previews/new.mp4"
+
+        output = self.run_command("--aplicar")
+
+        self.generate.assert_called_once_with(damaged.pk, damaged.video.name)
+        self.assertIn(f"Video {damaged.pk}: vista previa rehecha (imagen congelada 8.25 s)", output)
+        self.assertIn("Aplicado: 1 vistas previas rehechas", output)
+
+    def test_a_rebuild_that_fails_the_review_keeps_the_old_preview(self, problems, timeline):
+        video = self.create_with_preview("bad")
+        problems.return_value = ["imagen congelada 8.25 s"]
+        self.generate.side_effect = VideoPreviewError("La vista previa generada no es válida: imagen congelada 3 s.")
+
+        with self.assertRaisesMessage(CommandError, "Algunos videos fallaron"):
+            self.run_command("--aplicar", "--video", str(video.pk))
+
+        video.refresh_from_db()
+        self.assertEqual(video.preview.name, "upload/previews/bad.mp4")
+        self.assertTrue(self.storage.exists("upload/previews/bad.mp4"))
+
+    def test_video_and_limit_select_what_is_reviewed(self, problems, timeline):
+        first, second = self.create_with_preview("a"), self.create_with_preview("b")
+
+        self.assertIn("Revisadas: 1.", self.run_command("--video", str(second.pk)))
+        self.assertEqual(timeline.call_args.args[1], second.video.name)
+        self.assertIn("Revisadas: 1.", self.run_command("--limite", "1"))
+        self.assertEqual(timeline.call_args.args[1], first.video.name)
