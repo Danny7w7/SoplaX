@@ -1291,3 +1291,7 @@ msgstr "10–20 min"
 
 msgid "Over 20 min"
 msgstr "Más de 20 min"
+
+#: app/templates/partials/video_card.html
+msgid "Trending"
+msgstr "En tendencia"

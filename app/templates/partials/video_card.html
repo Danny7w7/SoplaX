@@ -1,12 +1,17 @@
-{% load soplax %}
+{% load i18n soplax %}
 <article class="video-card">
   <a class="video-card__link" href="{{ video.get_absolute_url }}" aria-labelledby="video-card-title-{{ video.pk }}"
-     {% if video.duracion_segundos %}aria-describedby="card-video-duration-{{ video.pk }}"{% endif %}>
+     {% if video.duracion_segundos or video.popular_pick %}aria-describedby="{% if video.popular_pick %}card-video-trending-{{ video.pk }}{% endif %}{% if video.popular_pick and video.duracion_segundos %} {% endif %}{% if video.duracion_segundos %}card-video-duration-{{ video.pk }}{% endif %}"{% endif %}>
     <div class="video-card__media{% if not video.miniatura %} video-card__media--placeholder{% endif %}"{% if video.miniatura %} data-skeleton{% if popunder_trigger %} data-popunder-trigger{% endif %}{% endif %}{% if video.preview and not sfw_active %} data-preview-src="{{ video.preview.url }}"{% endif %}>
       {% if video.miniatura %}
       <img class="video-card__thumb" alt="{{ video.nombre }}" width="640" height="360" decoding="async"
            {% if forloop.first and not featured_thumbnail and not lazy_thumbnail %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
            src="{% if forloop.first and featured_thumbnail %}{{ featured_thumbnail }}{% else %}{{ video.miniatura.url }}{% endif %}">
+      {% endif %}
+      {% if video.popular_pick %}
+      <span class="video-badge" id="card-video-trending-{{ video.pk }}">
+        <svg class="video-badge__icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8.6 0c.4 2.6-.6 4-1.9 5.4C5.4 6.8 4 8.3 4 10.6 4 13.6 6 16 8.6 16c2.7 0 4.4-2.3 4.4-5.2 0-2.1-.9-3.6-2-4.8.1 1.4-.4 2.6-1.4 3.1.5-3.7-.9-7-1-9.1z"/></svg>{% translate "Trending" %}
+      </span>
       {% endif %}
       <span class="video-card__play" aria-hidden="true"><span class="icon-play"></span></span>
       {% include "partials/video_duration.html" with video=video placement="card" only %}

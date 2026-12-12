@@ -6,8 +6,9 @@ from uuid import UUID, uuid4, uuid5
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
-from django.db.models import BigIntegerField, Case, ExpressionWrapper, F, IntegerField, OuterRef, Subquery, Sum, Value, When, Window
+from django.db.models import BigIntegerField, BooleanField, Case, ExpressionWrapper, F, IntegerField, OuterRef, Q, Subquery, Sum, Value, When, Window
 from django.db.models.functions import Coalesce, Least, Mod, RowNumber
+from django.db.models.lookups import LessThan
 from django.http import HttpResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -179,10 +180,19 @@ def ordenar_catalogo_inicio(videos):
         ),
         output_field=BigIntegerField(),
     )
+    # Marks the videos that popularity, not recency, brought to their spot.
+    popular_pick = Case(
+        When(
+            Q(new_pos__gt=FEATURED_NEW_SLOTS) & LessThan(F("pop_pos") * Value(5), F("new_pos") * Value(2)),
+            then=Value(True),
+        ),
+        default=Value(False),
+        output_field=BooleanField(),
+    )
     return (
         videos
         .annotate(new_pos=new_pos, pop_pos=pop_pos)
-        .annotate(mix_tier=mix_tier, mix_score=mix_score)
+        .annotate(mix_tier=mix_tier, mix_score=mix_score, popular_pick=popular_pick)
         .order_by("mix_tier", "mix_score", "new_pos", "-pk")
     )
 
