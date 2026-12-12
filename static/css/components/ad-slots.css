@@ -179,9 +179,15 @@
       inset-inline-start: calc(100% + var(--space-4));
     }
 
+    /* The sticky box fills the viewport below the header and centres the ad in it, whatever its size;
+       "safe" keeps the top edge visible when the window is shorter than the ad. */
     .side-ads__sticky {
       position: sticky;
-      inset-block-start: calc(var(--header-height) + var(--space-4));
+      inset-block-start: var(--header-height);
+      display: flex;
+      flex-direction: column;
+      justify-content: safe center;
+      block-size: calc(100dvh - var(--header-height));
     }
   }
 }
