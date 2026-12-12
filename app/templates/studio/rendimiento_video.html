@@ -27,54 +27,66 @@
   <div class="studio-head__actions">{% include "studio/partials/rendimiento_periodo.html" %}</div>
 </header>
 
-<section class="studio-stats" aria-label="Métricas de los últimos {{ period.days }} días">
-  <div class="studio-stat">
-    <span class="studio-stat__label">Reproducciones válidas · {{ period.days }} días</span>
-    <strong class="studio-stat__value">{{ kpis.periodo|miles }}</strong>
-    <span class="studio-stat__hint"><span class="perf-change perf-change--{{ kpis.tono }}">{{ kpis.variacion }}</span> frente a los {{ period.days }} días anteriores ({{ kpis.anterior|miles }})</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Puesto en el período</span>
-    <strong class="studio-stat__value">{% if kpis.puesto %}#{{ kpis.puesto }}{% else %}—{% endif %}</strong>
-    <span class="studio-stat__hint">{% if kpis.puesto %}de {{ kpis.ranqueados|miles }} video{{ kpis.ranqueados|pluralize }} con reproducciones · {{ kpis.cuota }} % del total{% else %}Sin reproducciones en el período{% endif %}</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Frente a la media del catálogo</span>
-    <strong class="studio-stat__value"><span class="perf-change perf-change--{{ kpis.versus_tono }}">{{ kpis.versus }}</span></strong>
-    <span class="studio-stat__hint">Media por video publicado: {{ kpis.media_catalogo }} en {{ period.days }} días</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Hoy</span>
-    <strong class="studio-stat__value">{{ kpis.hoy|miles }}</strong>
-    <span class="studio-stat__hint">Media diaria del período: {{ kpis.media }}</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Mejor día del período</span>
-    <strong class="studio-stat__value">{% if kpis.mejor %}{{ kpis.mejor.total|miles }}{% else %}—{% endif %}</strong>
-    <span class="studio-stat__hint">{% if kpis.mejor %}{{ kpis.mejor.dia|date:"d/m/Y" }}{% else %}Sin reproducciones{% endif %}{% if kpis.mejor_historico and kpis.mejor_historico.pk != kpis.mejor.pk %} · Récord: {{ kpis.mejor_historico.total|miles }} el {{ kpis.mejor_historico.dia|date:"d/m/Y" }}{% endif %}</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Días con reproducciones</span>
-    <strong class="studio-stat__value">{{ kpis.activos }}/{{ period.days }}</strong>
-    <span class="studio-stat__hint">Días del período con al menos una reproducción válida</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Reproducciones válidas · total</span>
-    <strong class="studio-stat__value">{{ kpis.total|miles }}</strong>
-    <span class="studio-stat__hint">Media diaria desde que se mide: {{ kpis.media_historica }}</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Clics</span>
-    <strong class="studio-stat__value">{{ kpis.clics|miles }}</strong>
-    <span class="studio-stat__hint">{% if kpis.clics_desde %}{{ kpis.clics_periodo|miles }} en {{ period.days }} días · {% endif %}{% if kpis.tasa is not None %}{{ kpis.tasa }} % terminan en reproducción válida{% else %}Aperturas de la ficha del video{% endif %}</span>
+<section class="perf-block" aria-labelledby="perf-summary-title">
+  <header class="perf-block__head">
+    <h2 class="studio-section__title" id="perf-summary-title">{{ period.title }}</h2>
+    <p class="perf-block__range">{{ range_text }}</p>
+  </header>
+  <div class="studio-stats perf-kpis{% if period.is_today %} perf-kpis--thirds{% endif %}">
+    {% include "studio/partials/rendimiento_kpis.html" %}
+    <div class="studio-stat">
+      <span class="studio-stat__label">Puesto</span>
+      <strong class="studio-stat__value">{% if kpis.puesto %}#{{ kpis.puesto }}{% else %}—{% endif %}</strong>
+      <span class="studio-stat__hint">{% if kpis.puesto %}de {{ kpis.ranqueados|miles }} video{{ kpis.ranqueados|pluralize }} con reproducciones · {{ kpis.cuota }} % del total{% else %}Sin reproducciones en el período.{% endif %}</span>
+      <span class="studio-stat__hint perf-stat__define">Según las reproducciones válidas del período.</span>
+    </div>
+    <div class="studio-stat">
+      <span class="studio-stat__label">Frente a la media del catálogo</span>
+      <strong class="studio-stat__value"><span class="perf-change perf-change--{{ kpis.versus_tono }}">{{ kpis.versus }}</span></strong>
+      <span class="studio-stat__hint">Un video publicado promedia {{ kpis.media_catalogo }} reproducciones válidas en el período.</span>
+    </div>
+    {% if period.is_today %}
+    <div class="studio-stat">
+      <span class="studio-stat__label">Un día normal</span>
+      <strong class="studio-stat__value">{{ kpis.media_previa }}</strong>
+      <span class="studio-stat__hint perf-stat__define">Media de reproducciones válidas de los 7 días anteriores.</span>
+    </div>
+    {% else %}
+    <div class="studio-stat">
+      <span class="studio-stat__label">Media diaria</span>
+      <strong class="studio-stat__value">{{ kpis.media }}</strong>
+      <span class="studio-stat__hint perf-stat__define">Reproducciones válidas por día.</span>
+    </div>
+    <div class="studio-stat">
+      <span class="studio-stat__label">Mejor día</span>
+      <strong class="studio-stat__value">{% if kpis.mejor %}{{ kpis.mejor.total|miles }}{% else %}—{% endif %}</strong>
+      <span class="studio-stat__hint">{% if kpis.mejor %}El {{ kpis.mejor.dia|date:"d/m/Y" }}{% else %}Sin reproducciones en el período.{% endif %}</span>
+    </div>
+    <div class="studio-stat">
+      <span class="studio-stat__label">Días con reproducciones</span>
+      <strong class="studio-stat__value">{{ kpis.activos }}/{{ period.days }}</strong>
+      <span class="studio-stat__hint perf-stat__define">Días del período con al menos una reproducción válida.</span>
+    </div>
+    {% endif %}
   </div>
 </section>
 
 <section class="studio-card" aria-labelledby="perf-chart-title">
   <header class="studio-card__head">
-    <h2 class="studio-card__title" id="perf-chart-title">Reproducciones válidas y clics por día</h2>
+    <h2 class="studio-card__title" id="perf-chart-title">Por día · {% if period.is_today %}últimos {{ chart_period.days }} días{% else %}{{ period.title|lower }}{% endif %}</h2>
   </header>
   {% include "studio/partials/rendimiento_grafica.html" with title=video.nombre %}
+</section>
+
+<section class="perf-history" aria-labelledby="perf-history-title">
+  <h2 class="perf-history__title" id="perf-history-title">Histórico del video</h2>
+  <dl class="perf-history__list">
+    <div><dt>Reproducciones válidas</dt><dd>{{ history.total|miles }}</dd></div>
+    <div><dt>Clics en el video</dt><dd>{{ history.clics|miles }}</dd></div>
+    <div><dt>Conversión</dt><dd>{% if history.tasa is not None %}{{ history.tasa }} %{% else %}—{% endif %}</dd></div>
+    <div><dt>Récord diario</dt><dd>{% if history.mejor %}{{ history.mejor.total|miles }} <span>el {{ history.mejor.dia|date:"d/m/Y" }}</span>{% else %}—{% endif %}</dd></div>
+    <div><dt>Media diaria desde que se mide</dt><dd>{{ history.media }}</dd></div>
+  </dl>
 </section>
 {% endblock %}
 

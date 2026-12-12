@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from django.core.paginator import Paginator
-from django.db.models import BigIntegerField, Count, Max, Min, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import BigIntegerField, Count, F, Max, Min, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -14,17 +14,18 @@ from .models import ReproduccionesDiarias, Videos
 from .studio import has_model_perm, require_model_perm, studio_required
 
 
-PERIODS = (7, 30, 90)
+PERIODS = (1, 7, 30, 90)
 DEFAULT_PERIOD = 30
+# Con un solo día la gráfica no dice nada: «Hoy» la dibuja con los últimos días para dar contexto.
+MIN_CHART_DAYS = 7
 PAGE_SIZE = 25
 
-# Clave de orden -> (etiqueta de la cabecera, campos de orden)
+# Clave de orden -> (etiqueta del botón, campos de orden)
 ORDERINGS = {
     "periodo": ("Reproducciones", ("-periodo", "-total", "-pk")),
     "variacion": ("Variación", ()),  # Se ordena en Python con _by_change.
-    "hoy": ("Hoy", ("-hoy", "-periodo", "-pk")),
-    "total": ("Total válidas", ("-total", "-pk")),
-    "clics": ("Clics", ("-visitas", "-pk")),
+    "clics": ("Clics", ("-clics", "-periodo", "-pk")),
+    "total": ("Histórico", ("-total", "-pk")),
     "recientes": ("Más recientes", ("-pk",)),
 }
 
@@ -54,11 +55,50 @@ class Period:
         start = today - timedelta(days=days - 1)
         return cls(days, today, start, start - timedelta(days=days))
 
+    @property
+    def is_today(self):
+        return self.days == 1
+
+    @property
+    def label(self):
+        """Nombre corto del período, para los botones y las cabeceras."""
+        return "Hoy" if self.is_today else f"{self.days} días"
+
+    @property
+    def title(self):
+        return "Hoy" if self.is_today else f"Últimos {self.days} días"
+
+    @property
+    def versus(self):
+        """Con qué se compara el período."""
+        return "frente a ayer" if self.is_today else f"frente a los {self.days} días anteriores"
+
+    @property
+    def previous_end(self):
+        return self.start - timedelta(days=1)
+
+    @property
+    def chart(self):
+        """Período que dibuja la gráfica: el elegido, con un mínimo de MIN_CHART_DAYS días."""
+        if self.days >= MIN_CHART_DAYS:
+            return self
+        start = self.today - timedelta(days=MIN_CHART_DAYS - 1)
+        return Period(MIN_CHART_DAYS, self.today, start, start - timedelta(days=MIN_CHART_DAYS))
+
     def range_filter(self, prefix=""):
         return Q(**{f"{prefix}dia__gte": self.start, f"{prefix}dia__lte": self.today})
 
     def previous_filter(self, prefix=""):
         return Q(**{f"{prefix}dia__gte": self.previous_start, f"{prefix}dia__lt": self.start})
+
+    def measured_filter(self, since):
+        """Días del período con clics registrados. Sin registros, ningún día."""
+        start = max(self.start, since) if since else self.today + timedelta(days=1)
+        return Q(dia__gte=start, dia__lte=self.today)
+
+    def previous_measured(self, since):
+        """El período anterior solo se compara en clics si estaba medido entero."""
+        return bool(since) and since <= self.previous_start
 
 
 # ---------------------------------------------------------------------------
@@ -100,20 +140,39 @@ def click_rate(valid_plays, clicks):
     return round(valid_plays * 100 / clicks)
 
 
-def _plays_subquery(condition):
-    plays = (
+def points_label(current, previous):
+    """Diferencia entre dos porcentajes, en puntos: «+3 pts», «−5 pts», «Sin cambio»."""
+    if current is None or previous is None:
+        return "—"
+    difference = current - previous
+    if difference == 0:
+        return "Sin cambio"
+    return f"{difference:+d} pts".replace("-", "−")
+
+
+def points_tone(current, previous):
+    if current is None or previous is None or current == previous:
+        return "neutral"
+    return "up" if current > previous else "down"
+
+
+def _daily_subquery(condition, field="total"):
+    rows = (
         ReproduccionesDiarias.objects.filter(condition, video_id=OuterRef("pk"))
-        .order_by().values("video_id").annotate(suma=Sum("total")).values("suma")
+        .order_by().values("video_id").annotate(suma=Sum(field)).values("suma")
     )
-    return Coalesce(Subquery(plays), Value(0), output_field=BigIntegerField())
+    return Coalesce(Subquery(rows), Value(0), output_field=BigIntegerField())
 
 
-def with_period_stats(videos, period):
+def with_period_stats(videos, period, since=None):
+    """Anota por video: reproducciones válidas del período, del anterior y totales, y los clics del
+    período con las reproducciones de los mismos días medidos (para la conversión)."""
     return videos.annotate(
-        periodo=_plays_subquery(period.range_filter()),
-        anterior=_plays_subquery(period.previous_filter()),
-        hoy=_plays_subquery(Q(dia=period.today)),
-        total=_plays_subquery(Q()),
+        periodo=_daily_subquery(period.range_filter()),
+        anterior=_daily_subquery(period.previous_filter()),
+        total=_daily_subquery(Q()),
+        clics=_daily_subquery(period.range_filter(), "aperturas"),
+        medidas=_daily_subquery(period.measured_filter(since)),
     )
 
 
@@ -243,7 +302,21 @@ def bar_chart(series):
 
 
 def _period_links(period):
-    return [{"days": days, "current": days == period.days} for days in PERIODS]
+    return [
+        {"days": days, "label": "Hoy" if days == 1 else f"{days} días", "current": days == period.days}
+        for days in PERIODS
+    ]
+
+
+def _range_text(period):
+    """Fechas exactas del período y de aquello con que se compara."""
+    if period.is_today:
+        now = timezone.localtime()
+        return f"{period.today:%d/%m} hasta las {now:%H:%M}, frente a ayer completo ({period.previous_start:%d/%m})"
+    return (
+        f"Del {period.start:%d/%m} al {period.today:%d/%m}, "
+        f"frente al {period.previous_start:%d/%m}–{period.previous_end:%d/%m}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -255,68 +328,120 @@ def _period_links(period):
 def performance(request):
     require_model_perm(request.user, "view", Videos)
     period = Period.from_request(request)
+    since = clicks_since()
+    measured_from = since or period.today + timedelta(days=1)
 
     playback = ReproduccionesDiarias.objects.aggregate(
         periodo=Sum("total", filter=period.range_filter()),
         anterior=Sum("total", filter=period.previous_filter()),
-        hoy=Sum("total", filter=Q(dia=period.today)),
+        clics=Sum("aperturas", filter=period.range_filter()),
+        clics_anterior=Sum("aperturas", filter=period.previous_filter()),
+        medidas=Sum("total", filter=period.measured_filter(since)),
+        medidas_anterior=Sum("total", filter=period.previous_filter() & Q(dia__gte=measured_from)),
+        activos=Count("video", filter=period.range_filter() & Q(total__gt=0), distinct=True),
         historico=Sum("total"),
         primer_dia=Min("dia", filter=Q(total__gt=0)),
-        clics_periodo=Sum("aperturas", filter=period.range_filter()),
-        activos=Count("video", filter=period.range_filter() & Q(total__gt=0), distinct=True),
     )
     period_total = playback["periodo"] or 0
     previous_total = playback["anterior"] or 0
-    all_time = playback["historico"] or 0
+    period_clicks = playback["clics"] or 0
+    previous_clicks = playback["clics_anterior"] or 0
+    compare_clicks = period.previous_measured(since)
+    conversion = click_rate(playback["medidas"] or 0, period_clicks)
+    previous_conversion = click_rate(playback["medidas_anterior"] or 0, previous_clicks) if compare_clicks else None
+
     published = Videos.objects.publicos()
     catalog = published.aggregate(videos=Count("pk"), clics=Sum("visitas"))
-    clicks = catalog["clics"] or 0
+    all_time = playback["historico"] or 0
+    all_time_clicks = catalog["clics"] or 0
+
+    chart_series = daily_series(period.chart, since=since)
+    if period.is_today:
+        # Hoy se compara con un día normal: la media de los 7 días anteriores.
+        before = [plays for _, plays, _ in chart_series[:-1]]
+        reference = {"media": round(sum(before) / len(before)), "mejor": None}
+    else:
+        # Con 7 días o más la gráfica cubre justo el período: su serie sirve para el mejor día.
+        best_day = max(chart_series, key=lambda day: (day[1], day[0]))
+        reference = {"media": round(period_total / period.days), "mejor": best_day if best_day[1] else None}
+    reference["ritmo"] = round(period_total * 100 / reference["media"]) if reference["media"] else None
+
+    stats = with_period_stats(published.only("pk", "nombre", "miniatura", "visitas", "duracion_segundos",
+                                             "fecha_publicacion"), period, since)
+    top = stats.filter(periodo__gt=0).order_by("-periodo", "-pk").first()
+    riser = (
+        stats.annotate(subida=F("periodo") - F("anterior")).filter(subida__gt=0)
+        .order_by("-subida", "-periodo", "-pk").first()
+    )
+    new_videos = published.filter(fecha_publicacion__date__gte=period.start).aggregate(
+        videos=Count("pk", distinct=True),
+        reproducciones=Sum("reproduccionesdiarias__total", filter=period.range_filter("reproduccionesdiarias__")),
+    )
 
     query = request.GET.get("q", "").strip()[:100]
     order = request.GET.get("orden", "periodo")
     if order not in ORDERINGS:
         order = "periodo"
-    videos = with_period_stats(published.only("pk", "nombre", "miniatura", "visitas", "duracion_segundos"), period)
-    if query:
-        videos = videos.filter(nombre__icontains=query)
+    videos = stats.filter(nombre__icontains=query) if query else stats
     ordered = _by_change(videos) if order == "variacion" else videos.order_by(*ORDERINGS[order][1])
     page = Paginator(ordered, PAGE_SIZE).get_page(request.GET.get("page"))
 
     positions = ranking(period)
+    top_plays = top.periodo if top else 0
     rows = []
     for video in page:
         rows.append({
             "video": video,
             "puesto": positions.get(video.pk),
             "cuota": round(video.periodo * 100 / period_total) if period_total else 0,
+            # Ancho de la barra frente al más visto; con punto decimal porque va a un atributo SVG.
+            "barra": f"{video.periodo * 100 / top_plays:.1f}" if top_plays else "0",
             "variacion": change_label(video.periodo, video.anterior),
             "tono": change_tone(video.periodo, video.anterior),
-            "tasa": click_rate(video.total, video.visitas),
+            "conversion": click_rate(video.medidas, video.clics),
         })
 
-    since = clicks_since()
-    series = daily_series(period, since=since)
     context = {
         "period": period,
         "period_links": _period_links(period),
+        "range_text": _range_text(period),
         "kpis": {
             "periodo": period_total,
+            "anterior": previous_total,
             "variacion": change_label(period_total, previous_total),
             "tono": change_tone(period_total, previous_total),
-            "anterior": previous_total,
-            "hoy": playback["hoy"] or 0,
-            "media": round(period_total / period.days),
+            "clics": period_clicks,
+            "clics_anterior": previous_clicks,
+            "clics_variacion": change_label(period_clicks, previous_clicks) if compare_clicks else None,
+            "clics_tono": change_tone(period_clicks, previous_clicks),
+            "clics_desde": since,
+            "clics_parciales": bool(since) and since > period.start,
+            "conversion": conversion,
+            "conversion_anterior": previous_conversion,
+            "conversion_variacion": points_label(conversion, previous_conversion),
+            "conversion_tono": points_tone(conversion, previous_conversion),
             "activos": playback["activos"],
             "videos": catalog["videos"],
+            "activos_cuota": round(playback["activos"] * 100 / catalog["videos"]) if catalog["videos"] else 0,
+            "referencia": reference,
+        },
+        "highlights": {
+            "top": top,
+            "top_cuota": round(top.periodo * 100 / period_total) if top and period_total else 0,
+            "riser": riser,
+            "riser_variacion": change_label(riser.periodo, riser.anterior) if riser else None,
+            "nuevos": new_videos["videos"],
+            "nuevos_reproducciones": new_videos["reproducciones"] or 0,
+        },
+        "history": {
             "total": all_time,
             "primer_dia": playback["primer_dia"],
-            "clics": clicks,
-            "tasa": click_rate(all_time, clicks),
-            "clics_periodo": playback["clics_periodo"] or 0,
-            "clics_desde": since,
+            "clics": all_time_clicks,
+            "tasa": click_rate(all_time, all_time_clicks),
         },
-        "chart": bar_chart(series),
-        "series": series,
+        "chart": bar_chart(chart_series),
+        "chart_period": period.chart,
+        "series": chart_series,
         "rows": rows,
         "page": page,
         "query": query,
@@ -344,7 +469,8 @@ def _by_change(videos):
 def performance_video(request, video_id):
     require_model_perm(request.user, "view", Videos)
     period = Period.from_request(request)
-    video = get_object_or_404(with_period_stats(Videos.objects.all(), period), pk=video_id)
+    since = clicks_since()
+    video = get_object_or_404(with_period_stats(Videos.objects.all(), period, since), pk=video_id)
 
     days = ReproduccionesDiarias.objects.filter(video=video)
     best = days.filter(period.range_filter(), total__gt=0).order_by("-total", "-dia").first()
@@ -352,6 +478,10 @@ def performance_video(request, video_id):
     active_days = days.filter(period.range_filter(), total__gt=0).count()
     first_record = ReproduccionesDiarias.objects.filter(total__gt=0).aggregate(primer=Min("dia"))["primer"]
     last_play = days.filter(total__gt=0).aggregate(ultimo=Max("dia"))["ultimo"]
+    measured_from = since or period.today + timedelta(days=1)
+    previous = days.filter(period.previous_filter()).aggregate(
+        clics=Sum("aperturas"), medidas=Sum("total", filter=Q(dia__gte=measured_from)),
+    )
 
     catalog_period = ReproduccionesDiarias.objects.filter(period.range_filter()).aggregate(suma=Sum("total"))["suma"] or 0
     published_count = Videos.objects.publicos().count()
@@ -362,11 +492,16 @@ def performance_video(request, video_id):
     measured_since = max(filter(None, [published_on, first_record]), default=None)
     measured_days = (period.today - measured_since).days + 1 if measured_since else 0
 
-    since = clicks_since()
-    series = daily_series(period, video, since=since)
+    compare_clicks = period.previous_measured(since)
+    previous_clicks = previous["clics"] or 0
+    conversion = click_rate(video.medidas, video.clics)
+    previous_conversion = click_rate(previous["medidas"] or 0, previous_clicks) if compare_clicks else None
+    series = daily_series(period.chart, video, since=since)
+    before = [plays for _, plays, _ in series[:-1]]
     context = {
         "period": period,
         "period_links": _period_links(period),
+        "range_text": _range_text(period),
         "video": video,
         "is_public": Videos.objects.publicos().filter(pk=video.pk).exists(),
         "can_change": has_model_perm(request.user, "change", Videos),
@@ -375,29 +510,40 @@ def performance_video(request, video_id):
             "variacion": change_label(video.periodo, video.anterior),
             "tono": change_tone(video.periodo, video.anterior),
             "anterior": video.anterior,
-            "hoy": video.hoy,
+            "clics": video.clics,
+            "clics_anterior": previous_clicks,
+            "clics_variacion": change_label(video.clics, previous_clicks) if compare_clicks else None,
+            "clics_tono": change_tone(video.clics, previous_clicks),
+            "clics_desde": since,
+            "clics_parciales": bool(since) and since > period.start,
+            "conversion": conversion,
+            "conversion_variacion": points_label(conversion, previous_conversion),
+            "conversion_tono": points_tone(conversion, previous_conversion),
             "media": decimal_label(video.periodo / period.days),
+            # Con «Hoy», un día normal es la media de los 7 días anteriores.
+            "media_previa": decimal_label(sum(before) / len(before)) if before else "0",
             "puesto": positions.get(video.pk),
             "ranqueados": len(positions),
             "cuota": decimal_label(video.periodo * 100 / catalog_period) if catalog_period else "0",
             "activos": active_days,
             "mejor": best,
-            "mejor_historico": best_ever,
-            "total": video.total,
-            "clics": video.visitas,
-            "tasa": click_rate(video.total, video.visitas),
-            "clics_periodo": sum(clicks or 0 for _, _, clicks in series),
-            "clics_desde": since,
             "ultimo": last_play,
             "publicado": published_on,
             "dias_publicado": (period.today - published_on).days if published_on else None,
-            "media_historica": decimal_label(video.total / measured_days) if measured_days else "0",
             "media_catalogo": decimal_label(catalog_average),
             "versus": (change_label(video.periodo, catalog_average).replace("Sin cambio", "En la media")
                        if catalog_average else "—"),
             "versus_tono": change_tone(video.periodo, catalog_average),
         },
+        "history": {
+            "total": video.total,
+            "clics": video.visitas,
+            "tasa": click_rate(video.total, video.visitas),
+            "mejor": best_ever,
+            "media": decimal_label(video.total / measured_days) if measured_days else "0",
+        },
         "chart": bar_chart(series),
+        "chart_period": period.chart,
         "series": series,
     }
     return render(request, "studio/rendimiento_video.html", context)

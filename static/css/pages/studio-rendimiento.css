@@ -1,5 +1,194 @@
-/* SoplaX Studio — Panel de rendimiento: gráfica diaria, tabla por video y detalle. */
+/* SoplaX Studio — Panel de rendimiento: resumen del período, destacados, gráfica diaria, histórico,
+   tabla por video y detalle. */
 @layer pages {
+  /* ---------- Bloques del período ---------- */
+  .perf-block {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+    container-type: inline-size;
+  }
+
+  /* Filas completas: 4 tarjetas por fila (o 3 con el modificador), 2 en pantallas medianas y 1 en móvil. */
+  .perf-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  @container (min-width: 30rem) {
+    .perf-kpis {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @container (min-width: 36rem) {
+    .perf-kpis--thirds {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  @container (min-width: 42rem) {
+    .perf-kpis:not(.perf-kpis--thirds) {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+
+  .perf-block__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .perf-block__range {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .perf-stat__define {
+    padding-block-start: var(--space-2);
+    border-block-start: 1px solid var(--color-border);
+    margin-block-start: var(--space-1);
+  }
+
+  /* ---------- Destacados ---------- */
+  .perf-highlights {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  @container (min-width: 34rem) {
+    .perf-highlights {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .perf-highlight {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    height: 100%;
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    text-decoration: none;
+    transition: border-color var(--duration-fast) var(--ease-standard);
+  }
+
+  a.perf-highlight:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  a.perf-highlight:hover .perf-highlight__name {
+    color: var(--color-accent);
+  }
+
+  .perf-highlight__label {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+  }
+
+  .perf-highlight__body {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .perf-highlight__body .perf-video__thumb {
+    flex-basis: 6.5rem;
+  }
+
+  .perf-highlight__copy {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .perf-highlight__name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-snug);
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  .perf-highlight__meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .perf-highlight__figure {
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-bold);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .perf-highlight__figure span {
+    color: var(--color-text-muted);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0;
+  }
+
+  /* ---------- Histórico ---------- */
+  .perf-history {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-8);
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-sunken);
+  }
+
+  .perf-history__title {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .perf-history__title span,
+  .perf-history__list dd span {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .perf-history__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-8);
+    margin: 0;
+  }
+
+  .perf-history__list div {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .perf-history__list dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .perf-history__list dd {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
   /* ---------- Variación ---------- */
   .perf-change {
     font-variant-numeric: tabular-nums;
@@ -188,25 +377,67 @@
   }
 
   .perf-table {
-    min-width: 48rem;
+    min-width: 42rem;
   }
 
   .perf-table th,
   .perf-table td {
-    padding-inline: var(--space-3);
+    padding-inline: var(--space-2);
   }
 
-  .perf-table thead th {
-    white-space: nowrap;
+  .perf-table th:first-child,
+  .perf-table td:first-child {
+    padding-inline-start: var(--space-4);
+  }
+
+  .perf-table th:last-child,
+  .perf-table td:last-child {
+    padding-inline-end: var(--space-4);
+  }
+
+  /* Las cabeceras pueden ocupar dos líneas para que quepan los nombres completos. */
+  /* La fila de grupos va en versalitas; la de columnas, en caja normal para que quepa entera. */
+  .perf-table thead tr:last-child th {
+    max-width: 6.5rem;
+    font-size: var(--text-xs);
+    letter-spacing: 0;
+    line-height: var(--leading-snug);
+    text-transform: none;
+    vertical-align: bottom;
+    white-space: normal;
   }
 
   .perf-table thead th:first-child {
-    width: 2.5rem;
+    width: 3rem;
   }
 
-  .perf-table thead th:nth-child(2) {
+  .perf-table thead tr:last-child th:nth-child(2) {
     width: auto;
-    min-width: 14rem;
+    max-width: none;
+    min-width: 12rem;
+  }
+
+  /* Fila de grupos: deja claro qué columnas siguen el período y cuáles suman todo. */
+  .perf-table__groups > * {
+    padding-block: var(--space-2);
+    background: var(--color-surface-sunken);
+  }
+
+  .perf-table .perf-table__groups th {
+    color: var(--color-text);
+    text-align: center;
+  }
+
+  .perf-table thead tr:last-child th {
+    padding-block-start: var(--space-2);
+  }
+
+  .perf-table .perf-table__split {
+    border-inline-start: 1px solid var(--color-border);
+  }
+
+  .perf-table__history {
+    color: var(--color-text-muted);
   }
 
   .perf-table abbr {
@@ -216,6 +447,48 @@
 
   .perf-table td strong {
     color: var(--color-text);
+  }
+
+  .perf-rank {
+    display: inline-grid;
+    place-items: center;
+    min-width: var(--space-8);
+    height: var(--space-8);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .perf-rank--top {
+    background: var(--color-primary-subtle);
+    color: var(--color-accent);
+  }
+
+  .perf-plays {
+    display: inline-grid;
+    justify-items: end;
+    gap: var(--space-1);
+  }
+
+  .perf-plays__bar {
+    display: block;
+    width: 4rem;
+    height: 4px;
+  }
+
+  .perf-plays__bar rect {
+    fill: var(--color-chart-1);
+  }
+
+  .perf-plays__bar .perf-plays__track {
+    fill: var(--color-surface-raised);
+  }
+
+  .perf-plays .studio-table__sub {
+    margin: 0;
   }
 
   .perf-video {
@@ -233,7 +506,7 @@
   }
 
   .perf-video__thumb {
-    flex: 0 0 4.5rem;
+    flex: 0 0 5rem;
     overflow: hidden;
     aspect-ratio: 16 / 9;
     border-radius: var(--radius-sm);
@@ -247,12 +520,74 @@
     object-fit: cover;
   }
 
+  .perf-video__copy {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
   .perf-video__name {
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    line-height: var(--leading-snug);
     transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  .perf-video__meta {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .perf-video__meta:empty {
+    display: none;
+  }
+
+  /* En móvil la tabla se apila en tarjetas (studio.css): el video encabeza cada una. */
+  @media (max-width: 40rem) {
+    .perf-table {
+      min-width: 0;
+    }
+
+    /* Tarjeta compacta: el video arriba y las cifras en dos columnas, con la etiqueta encima. */
+    .perf-table tbody tr {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-3);
+    }
+
+    .perf-table .perf-table__video {
+      grid-column: 1 / -1;
+      order: -1;
+    }
+
+    /* El orden de las tarjetas ya indica el puesto. */
+    .perf-table td.perf-table__rank[data-label] {
+      display: none;
+    }
+
+    .perf-table td[data-label] {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-start;
+      gap: var(--space-1);
+      text-align: start;
+    }
+
+    .perf-table .perf-table__split {
+      border: 0;
+    }
+
+    .perf-plays {
+      grid-template-columns: auto auto;
+      align-items: center;
+      column-gap: var(--space-2);
+    }
+
+    .perf-plays__bar {
+      display: none;
+    }
   }
 
   /* ---------- Detalle ---------- */
@@ -294,7 +629,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .perf-video__name {
+    .perf-video__name,
+    .perf-highlight,
+    .perf-highlight__name {
       transition: none;
     }
   }

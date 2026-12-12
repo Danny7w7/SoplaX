@@ -1,7 +1,7 @@
 {% load studio %}
 <figure class="perf-chart">
   {% if chart.empty %}
-  <p class="studio-card__empty">Sin reproducciones válidas ni clics en los últimos {{ period.days }} días.</p>
+  <p class="studio-card__empty">Sin reproducciones válidas ni clics en los últimos {{ chart_period.days }} días.</p>
   {% else %}
   <ul class="perf-chart__legend" role="list">
     <li><span class="perf-chart__key perf-chart__key--plays" aria-hidden="true"></span>Reproducciones válidas</li>
@@ -9,7 +9,7 @@
   </ul>
   <div class="perf-chart__plot" data-perf-chart>
     <svg class="perf-chart__svg" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img"
-         aria-label="{{ title }}: reproducciones válidas (barras) y clics (línea) por día, del {{ period.start|date:'d/m/Y' }} al {{ period.today|date:'d/m/Y' }}. El detalle está en la tabla.">
+         aria-label="{{ title }}: reproducciones válidas (barras) y clics (línea) por día, del {{ chart_period.start|date:'d/m/Y' }} al {{ chart_period.today|date:'d/m/Y' }}. El detalle está en la tabla.">
       <g class="perf-chart__grid" aria-hidden="true">
         {% for tick in chart.ticks %}
         <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ tick.y }}" y2="{{ tick.y }}"{% if forloop.first %} class="perf-chart__baseline"{% endif %}/>
@@ -42,8 +42,8 @@
   </div>
   {% endif %}
   <figcaption class="perf-chart__caption">
-    Por día (UTC). Barras: reproducciones válidas. Línea: clics en la ficha del video.
-    {% if chart.empty %}{% elif not kpis.clics_desde %}Los clics por día aún no tienen registros.{% elif kpis.clics_desde > period.start %}Los clics por día se registran desde el {{ kpis.clics_desde|date:"d/m/Y" }}.{% endif %}
+    Por día, en hora de Colombia. Barras: reproducciones válidas. Línea: clics (veces que se abrió la página de un video).
+    {% if chart.empty %}{% elif not kpis.clics_desde %}Los clics por día aún no tienen registros.{% elif kpis.clics_desde > chart_period.start %}Los clics por día se registran desde el {{ kpis.clics_desde|date:"d/m/Y" }}.{% endif %}
   </figcaption>
   {% if not chart.empty %}
   <details class="perf-chart__table">

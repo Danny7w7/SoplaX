@@ -9,48 +9,113 @@
   <div class="studio-head__copy">
     <p class="eyebrow">General</p>
     <h1 class="studio-head__title">Rendimiento</h1>
-    <p class="studio-head__lead">Reproducciones válidas y clics de los videos publicados. Una reproducción es válida cuando alguien ve al menos 5 segundos del video, sin contar anuncios ni vistas previas.</p>
+    <p class="studio-head__lead">Cómo les va a los videos publicados. Todas las cifras del resumen y de la tabla corresponden al período que elijas; el histórico va aparte.</p>
   </div>
   <div class="studio-head__actions">{% include "studio/partials/rendimiento_periodo.html" %}</div>
 </header>
 
-<section class="studio-stats" aria-label="Métricas de los últimos {{ period.days }} días">
-  <div class="studio-stat">
-    <span class="studio-stat__label">Reproducciones válidas · {{ period.days }} días</span>
-    <strong class="studio-stat__value">{{ kpis.periodo|miles }}</strong>
-    <span class="studio-stat__hint"><span class="perf-change perf-change--{{ kpis.tono }}">{{ kpis.variacion }}</span> frente a los {{ period.days }} días anteriores ({{ kpis.anterior|miles }})</span>
+<section class="perf-block" aria-labelledby="perf-summary-title">
+  <header class="perf-block__head">
+    <h2 class="studio-section__title" id="perf-summary-title">{{ period.title }}</h2>
+    <p class="perf-block__range">{{ range_text }}</p>
+  </header>
+
+  <div class="studio-stats perf-kpis">
+    {% include "studio/partials/rendimiento_kpis.html" %}
+    {% if period.is_today %}
+    <div class="studio-stat">
+      <span class="studio-stat__label">Un día normal</span>
+      <strong class="studio-stat__value">{{ kpis.referencia.media|miles }}</strong>
+      <span class="studio-stat__hint">{% if kpis.referencia.ritmo is not None %}Hoy ya va por el {{ kpis.referencia.ritmo }} % de un día normal.{% else %}Sin reproducciones en los días anteriores.{% endif %}</span>
+      <span class="studio-stat__hint perf-stat__define">Media de reproducciones válidas de los 7 días anteriores.</span>
+    </div>
+    {% else %}
+    <div class="studio-stat">
+      <span class="studio-stat__label">Media diaria</span>
+      <strong class="studio-stat__value">{{ kpis.referencia.media|miles }}</strong>
+      <span class="studio-stat__hint">{% if kpis.referencia.mejor %}Mejor día: {{ kpis.referencia.mejor.1|miles }} el {{ kpis.referencia.mejor.0|date:"d/m" }}{% else %}Sin reproducciones en el período.{% endif %}</span>
+      <span class="studio-stat__hint perf-stat__define">Reproducciones válidas por día.</span>
+    </div>
+    {% endif %}
   </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Hoy</span>
-    <strong class="studio-stat__value">{{ kpis.hoy|miles }}</strong>
-    <span class="studio-stat__hint">Media diaria del período: {{ kpis.media|miles }}</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Videos con reproducciones</span>
-    <strong class="studio-stat__value">{{ kpis.activos|miles }}</strong>
-    <span class="studio-stat__hint">de {{ kpis.videos|miles }} publicado{{ kpis.videos|pluralize }} en el período</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Reproducciones válidas · total</span>
-    <strong class="studio-stat__value">{{ kpis.total|miles }}</strong>
-    <span class="studio-stat__hint">{% if kpis.primer_dia %}Desde el {{ kpis.primer_dia|date:"d/m/Y" }}{% else %}Sin registros todavía{% endif %}</span>
-  </div>
-  <div class="studio-stat">
-    <span class="studio-stat__label">Clics</span>
-    <strong class="studio-stat__value">{{ kpis.clics|miles }}</strong>
-    <span class="studio-stat__hint">{% if kpis.clics_desde %}{{ kpis.clics_periodo|miles }} en {{ period.days }} días · {% endif %}{% if kpis.tasa is not None %}{{ kpis.tasa }} % terminan en reproducción válida{% else %}Aperturas de la ficha del video{% endif %}</span>
-  </div>
+
+  <ul class="perf-highlights" role="list" aria-label="Destacados del período">
+    <li>
+      {% if highlights.top %}
+      <a class="perf-highlight" href="{% url 'studio_performance_video' highlights.top.pk %}?dias={{ period.days }}">
+        <span class="perf-highlight__label">Lo más visto</span>
+        <span class="perf-highlight__body">
+          <span class="perf-video__thumb">{% if highlights.top.miniatura %}<img src="{{ highlights.top.miniatura.url }}" alt="" loading="lazy">{% endif %}</span>
+          <span class="perf-highlight__copy">
+            <span class="perf-highlight__name">{{ highlights.top.nombre }}</span>
+            <span class="perf-highlight__meta">{{ highlights.top.periodo|miles }} reproducciones válidas · {{ highlights.top_cuota }} % del total</span>
+          </span>
+        </span>
+      </a>
+      {% else %}
+      <div class="perf-highlight">
+        <span class="perf-highlight__label">Lo más visto</span>
+        <span class="perf-highlight__meta">Ningún video tiene reproducciones válidas en el período.</span>
+      </div>
+      {% endif %}
+    </li>
+    <li>
+      {% if highlights.riser %}
+      <a class="perf-highlight" href="{% url 'studio_performance_video' highlights.riser.pk %}?dias={{ period.days }}">
+        <span class="perf-highlight__label">El que más sube</span>
+        <span class="perf-highlight__body">
+          <span class="perf-video__thumb">{% if highlights.riser.miniatura %}<img src="{{ highlights.riser.miniatura.url }}" alt="" loading="lazy">{% endif %}</span>
+          <span class="perf-highlight__copy">
+            <span class="perf-highlight__name">{{ highlights.riser.nombre }}</span>
+            <span class="perf-highlight__meta">{{ highlights.riser.anterior|miles }} → {{ highlights.riser.periodo|miles }} reproducciones válidas · <span class="perf-change perf-change--up">{{ highlights.riser_variacion }}</span></span>
+          </span>
+        </span>
+      </a>
+      {% else %}
+      <div class="perf-highlight">
+        <span class="perf-highlight__label">El que más sube</span>
+        <span class="perf-highlight__meta">Ningún video supera sus cifras {{ period.versus }}.</span>
+      </div>
+      {% endif %}
+    </li>
+    <li>
+      <div class="perf-highlight">
+        <span class="perf-highlight__label">Videos vistos</span>
+        <span class="perf-highlight__figure">{{ kpis.activos|miles }} <span>de {{ kpis.videos|miles }}</span></span>
+        <span class="perf-highlight__meta">{{ kpis.activos_cuota }} % de los publicados tuvo al menos una reproducción válida en el período.</span>
+      </div>
+    </li>
+    <li>
+      <div class="perf-highlight">
+        <span class="perf-highlight__label">Videos nuevos</span>
+        <span class="perf-highlight__figure">{{ highlights.nuevos|miles }}</span>
+        <span class="perf-highlight__meta">{% if highlights.nuevos %}Publicado{{ highlights.nuevos|pluralize }} en el período; entre todos suman {{ highlights.nuevos_reproducciones|miles }} reproducciones válidas.{% else %}No se publicó ningún video en el período.{% endif %}</span>
+      </div>
+    </li>
+  </ul>
 </section>
 
 <section class="studio-card" aria-labelledby="perf-chart-title">
   <header class="studio-card__head">
-    <h2 class="studio-card__title" id="perf-chart-title">Reproducciones válidas y clics por día</h2>
+    <h2 class="studio-card__title" id="perf-chart-title">Por día · {% if period.is_today %}últimos {{ chart_period.days }} días{% else %}{{ period.title|lower }}{% endif %}</h2>
   </header>
   {% include "studio/partials/rendimiento_grafica.html" with title="Todo el catálogo" %}
 </section>
 
+<section class="perf-history" aria-labelledby="perf-history-title">
+  <h2 class="perf-history__title" id="perf-history-title">Histórico{% if history.primer_dia %} <span>desde el {{ history.primer_dia|date:"d/m/Y" }}</span>{% endif %}</h2>
+  <dl class="perf-history__list">
+    <div><dt>Reproducciones válidas</dt><dd>{{ history.total|miles }}</dd></div>
+    <div><dt>Clics en videos</dt><dd>{{ history.clics|miles }}</dd></div>
+    <div><dt>Conversión</dt><dd>{% if history.tasa is not None %}{{ history.tasa }} %{% else %}—{% endif %}</dd></div>
+  </dl>
+</section>
+
 <section class="studio-section" aria-labelledby="perf-videos-title">
-  <h2 class="studio-section__title" id="perf-videos-title">Videos</h2>
+  <header class="perf-block__head">
+    <h2 class="studio-section__title" id="perf-videos-title">Videos</h2>
+    <p class="perf-block__range">Las columnas de «{{ period.title }}» siguen el período elegido; las de «Histórico» suman todo lo registrado.</p>
+  </header>
   <div class="studio-toolbar">
     <form class="studio-search" method="get" role="search">
       <label class="visually-hidden" for="perf-search">Buscar videos</label>
@@ -71,37 +136,51 @@
   {% if rows %}
   <div class="perf-table-wrap">
     <table class="studio-table perf-table">
-      <caption class="visually-hidden">Rendimiento por video en los últimos {{ period.days }} días, ordenado por {{ order_label|lower }}</caption>
+      <caption class="visually-hidden">Rendimiento por video: {{ period.title|lower }} e histórico, ordenado por {{ order_label|lower }}</caption>
       <thead>
+        <tr class="perf-table__groups">
+          <td colspan="2"></td>
+          <th scope="colgroup" colspan="4">{{ period.title }}</th>
+          <th scope="colgroup" colspan="2" class="perf-table__split">Histórico</th>
+        </tr>
         <tr>
-          <th scope="col" class="studio-table__num">#</th>
+          <th scope="col" class="studio-table__num"><abbr title="Puesto por reproducciones válidas en el período">#</abbr></th>
           <th scope="col">Video</th>
-          <th scope="col" class="studio-table__num"{% if order == "periodo" %} aria-sort="descending"{% endif %}>{{ period.days }} días</th>
-          <th scope="col" class="studio-table__num"{% if order == "variacion" %} aria-sort="descending"{% endif %}>Variación</th>
-          <th scope="col" class="studio-table__num"{% if order == "hoy" %} aria-sort="descending"{% endif %}>Hoy</th>
-          <th scope="col" class="studio-table__num"{% if order == "total" %} aria-sort="descending"{% endif %}>Total válidas</th>
-          <th scope="col" class="studio-table__num"{% if order == "clics" %} aria-sort="descending"{% endif %}>Clics</th>
-          <th scope="col" class="studio-table__num"><abbr title="Clics que terminan en reproducción válida">Tasa</abbr></th>
-          <th scope="col" class="studio-table__num">Duración</th>
+          <th scope="col" class="studio-table__num"{% if order == "periodo" %} aria-sort="descending"{% endif %}>Reproducciones válidas</th>
+          <th scope="col" class="studio-table__num"{% if order == "variacion" %} aria-sort="descending"{% endif %}><abbr title="Reproducciones válidas {{ period.versus }}">Variación</abbr></th>
+          <th scope="col" class="studio-table__num"{% if order == "clics" %} aria-sort="descending"{% endif %}><abbr title="Veces que se abrió la página del video">Clics</abbr></th>
+          <th scope="col" class="studio-table__num"><abbr title="De cada 100 clics, cuántos terminan en una reproducción válida">Conversión</abbr></th>
+          <th scope="col" class="studio-table__num perf-table__split"{% if order == "total" %} aria-sort="descending"{% endif %}>Reproducciones válidas</th>
+          <th scope="col" class="studio-table__num">Clics</th>
         </tr>
       </thead>
       <tbody>
         {% for row in rows %}
         <tr>
-          <td class="studio-table__num studio-table__muted">{% if row.puesto %}{{ row.puesto }}{% else %}—{% endif %}</td>
-          <td>
+          <td class="studio-table__num perf-table__rank" data-label="Puesto">{% if row.puesto %}<span class="perf-rank{% if row.puesto <= 3 %} perf-rank--top{% endif %}">{{ row.puesto }}</span>{% else %}<span class="studio-table__muted">—</span>{% endif %}</td>
+          <td class="perf-table__video">
             <a class="perf-video" href="{% url 'studio_performance_video' row.video.pk %}?dias={{ period.days }}">
               <span class="perf-video__thumb">{% if row.video.miniatura %}<img src="{{ row.video.miniatura.url }}" alt="" loading="lazy">{% endif %}</span>
-              <span class="perf-video__name">{{ row.video.nombre }}</span>
+              <span class="perf-video__copy">
+                <span class="perf-video__name">{{ row.video.nombre }}</span>
+                <span class="perf-video__meta">{% if row.video.duracion_segundos %}{{ row.video.duracion_segundos|duracion_video }}{% endif %}{% if row.video.duracion_segundos and row.video.fecha_publicacion %} · {% endif %}{% if row.video.fecha_publicacion %}Publicado el {{ row.video.fecha_publicacion|date:"d/m/Y" }}{% endif %}</span>
+              </span>
             </a>
           </td>
-          <td class="studio-table__num"><strong>{{ row.video.periodo|miles }}</strong>{% if row.cuota %}<span class="studio-table__sub">{{ row.cuota }} %</span>{% endif %}</td>
-          <td class="studio-table__num"><span class="perf-change perf-change--{{ row.tono }}">{{ row.variacion }}</span></td>
-          <td class="studio-table__num">{{ row.video.hoy|miles }}</td>
-          <td class="studio-table__num">{{ row.video.total|miles }}</td>
-          <td class="studio-table__num">{{ row.video.visitas|miles }}</td>
-          <td class="studio-table__num">{% if row.tasa is not None %}{{ row.tasa }} %{% else %}—{% endif %}</td>
-          <td class="studio-table__num studio-table__muted">{% if row.video.duracion_segundos %}{{ row.video.duracion_segundos|duracion_video }}{% else %}—{% endif %}</td>
+          <td class="studio-table__num" data-label="Reproducciones · {{ period.label }}">
+            <span class="perf-plays">
+              <strong>{{ row.video.periodo|miles }}</strong>
+              {% if row.video.periodo %}
+              <svg class="perf-plays__bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="perf-plays__track" width="100" height="4" rx="2"/><rect width="{{ row.barra }}" height="4" rx="2"/></svg>
+              <span class="studio-table__sub">{{ row.cuota }} % del total</span>
+              {% endif %}
+            </span>
+          </td>
+          <td class="studio-table__num" data-label="Variación"><span class="perf-change perf-change--{{ row.tono }}">{{ row.variacion }}</span></td>
+          <td class="studio-table__num" data-label="Clics · {{ period.label }}">{{ row.video.clics|miles }}</td>
+          <td class="studio-table__num" data-label="Conversión · {{ period.label }}">{% if row.conversion is not None %}{{ row.conversion }} %{% else %}<span class="studio-table__muted">—</span>{% endif %}</td>
+          <td class="studio-table__num perf-table__split perf-table__history" data-label="Reproducciones · histórico">{{ row.video.total|miles }}</td>
+          <td class="studio-table__num perf-table__history" data-label="Clics · histórico">{{ row.video.visitas|miles }}</td>
         </tr>
         {% endfor %}
       </tbody>

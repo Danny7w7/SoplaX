@@ -1,0 +1,24 @@
+{% load studio %}
+<div class="studio-stat">
+  <span class="studio-stat__label">Reproducciones válidas</span>
+  <strong class="studio-stat__value">{{ kpis.periodo|miles }}</strong>
+  <span class="studio-stat__hint"><span class="perf-change perf-change--{{ kpis.tono }}">{{ kpis.variacion }}</span> {{ period.versus }} ({{ kpis.anterior|miles }})</span>
+  <span class="studio-stat__hint perf-stat__define">Vistas de al menos 5 segundos.</span>
+</div>
+<div class="studio-stat">
+  <span class="studio-stat__label">{% if video %}Clics en el video{% else %}Clics en videos{% endif %}</span>
+  <strong class="studio-stat__value">{% if kpis.clics_desde %}{{ kpis.clics|miles }}{% else %}—{% endif %}</strong>
+  <span class="studio-stat__hint">
+    {% if kpis.clics_variacion %}<span class="perf-change perf-change--{{ kpis.clics_tono }}">{{ kpis.clics_variacion }}</span> {{ period.versus }} ({{ kpis.clics_anterior|miles }})
+    {% elif not kpis.clics_desde %}Aún no hay clics registrados por día.
+    {% elif kpis.clics_parciales %}Solo desde el {{ kpis.clics_desde|date:"d/m/Y" }}, cuando empezó el registro.
+    {% else %}Sin registro del período anterior para comparar.{% endif %}
+  </span>
+  <span class="studio-stat__hint perf-stat__define">Veces que se abrió la página de un video.</span>
+</div>
+<div class="studio-stat">
+  <span class="studio-stat__label">Conversión</span>
+  <strong class="studio-stat__value">{% if kpis.conversion is not None %}{{ kpis.conversion }} %{% else %}—{% endif %}</strong>
+  <span class="studio-stat__hint">{% if kpis.conversion_variacion != "—" %}<span class="perf-change perf-change--{{ kpis.conversion_tono }}">{{ kpis.conversion_variacion }}</span> {{ period.versus }}{% elif kpis.conversion is None %}Sin clics en el período.{% else %}Sin período anterior para comparar.{% endif %}</span>
+  <span class="studio-stat__hint perf-stat__define">De cada 100 clics, cuántos terminan en una reproducción válida.</span>
+</div>

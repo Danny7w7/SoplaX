@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from ..models import ReproduccionesDiarias, Usuario, Videos
-from ..studio_rendimiento import _nice_ceiling, bar_chart, change_label
+from ..studio_rendimiento import _nice_ceiling, bar_chart, change_label, points_label
 
 
 class RendimientoTestCase(TestCase):
@@ -53,25 +53,51 @@ class RendimientoOverviewTests(RendimientoTestCase):
     def test_kpis_and_ranking_for_the_default_period(self):
         response = self.client.get(reverse("studio_performance"))
         kpis = response.context["kpis"]
-        self.assertEqual((kpis["periodo"], kpis["anterior"], kpis["hoy"]), (13, 29, 6))
+        self.assertEqual((kpis["periodo"], kpis["anterior"]), (13, 29))
         self.assertEqual(kpis["variacion"], "−55 %")
-        self.assertEqual((kpis["activos"], kpis["videos"], kpis["total"], kpis["clics"]), (2, 3, 42, 45))
-        self.assertEqual(kpis["tasa"], 93)
+        # Clics del período: solo hay registro desde ayer, así que no se comparan con el período anterior.
+        self.assertEqual((kpis["clics"], kpis["clics_variacion"], kpis["clics_parciales"]), (14, None, True))
+        # Conversión con las reproducciones de los días medidos: 9 de 14 clics.
+        self.assertEqual((kpis["conversion"], kpis["conversion_variacion"]), (64, "—"))
+        self.assertEqual((kpis["activos"], kpis["videos"], kpis["activos_cuota"]), (2, 3, 67))
+        self.assertEqual(kpis["referencia"]["mejor"], (self.today, 6, 9))
+        history = response.context["history"]
+        self.assertEqual((history["total"], history["clics"], history["tasa"]), (42, 45, 93))
+        highlights = response.context["highlights"]
+        self.assertEqual((highlights["top"], highlights["top_cuota"]), (self.top, 77))
+        self.assertEqual((highlights["riser"], highlights["riser_variacion"]), (self.rising, "Nuevo"))
         rows = response.context["rows"]
         self.assertEqual([row["video"].nombre for row in rows], ["Top", "En alza", "Quieto"])
         self.assertEqual([row["puesto"] for row in rows], [1, 2, None])
         self.assertEqual([row["variacion"] for row in rows], ["−50 %", "Nuevo", "−100 %"])
+        self.assertEqual([row["conversion"] for row in rows], [67, 60, None])
+        self.assertEqual([row["barra"] for row in rows], ["100.0", "30.0", "0.0"])
         self.assertEqual(rows[0]["cuota"], 77)
-        self.assertEqual(rows[1]["tasa"], None)
         series = response.context["series"]
         self.assertEqual(len(series), 30)
         self.assertEqual(series[-1], (self.today, 6, 9))
         self.assertEqual(series[-2], (self.yesterday, 3, 5))
         self.assertIsNone(series[-3][2])
-        self.assertEqual(kpis["clics_periodo"], 14)
         self.assertContains(response, "perf-chart__clicks-line")
         self.assertContains(response, "Los clics por día se registran desde el")
-        self.assertContains(response, "14 en 30 días")
+        self.assertContains(response, "Últimos 30 días")
+        self.assertContains(response, "frente a los 30 días anteriores")
+
+    def test_today_compares_with_yesterday(self):
+        response = self.client.get(reverse("studio_performance"), {"dias": "1"})
+        self.assertTrue(response.context["period"].is_today)
+        kpis = response.context["kpis"]
+        self.assertEqual((kpis["periodo"], kpis["anterior"], kpis["variacion"]), (6, 3, "+100 %"))
+        self.assertEqual((kpis["clics"], kpis["clics_anterior"], kpis["clics_variacion"]), (9, 5, "+80 %"))
+        self.assertEqual((kpis["conversion"], kpis["conversion_variacion"]), (67, "+7 pts"))
+        # Un día normal: 7 reproducciones en los 6 días anteriores.
+        self.assertEqual((kpis["referencia"]["media"], kpis["referencia"]["ritmo"]), (1, 600))
+        # La gráfica no se queda en una barra: muestra la última semana.
+        self.assertEqual(len(response.context["series"]), 7)
+        self.assertEqual(response.context["highlights"]["riser"], self.top)
+        self.assertContains(response, "frente a ayer")
+        self.assertContains(response, "Un día normal")
+        self.assertContains(response, ">Hoy</a>")
 
     def test_period_order_search_and_invalid_parameters(self):
         response = self.client.get(reverse("studio_performance"), {"dias": "7"})
@@ -82,6 +108,8 @@ class RendimientoOverviewTests(RendimientoTestCase):
         response = self.client.get(reverse("studio_performance"), {"orden": "variacion"})
         self.assertEqual([row["video"].nombre for row in response.context["rows"]], ["En alza", "Top", "Quieto"])
         response = self.client.get(reverse("studio_performance"), {"orden": "clics"})
+        self.assertEqual([row["video"].nombre for row in response.context["rows"]], ["Top", "En alza", "Quieto"])
+        response = self.client.get(reverse("studio_performance"), {"orden": "total"})
         self.assertEqual([row["video"].nombre for row in response.context["rows"]], ["Top", "Quieto", "En alza"])
         response = self.client.get(reverse("studio_performance"), {"q": "alza"})
         self.assertEqual([row["video"].nombre for row in response.context["rows"]], ["En alza"])
@@ -104,13 +132,23 @@ class RendimientoVideoTests(RendimientoTestCase):
         self.assertEqual((kpis["periodo"], kpis["anterior"], kpis["variacion"]), (10, 20, "−50 %"))
         self.assertEqual((kpis["puesto"], kpis["ranqueados"], kpis["cuota"]), (1, 2, "76,9"))
         self.assertEqual((kpis["mejor"].total, kpis["mejor"].dia), (6, self.today))
-        self.assertEqual(kpis["mejor_historico"].total, 20)
-        self.assertEqual((kpis["activos"], kpis["total"], kpis["clics"], kpis["tasa"]), (2, 30, 40, 75))
+        self.assertEqual((kpis["activos"], kpis["clics"], kpis["conversion"]), (2, 9, 67))
+        history = response.context["history"]
+        self.assertEqual((history["total"], history["clics"], history["tasa"]), (30, 40, 75))
+        self.assertEqual(history["mejor"].total, 20)
         # Media del catálogo: 13 reproducciones entre 3 videos publicados.
         self.assertEqual((kpis["media_catalogo"], kpis["versus"]), ("4,3", "+131 %"))
         self.assertContains(response, "Top")
-        self.assertContains(response, "Récord: 20")
-        self.assertEqual(kpis["clics_periodo"], 9)
+        self.assertContains(response, "Récord diario")
+
+    def test_video_detail_today(self):
+        response = self.client.get(reverse("studio_performance_video", args=[self.top.pk]), {"dias": "1"})
+        kpis = response.context["kpis"]
+        self.assertEqual((kpis["periodo"], kpis["anterior"], kpis["variacion"]), (6, 0, "Nuevo"))
+        self.assertEqual((kpis["clics"], kpis["clics_variacion"]), (9, "Nuevo"))
+        self.assertEqual(kpis["media_previa"], "0,7")
+        self.assertEqual(len(response.context["series"]), 7)
+        self.assertNotContains(response, "Días con reproducciones")
 
     def test_video_without_plays_shows_empty_state(self):
         silent = Videos.objects.create(nombre="Silencio", video="d.mp4", visitas=0)
@@ -127,6 +165,8 @@ class RendimientoHelpersTests(TestCase):
     def test_change_labels(self):
         self.assertEqual([change_label(*pair) for pair in ((5, 0), (0, 0), (10, 10), (15, 10))],
                          ["Nuevo", "—", "Sin cambio", "+50 %"])
+        self.assertEqual([points_label(*pair) for pair in ((60, 67), (67, 60), (5, 5), (5, None))],
+                         ["+7 pts".replace("+", "−"), "+7 pts", "Sin cambio", "—"])
 
     def test_chart_draws_plays_as_bars_and_clicks_as_a_line_with_gaps(self):
         today = timezone.localdate()
