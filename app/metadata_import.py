@@ -238,15 +238,21 @@ def actor_catalog(plan, scene, refs, assets, studios_by_id, *, auto_approve=Fals
                         actor_defaults["inicio_carrera"] = start
                     if end := item["datos"].get("fin_carrera"):
                         actor_defaults["fin_carrera"] = end
+                if genero := item["datos"].get("genero"):
+                    actor_defaults["genero"] = genero
                 actor = plan.save(Actor(**actor_defaults))
+        actor_changes = {}
+        if actor.pk is not None and not actor.genero and item["datos"].get("genero"):
+            actor_changes["genero"] = item["datos"]["genero"]
         if auto_approve and actor.pk is not None and actor.estado == EstadoRevision.PENDIENTE:
-            actor_changes = {"estado": EstadoRevision.APROBADO}
+            actor_changes["estado"] = EstadoRevision.APROBADO
             if not actor.biografia and item["datos"].get("biografia"):
                 actor_changes["biografia"] = item["datos"]["biografia"]
             if actor.inicio_carrera is None and item["datos"].get("inicio_carrera"):
                 actor_changes["inicio_carrera"] = item["datos"]["inicio_carrera"]
             if actor.fin_carrera is None and item["datos"].get("fin_carrera"):
                 actor_changes["fin_carrera"] = item["datos"]["fin_carrera"]
+        if actor_changes:
             plan.save(actor, actor_changes)
         key = nombre_normalizado(actor.nombre)
         if key in claimed and (not source or actor.pk is None or actor.pk != claimed[key]):

@@ -93,7 +93,8 @@ class CopiarRetratosTests(TestCase):
         self.main.refresh_from_db()
         portrait = self.main.archivo.name
 
-        response = self.client.get(reverse("actors_index"))
+        # Sin género los perfiles solo aparecen en la pestaña «Todos».
+        response = self.client.get(reverse("actors_index"), {"show": "all"})
         self.assertContains(response, 'class="hub-card__cover hub-card__cover--portrait"', count=2)
         self.assertContains(response, portrait)
         self.assertContains(response, '<span class="hub-card__initial">S</span>', html=True)

@@ -146,7 +146,16 @@ class EstadoRevision(models.TextChoices):
 
 
 class Actor(ElementoCatalogo):
+    class Genero(models.TextChoices):
+        MUJER = "mujer", "Mujer"
+        HOMBRE = "hombre", "Hombre"
+        TRANS = "trans", "Trans"
+
     biografia = models.TextField(blank=True)
+    genero = models.CharField(
+        "género", max_length=8, choices=Genero, blank=True, default="", db_index=True,
+        help_text="Define la pestaña del directorio de actores. Sin dato, el perfil solo aparece en «Todos».",
+    )
     inicio_carrera = models.PositiveSmallIntegerField(null=True, blank=True)
     fin_carrera = models.PositiveSmallIntegerField(null=True, blank=True)
     estado = models.CharField(max_length=12, choices=EstadoRevision, default=EstadoRevision.PENDIENTE, db_index=True)

@@ -217,16 +217,18 @@ def studio_delete(request, pk):
 class StudioActorProfileForm(forms.ModelForm):
     class Meta:
         model = Actor
-        fields = ("nombre", "estado", "inicio_carrera", "fin_carrera", "biografia")
+        fields = ("nombre", "estado", "genero", "inicio_carrera", "fin_carrera", "biografia")
         labels = {
             "nombre": "Nombre artístico",
             "estado": "Estado del perfil",
+            "genero": "Género",
             "inicio_carrera": "Inicio de carrera (año)",
             "fin_carrera": "Fin de carrera (año)",
             "biografia": "Biografía",
         }
         help_texts = {
             "estado": "Solo los perfiles con estado Aprobado tienen página pública en el catálogo.",
+            "genero": "Decide si aparece en la pestaña Actrices o Actores del directorio. Sin dato, solo sale en «Todos».",
         }
         widgets = {
             "nombre": forms.TextInput(attrs={"autocomplete": "off"}),

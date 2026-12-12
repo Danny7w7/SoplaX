@@ -1295,3 +1295,22 @@ msgstr "Más de 20 min"
 #: app/templates/partials/video_card.html
 msgid "Trending"
 msgstr "En tendencia"
+
+msgid "Actresses"
+msgstr "Actrices"
+
+msgid "Actors"
+msgstr "Actores"
+
+msgctxt "performers tab"
+msgid "All"
+msgstr "Todos"
+
+msgid "Most videos"
+msgstr "Más videos"
+
+msgid "A–Z"
+msgstr "A–Z"
+
+msgid "Show performers"
+msgstr "Mostrar actores"

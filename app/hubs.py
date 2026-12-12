@@ -3,15 +3,16 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.paginator import InvalidPage, Paginator
-from django.db.models import Count, Q
+from django.db.models import BigIntegerField, Count, F, Func, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce, Lower
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.utils.translation import gettext as _, ngettext
+from django.utils.translation import gettext as _, gettext_lazy, ngettext, pgettext_lazy
 from django.views.decorators.http import require_safe
 
 from .category_covers import category_cover_urls
-from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, Videos
+from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, ReproduccionesDiarias, Videos
 from .play_ads import get_catalog_ad_layout
 from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, ordenar_mas_recientes, ordenar_por_popularidad
 from .seo.metadata import SEOContext, resolve as resolve_seo
@@ -241,17 +242,68 @@ def category_detail(request, slug):
     )
 
 
+# Pestañas del directorio de actores: la primera de cada lista es la vista por defecto.
+ACTOR_GENDER_TABS = (
+    ("women", gettext_lazy("Actresses"), Actor.Genero.MUJER),
+    ("men", gettext_lazy("Actors"), Actor.Genero.HOMBRE),
+    ("all", pgettext_lazy("performers tab", "All"), None),
+)
+ACTOR_SORTS = (
+    ("popular", gettext_lazy("Popular")),
+    ("videos", gettext_lazy("Most videos")),
+    ("name", gettext_lazy("A–Z")),
+)
+
+
+def _sum_subquery(queryset, field):
+    """SUM sin GROUP BY dentro de una subconsulta correlacionada; 0 si no hay filas."""
+    total = queryset.order_by().annotate(_total=Func(F(field), function="SUM")).values("_total")[:1]
+    return Coalesce(Subquery(total), Value(0), output_field=BigIntegerField())
+
+
+def _actor_popularity():
+    """Interés total de los videos públicos del actor: el mismo criterio («aperturas» + reproducciones) que Popular."""
+    videos = public_videos_qs().filter(actores=OuterRef("pk"))
+    plays = ReproduccionesDiarias.objects.filter(video__actores=OuterRef("pk"), video__in=public_videos_qs())
+    return _sum_subquery(videos, "visitas") + _sum_subquery(plays, "total")
+
+
+def _choice(value, options):
+    keys = [option[0] for option in options]
+    return value if value in keys else keys[0]
+
+
+def _actor_view_params(gender, sort):
+    """Parámetros de la URL del directorio; los valores por defecto no se escriben."""
+    params = {}
+    if gender != ACTOR_GENDER_TABS[0][0]:
+        params["show"] = gender
+    if sort != ACTOR_SORTS[0][0]:
+        params["sort"] = sort
+    return params
+
+
 @require_safe
 def actors_index(request):
     query = request.GET.get("q", "").strip()[:100]
+    gender = _choice(request.GET.get("show", ""), ACTOR_GENDER_TABS)
+    sort = _choice(request.GET.get("sort", ""), ACTOR_SORTS)
     items = (
         Actor.objects.filter(estado=EstadoRevision.APROBADO)
         .annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
         .filter(video_count__gte=1)
     )
+    gender_value = next(value for key, _label, value in ACTOR_GENDER_TABS if key == gender)
+    if gender_value:
+        items = items.filter(genero=gender_value)
     if query:
         items = items.filter(Q(nombre__icontains=query) | Q(alias_profesionales__nombre__icontains=query, alias_profesionales__estado=EstadoRevision.APROBADO)).distinct()
-    items = items.order_by("-video_count", "nombre")
+    if sort == "popular":
+        items = items.annotate(popularity=_actor_popularity()).order_by("-popularity", "-video_count", Lower("nombre"), "pk")
+    elif sort == "videos":
+        items = items.order_by("-video_count", Lower("nombre"), "pk")
+    else:
+        items = items.order_by(Lower("nombre"), "pk")
     page = _paginate(items, request, DIRECTORY_PAGE_SIZE, _("This performers page does not exist."))
     actors = list(page.object_list)
     portraits = {}
@@ -273,14 +325,26 @@ def actors_index(request):
         actor.public_portrait = portraits.get(actor.pk)
 
     base_path = reverse("actors_index")
-    extra = {"q": query} if query else None
+    view_params = _actor_view_params(gender, sort)
+    search = {"q": query} if query else {}
+    extra = {**view_params, **search}
     canonical_path, previous_url, next_url = _pagination_links(base_path, page, extra=extra)
-    canonical_url = "" if query else f"{settings.PUBLIC_BASE_URL}{canonical_path}"
-    if query:
+    # Solo la vista por defecto (Actrices · Popular) es indexable; las demás pestañas y órdenes reordenan el mismo catálogo.
+    default_view = not query and not view_params
+    canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}" if default_view else ""
+    gender_tabs = [
+        {"label": label, "url": _page_url(base_path, extra={**_actor_view_params(key, sort), **search}), "current": key == gender}
+        for key, label, _value in ACTOR_GENDER_TABS
+    ]
+    sort_options = [
+        {"label": label, "url": _page_url(base_path, extra={**_actor_view_params(gender, key), **search}), "current": key == sort}
+        for key, label in ACTOR_SORTS
+    ]
+    if not default_view:
         seo = resolve_seo(
             SEOContext(
                 PageType.CATALOG,
-                title=_("Performer search results"),
+                title=_("Performer search results") if query else _("Performers"),
                 page_name=_("Performers"),
                 page_number=page.number,
                 robots="noindex, follow",
@@ -301,7 +365,7 @@ def actors_index(request):
             breadcrumbs=_absolute_breadcrumbs(breadcrumbs),
             items=_item_list_entries(actors),
         )
-        if not query and page.number == 1
+        if default_view and page.number == 1
         else ()
     )
     return render(
@@ -309,6 +373,10 @@ def actors_index(request):
         "hub_directory.html",
         {
             "hub_kind": "actors",
+            "gender_tabs": gender_tabs,
+            "sort_options": sort_options,
+            "view_params": view_params,
+            "search_clear_url": _page_url(base_path, extra=view_params),
             "eyebrow": _("Verified profiles"),
             "heading": _("Verified Pornstars & Performers"),
             "lead": _("Explore verified pornstars and performers with full-length HD video collections completely free on SoplaX."),

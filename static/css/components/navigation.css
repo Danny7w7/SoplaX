@@ -168,6 +168,57 @@
     color: var(--color-accent);
   }
 
+  /* Control segmentado: pestañas o vistas excluyentes hechas con enlaces (funciona sin JavaScript). */
+  .segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    max-width: 100%;
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  .segmented__item {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .segmented__item:hover {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .segmented__item[aria-current] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  /* Variante discreta para opciones secundarias, como el orden: sin violeta de relleno. */
+  .segmented--quiet .segmented__item {
+    padding-inline: var(--space-3);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .segmented--quiet .segmented__item[aria-current] {
+    background: var(--color-surface-raised);
+    color: var(--color-accent);
+  }
+
   .breadcrumbs {
     min-width: 0;
   }

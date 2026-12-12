@@ -56,8 +56,8 @@ class SeleccionarActorFuenteForm(forms.Form):
 
 @admin.register(Actor)
 class ActorAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "estado", "inicio_carrera", "fin_carrera")
-    list_filter = ("estado",)
+    list_display = ("nombre", "estado", "genero", "inicio_carrera", "fin_carrera")
+    list_filter = ("estado", "genero")
     search_fields = ("nombre", "alias_profesionales__nombre")
     readonly_fields = ("creado_en", "actualizado_en")
     inlines = (AliasInline,)
@@ -99,7 +99,7 @@ class ActorAdmin(admin.ModelAdmin):
         ).first()
         if source is None:
             return form
-        initial = {field: source.datos[field] for field in ("biografia", "inicio_carrera", "fin_carrera")
+        initial = {field: source.datos[field] for field in ("biografia", "inicio_carrera", "fin_carrera", "genero")
                    if field in form.base_fields and not getattr(obj, field) and source.datos.get(field)}
 
         class PerfilConPropuestaForm(form):

@@ -9,6 +9,7 @@
     <dl>
       <dt>UUID</dt><dd>{{ source.identificador }}</dd>
       {% if source.datos.biografia %}<dt>Biografía</dt><dd>{{ source.datos.biografia|linebreaksbr }}</dd>{% endif %}
+      {% if source.datos.genero %}<dt>Género</dt><dd>{{ source.datos.genero|capfirst }}</dd>{% endif %}
       {% if source.datos.inicio_carrera %}<dt>Inicio de carrera</dt><dd>{{ source.datos.inicio_carrera }}</dd>{% endif %}
       {% if source.datos.fin_carrera %}<dt>Fin de carrera</dt><dd>{{ source.datos.fin_carrera }}</dd>{% endif %}
     </dl>

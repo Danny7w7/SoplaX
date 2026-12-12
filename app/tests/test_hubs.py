@@ -35,7 +35,9 @@ class SEOPhase2HubTests(TestCase):
             nombre="Velvet Studios", descripcion="Curated studio scenes.", red=cls.network, estado=EstadoRevision.APROBADO,
         )
         cls.pending_studio = Estudio.objects.create(nombre="Pending Studio", estado=EstadoRevision.PENDIENTE)
-        cls.actor = Actor.objects.create(nombre="Elena Cross", biografia="Award-winning performer.", estado=EstadoRevision.APROBADO)
+        cls.actor = Actor.objects.create(
+            nombre="Elena Cross", biografia="Award-winning performer.", genero=Actor.Genero.MUJER, estado=EstadoRevision.APROBADO,
+        )
         cls.pending_actor = Actor.objects.create(nombre="Pending Actor", estado=EstadoRevision.PENDIENTE)
         cls.cat_pov = Categoria.objects.create(nombre="POV", descripcion="First-person HD scenes.")
         cls.cat_thin = Categoria.objects.create(nombre="Single Tag")

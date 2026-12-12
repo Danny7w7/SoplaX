@@ -292,6 +292,16 @@ def parse_hashes(value):
     return list(hashes.values())
 
 
+def gender(value):
+    """Género de ThePornDB («Female», «Male», «Transgender Female»…) en las opciones de SoplaX; vacío si no es claro."""
+    label = " ".join(value.lower().replace("-", " ").split()) if isinstance(value, str) else ""
+    if not label:
+        return ""
+    if label.startswith("trans") or label in ("shemale", "ts"):
+        return "trans"
+    return {"female": "mujer", "woman": "mujer", "male": "hombre", "man": "hombre"}.get(label, "")
+
+
 def parse_performer(item):
     parent = item.get("parent")
     canonical = record(parent, "perfil principal") if parent is not None else item
@@ -314,6 +324,7 @@ def parse_performer(item):
             "biografia": text(canonical.get("bio") or item.get("bio"), 6000), "valoracion": rating(canonical.get("rating")),
             "inicio_carrera": integer(extras.get("career_start_year"), minimum=1800, maximum=9999),
             "fin_carrera": integer(extras.get("career_end_year"), minimum=1800, maximum=9999),
+            "genero": gender(extras.get("gender")),
         },
         "creditos": [{"nombre": text(item.get("name"), 100), "id": text(item.get("id"), 160),
                       "estudio_id": integer(item.get("site_id"), maximum=2**63 - 1)}],

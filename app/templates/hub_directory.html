@@ -18,14 +18,37 @@
     </p>
   </header>
 
+  {% if gender_tabs or sort_options or searchable %}
+  <div class="hub-controls">
+  {% if gender_tabs or sort_options %}
+  <div class="hub-toolbar">
+    {% if gender_tabs %}
+    <nav class="segmented" aria-label="{% translate "Show performers" %}">
+      {% for tab in gender_tabs %}<a class="segmented__item" href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    {% if sort_options %}
+    <nav class="hub-toolbar__sort" aria-labelledby="hub-sort-label">
+      <span class="hub-toolbar__label" id="hub-sort-label">{% translate "Sort by" %}</span>
+      <span class="segmented segmented--quiet">
+        {% for option in sort_options %}<a class="segmented__item" href="{{ option.url }}"{% if option.current %} aria-current="true"{% endif %}>{{ option.label }}</a>{% endfor %}
+      </span>
+    </nav>
+    {% endif %}
+  </div>
+  {% endif %}
+
   {% if searchable %}
   <form class="hub-search" method="get" action="{{ search_action }}" role="search">
+    {% for name, value in view_params.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     <label class="visually-hidden" for="hub-search-input">{{ search_placeholder }}</label>
     <input class="input hub-search__input" id="hub-search-input" type="search" name="q" value="{{ search_query }}"
            placeholder="{{ search_placeholder }}" maxlength="100" autocomplete="off">
     <button class="button button--primary button--sm" type="submit">{% translate "Filter" %}</button>
-    {% if search_query %}<a class="button button--ghost button--sm" href="{{ search_action }}">{% translate "Clear" %}</a>{% endif %}
+    {% if search_query %}<a class="button button--ghost button--sm" href="{{ search_clear_url|default:search_action }}">{% translate "Clear" %}</a>{% endif %}
   </form>
+  {% endif %}
+  </div>
   {% endif %}
 
   {% if items %}
