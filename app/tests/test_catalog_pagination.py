@@ -11,6 +11,8 @@ from ..models import Videos
 
 
 PUBLIC_ORIGIN = "https://soplax.example"
+# One desktop feed card: 27 videos + 1 card fill seven rows of four.
+FIXTURE_PAGE_SIZE = 27
 HOME_ZONE_FIXTURES = {
     "HOME_TOP_BANNER": {
         "desktop": {"enabled": True, "format": "728x90", "url": "https://top-desktop.example/creative"},
@@ -89,12 +91,12 @@ class CatalogPaginationTests(TestCase):
     def test_catalog_ads_follow_the_number_of_videos_actually_displayed(self):
         home = reverse("home")
         previous_size = 0
-        for size, ad_after in ((0, None), (1, None), (5, None), (6, 6), (9, 6), (24, 6), (25, 6)):
+        for size, ad_after in ((0, None), (1, None), (5, None), (6, 6), (9, 6), (27, 6), (28, 6)):
             with self.subTest(size=size):
                 self.create_videos(previous_size, size)
                 response = self.client.get(home)
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(len(response.context["videos"]), min(size, 24))
+                self.assertEqual(len(response.context["videos"]), min(size, FIXTURE_PAGE_SIZE))
                 self.assert_catalog_ads(response, top_banner=size > 0, feed_after=ad_after)
             previous_size = size
 
@@ -115,7 +117,8 @@ class CatalogPaginationTests(TestCase):
         seen_ids = []
         home = reverse("home")
         path = home
-        for number in range(1, 43):
+        pages = -(-1000 // FIXTURE_PAGE_SIZE)
+        for number in range(1, pages + 1):
             with self.subTest(page=number):
                 with self.assertNumQueries(2):
                     response = self.client.get(path)
@@ -124,13 +127,13 @@ class CatalogPaginationTests(TestCase):
                 self.assertEqual(metadata.canonical, f"{PUBLIC_ORIGIN}{path}")
                 self.assertIsNone(metadata.robots)
                 page_ids = [video.pk for video in response.context["videos"]]
-                self.assertEqual(len(page_ids), 24 if number < 42 else 16)
+                self.assertEqual(len(page_ids), FIXTURE_PAGE_SIZE if number < pages else 1000 % FIXTURE_PAGE_SIZE)
                 seen_ids.extend(page_ids)
-                self.assert_catalog_ads(response, top_banner=True, feed_after=6)
+                self.assert_catalog_ads(response, top_banner=True, feed_after=6 if len(page_ids) >= 6 else None)
                 if number > 1:
                     previous = home if number == 2 else f"{home}?page={number - 1}"
                     self.assertEqual(metadata.links.get("prev"), previous)
-                if number < 42:
+                if number < pages:
                     self.assertEqual(metadata.links.get("next"), f"{home}?page={number + 1}")
                     path = metadata.links["next"]
                 else:
@@ -168,7 +171,7 @@ class CatalogPaginationTests(TestCase):
         self.assertEqual(len(ordered), 2 + len(mid) + len(newest))
 
     def test_catalog_canonical_normalizes_first_page_and_invalid_pages_are_404(self):
-        self.create_videos(0, 25)
+        self.create_videos(0, FIXTURE_PAGE_SIZE + 1)
         home = reverse("home")
         duplicate = self.client.get(home, {"page": 1, "search": ""})
         self.assertEqual(duplicate.status_code, 200)
@@ -217,3 +220,25 @@ class CatalogPaginationTests(TestCase):
             self.assertContains(response, f'data-ad-url="https://a.magsrv.com/iframe.php?idzone={zone_id}"', count=1)
             before = html.partition(marker)[0]
             self.assertEqual(before.count('class="video-card__link"'), expected_videos_before)
+
+    def test_home_page_size_fills_the_last_desktop_row_with_videos(self):
+        from project.ad_zones import DEFAULT_HOME_ADS
+
+        self.create_videos(0, 60)
+        home = reverse("home")
+        cases = (
+            ("three feed cards", {"HOME_ADS": DEFAULT_HOME_ADS}, 25, 3),
+            ("one feed card", {}, FIXTURE_PAGE_SIZE, 1),
+            ("ads off", {"ADS_ENABLED": False}, 24, 0),
+        )
+        for label, settings_override, page_size, cards in cases:
+            with self.subTest(label), override_settings(**settings_override):
+                response = self.client.get(home)
+                self.assertEqual(len(response.context["videos"]), page_size)
+                self.assertContains(response, '<li class="ad-grid-item', count=cards)
+                self.assertEqual((page_size + cards) % 4, 0)
+                second = self.client.get(home, {"page": 2})
+                self.assertEqual(second.context["videos"][0].pk, response.context["page"].paginator.object_list[page_size].pk)
+
+        search = self.client.get(home, {"search": "Video de prueba"})
+        self.assertEqual(len(search.context["videos"]), 24)

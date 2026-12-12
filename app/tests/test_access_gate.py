@@ -104,7 +104,7 @@ class BrowserAccessTests(TestCase):
         self.assertNotContains(search, 'rel="canonical"')
         self.assertContains(search, self.video.nombre)
 
-    @patch("app.views.CATALOG_PAGE_SIZE", 1)
+    @patch("app.views.home_page_size", lambda request: 1)
     def test_pagination_links_and_canonical_are_server_rendered(self):
         Videos.objects.create(nombre="Segundo video", descripcion="Segundo", video="second.mp4", visitas=0)
         url = reverse("home", query={"page": 2})

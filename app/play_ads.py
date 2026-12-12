@@ -191,6 +191,13 @@ def get_home_ad_layout(video_count, *, request=None):
     )
 
 
+def home_feed_desktop_cards(*, request=None):
+    """Grid cells that feed ads take on a full catalog page on desktop."""
+    full_page = max(min_videos for _after, min_videos, _placements in HOME_FEED_BREAKS)
+    layout = get_home_ad_layout(full_page, request=request)
+    return sum(any(slot.device == "desktop" for slot in item.slots) for item in layout.feed_breaks)
+
+
 def get_catalog_side_ad_layout(video_count, *, request=None):
     """Only the side skyscrapers, for listings such as Popular and Latest."""
     if not ads_allowed(request) or not video_count:

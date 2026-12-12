@@ -32,7 +32,7 @@ from .middleware import auth_service_unavailable
 from .models import (
     Actor, DerechosVideo, EstadoRevision, RecursoMetadato, RegistroPendiente, ReproduccionesDiarias, Usuario, Videos,
 )
-from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
+from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout, home_feed_desktop_cards
 from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
 from .popunder import popunder_configuration
@@ -52,6 +52,14 @@ from .video_uploads import (
 logger = logging.getLogger(__name__)
 REGISTRATION_SESSION_KEY = "_registration_token_hash"
 CATALOG_PAGE_SIZE = 24
+# Most columns .video-grid reaches inside the container (cards.css, tokens.css).
+CATALOG_GRID_COLUMNS = 4
+
+
+def home_page_size(request):
+    """Add videos until the feed ad cards and videos fill the last desktop row."""
+    cards = home_feed_desktop_cards(request=request)
+    return CATALOG_PAGE_SIZE + (-(CATALOG_PAGE_SIZE + cards) % CATALOG_GRID_COLUMNS)
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -154,7 +162,8 @@ def index(request):
         results = ordenar_catalogo_inicio(con_reproducciones(Videos.objects.publicos()))
 
     try:
-        page = Paginator(results, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))
+        page_size = CATALOG_PAGE_SIZE if searching else home_page_size(request)
+        page = Paginator(results, page_size).page(request.GET.get("page", 1))
     except InvalidPage as exc:
         raise Http404(_("This catalog page does not exist.")) from exc
 
