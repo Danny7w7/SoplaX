@@ -269,6 +269,12 @@ msgstr "Pantalla completa"
 msgid "Gallery"
 msgstr "Galería"
 
+msgid "Go"
+msgstr "Ir"
+
+msgid "Go to page"
+msgstr "Ir a la página"
+
 msgid "Go to catalog"
 msgstr "Ir al catálogo"
 
@@ -447,6 +453,9 @@ msgstr "Opcional"
 
 msgid "Our cookies"
 msgstr "Nuestras cookies"
+
+msgid "Page"
+msgstr "Página"
 
 #, python-format
 msgid "Page <strong>%(number)s</strong> of %(total)s"

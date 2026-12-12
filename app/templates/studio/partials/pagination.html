@@ -1,11 +1,32 @@
+{% load soplax %}
 {% if page.has_other_pages %}
+{% pager page as pages %}
 <nav class="pagination studio-pagination" aria-label="{{ label|default:'Paginación' }}">
   {% if page.has_previous %}
-  <a class="button button--secondary button--sm" href="{% querystring page=page.previous_page_number %}">Anterior</a>
+  <a class="button button--secondary button--sm pagination__step" href="{% querystring page=page.previous_page_number %}" rel="prev"><span aria-hidden="true">←</span> <span class="pagination__step-label">Anterior</span></a>
   {% endif %}
-  <span class="pagination__status">Página <strong>{{ page.number }}</strong> de {{ page.paginator.num_pages }}</span>
+  <ol class="pagination__pages" role="list">
+    {% for item in pages.items %}
+    {% if item.gap %}
+    <li class="pagination__gap" aria-hidden="true">…</li>
+    {% elif item.current %}
+    <li><a class="pagination__page is-current" href="{{ item.url }}" aria-current="page"><span class="visually-hidden">Página </span>{{ item.number }}</a></li>
+    {% else %}
+    <li{% if item.far %} class="pagination__far"{% endif %}><a class="pagination__page" href="{{ item.url }}"><span class="visually-hidden">Página </span>{{ item.number }}</a></li>
+    {% endif %}
+    {% endfor %}
+  </ol>
   {% if page.has_next %}
-  <a class="button button--secondary button--sm" href="{% querystring page=page.next_page_number %}">Siguiente</a>
+  <a class="button button--secondary button--sm pagination__step" href="{% querystring page=page.next_page_number %}" rel="next"><span class="pagination__step-label">Siguiente</span> <span aria-hidden="true">→</span></a>
+  {% endif %}
+  {% if pages.jump %}
+  <form class="pagination__jump" method="get" action="{{ pages.action }}">
+    {% for key, value in pages.hidden %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <label class="pagination__jump-label" for="pagination-jump">Ir a la página</label>
+    <input class="input pagination__jump-input" id="pagination-jump" type="number" name="page" min="1" max="{{ page.paginator.num_pages }}" inputmode="numeric" placeholder="{{ page.number }}" required>
+    <span class="pagination__jump-total">/ {{ page.paginator.num_pages }}</span>
+    <button class="button button--secondary button--sm" type="submit">Ir</button>
+  </form>
   {% endif %}
 </nav>
 {% endif %}

@@ -6,10 +6,25 @@ from django.urls import reverse
 from django.utils.formats import get_format
 from django.utils.translation import gettext as _, override
 
+from app.pagination import hidden_params, pagination_items
 from app.reproducciones import visitas_publicas_video
 
 
 register = template.Library()
+
+
+@register.simple_tag(takes_context=True)
+def pager(context, page, sample_url=""):
+    """Números de página y salto directo; sin URL de muestra usa la petición actual."""
+    if not sample_url:
+        sample_url = context["request"].get_full_path()
+    items = pagination_items(page, sample_url)
+    return {
+        "items": items,
+        "jump": any(item.get("gap") for item in items),
+        "action": urlsplit(sample_url).path,
+        "hidden": hidden_params(sample_url),
+    }
 
 
 @register.simple_tag(takes_context=True)
