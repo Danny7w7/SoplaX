@@ -58,14 +58,15 @@ class Command(BaseCommand):
                 failures.append(video_id)
                 self.stderr.write(f"Video {video_id}: {error}")
                 continue
-            gaps = timeline.gaps
+            # Un segmento perdido deja un hueco en la imagen y otro en el audio: se cuenta una vez.
+            gaps = timeline.video.gaps
             if gaps:
                 damaged_sources.append(video_id)
                 sample = ", ".join(f"{self.clock(start)} (+{length:g} s)" for start, length in gaps[:4])
                 more = f" y {len(gaps) - 4} más" if len(gaps) > 4 else ""
                 self.stdout.write(
-                    f"Video {video_id}: el MP4 original tiene {len(gaps)} huecos: {sample}{more}. "
-                    "Hay que volver a descargarlo."
+                    f"Video {video_id}: el MP4 original tiene {len(gaps)} tramos de imagen congelada: {sample}{more}. "
+                    "Revísalo con reparar_huecos_videos."
                 )
 
             try:
@@ -105,7 +106,10 @@ class Command(BaseCommand):
             f"MP4 originales con huecos: {len(damaged_sources)}. Errores: {len(failures)}."
         )
         if damaged_sources:
-            self.stdout.write("IDs a volver a descargar: " + ", ".join(map(str, damaged_sources)) + ".")
+            self.stdout.write(
+                "IDs con huecos (reparar_huecos_videos los convierte en saltos): "
+                + ", ".join(map(str, damaged_sources)) + "."
+            )
         if failures:
             raise CommandError("Algunos videos fallaron. Revisa los errores y repite la simulación.")
 

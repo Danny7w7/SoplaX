@@ -224,6 +224,9 @@ class Videos(models.Model):
         editable=False,
         verbose_name="vista previa",
     )
+    # Cortes [inicio, segundos] del MP4 donde el origen perdió contenido y el video salta al tramo
+    # siguiente. La vista previa los evita; los registran la carga por API y `reparar_huecos_videos`.
+    saltos = models.JSONField(default=list, blank=True, editable=False)
     visitas = models.IntegerField("aperturas históricas")
     categorias = models.ManyToManyField(Categoria, blank=True, related_name="videos", verbose_name="categorías")
     actores = models.ManyToManyField(Actor, blank=True, related_name="videos")

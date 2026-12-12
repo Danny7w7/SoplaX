@@ -55,6 +55,12 @@ INDEXNOW_KEY = _raw_indexnow_key if re.fullmatch(r"[A-Za-z0-9-]{8,128}", _raw_in
 SEO_CATEGORY_MIN_INDEXABLE_VIDEOS = max(1, int(os.getenv("SOPLAX_SEO_CATEGORY_MIN_VIDEOS", "2")))
 SEO_POSITION_MIN_INDEXABLE_VIDEOS = max(1, int(os.getenv("SOPLAX_SEO_POSITION_MIN_VIDEOS", "2")))
 PUBLIC_THUMBNAIL_BASE_URL = os.getenv("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL", "").strip().rstrip("/")
+
+# Un video deja de ser disfrutable si supera cualquiera de estos límites (ver app/video_jumps.py):
+# cortes = saltos por segmentos perdidos + tramos congelados o mudos que no se pueden saltar.
+VIDEO_CORTES_MAXIMOS = max(0, int(os.getenv("SOPLAX_VIDEO_CORTES_MAXIMOS", "10")))
+VIDEO_PERDIDA_MAXIMA_PORCENTAJE = max(0.0, float(os.getenv("SOPLAX_VIDEO_PERDIDA_MAXIMA_PORCENTAJE", "5")))
+VIDEO_CONGELADO_MAXIMO_SEGUNDOS = max(0.0, float(os.getenv("SOPLAX_VIDEO_CONGELADO_MAXIMO_SEGUNDOS", "20")))
 PUBLIC_MEDIA_ORIGIN = ""
 if PUBLIC_THUMBNAIL_BASE_URL:
     _thumb_url = urlsplit(PUBLIC_THUMBNAIL_BASE_URL)

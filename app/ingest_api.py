@@ -40,9 +40,11 @@ CATALOGS = {"actores": Actor, "categorias": Categoria, "posturas": Postura, "idi
 VIDEO_FIELDS = {
     "nombre": str, "descripcion": str, "es_premium": bool, "fecha_estreno": str,
     "idioma": int, "estudio": int, "duracion_original_segundos": int,
-    "actores": list, "categorias": list, "posturas": list, "marcadores": list,
+    "actores": list, "categorias": list, "posturas": list, "marcadores": list, "saltos": list,
 }
 MARKER_FIELDS = {"titulo": str, "inicio": int, "fin": int}
+MAX_SALTOS = 500
+MAX_SEGUNDOS_VIDEO = 24 * 3600
 
 
 class EntradaIngestaError(ValueError):
@@ -132,7 +134,25 @@ def leer_metadatos(request):
             raise EntradaIngestaError(f"{field} admite hasta 200 identificadores numéricos.")
         if field in ("idioma", "estudio") and not 0 < value <= 2**63 - 1:
             raise EntradaIngestaError(f"Identificador inválido en {field}.")
+    if "saltos" in data:
+        data["saltos"] = leer_saltos(data["saltos"])
     return data
+
+
+def leer_saltos(values):
+    """Cortes [inicio, segundos] del MP4 donde el origen perdió contenido y el video salta."""
+    if len(values) > MAX_SALTOS:
+        raise EntradaIngestaError(f"Envía como máximo {MAX_SALTOS} saltos.")
+    saltos = []
+    for index, value in enumerate(values):
+        if (
+            not isinstance(value, list) or len(value) != 2
+            or any(type(number) not in (int, float) for number in value)
+            or not 0 <= value[0] <= MAX_SEGUNDOS_VIDEO or not 0 < value[1] <= MAX_SEGUNDOS_VIDEO
+        ):
+            raise EntradaIngestaError(f"Salto {index + 1} inválido. Usa [inicio, segundos] en segundos.")
+        saltos.append([round(float(value[0]), 3), round(float(value[1]), 3)])
+    return sorted(saltos)
 
 
 def datos_formulario(data):
@@ -220,6 +240,7 @@ def cargar_video(request):
     rechazar_archivos_extra(request, {"video", "miniatura"})
     data = leer_metadatos(request)
     markers_data = data.pop("marcadores", [])
+    saltos = data.pop("saltos", [])
     if markers_data and not user.has_perm("app.add_marcadorvideo"):
         return forbidden()
     data.setdefault("es_premium", True)
@@ -229,6 +250,7 @@ def cargar_video(request):
     if not valid or (markers is not None and not markers.is_valid()):
         return error("validacion", "Revisa los datos de la carga.", status=422, campos=upload_errors(form, markers=markers))
     video = form.save(commit=False)
+    video.saltos = saltos
     return guardar_carga(user, key, "video", video, ("video", "miniatura"),
                          lambda using: guardar_video_cargado(form, markers, using=using))
 
@@ -246,6 +268,7 @@ def video_detalle(request, video_id):
     result = {
         "id": video.pk, "nombre": video.nombre, "duracion_segundos": video.duracion_segundos,
         "estado_derechos": rights.estado if rights else None, "vista_previa_disponible": bool(video.preview),
+        "saltos": video.saltos,
         "publicado": Videos.objects.publicos().exclude(video="").filter(pk=video.pk).exists(),
     }
     if user.has_perm("app.view_marcadorvideo") or user.has_perm("app.change_marcadorvideo"):

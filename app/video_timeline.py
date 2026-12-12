@@ -147,6 +147,7 @@ def _track(data, start, end, max_sample_seconds):
 
 
 def _read_moov(reader):
+    """Devuelve (posición en el archivo, bytes) del índice `moov`."""
     offset = 0
     for _ in range(MAX_TOP_LEVEL_BOXES):
         header = reader.read(offset, 16)
@@ -169,17 +170,26 @@ def _read_moov(reader):
             data = reader.read(offset, size)
             if len(data) != size:
                 raise VideoTimelineError("El índice del MP4 está incompleto.")
-            return data
+            return offset, data
         offset += size
         if reader.size is not None and offset >= reader.size:
             break
     raise VideoTimelineError("El MP4 no tiene un índice legible.")
 
 
+def moov_body_start(data):
+    """Inicio del contenido de un `moov` leído entero (después de su cabecera)."""
+    return 8 if struct.unpack(">I", data[:4])[0] != 1 else 16
+
+
 def read_timeline(reader, *, max_sample_seconds=MAX_SAMPLE_SECONDS):
     with reader:
-        data = _read_moov(reader)
-    moov_body = 8 if struct.unpack(">I", data[:4])[0] != 1 else 16
+        _, data = _read_moov(reader)
+    return timeline_from_moov(data, max_sample_seconds=max_sample_seconds)
+
+
+def timeline_from_moov(data, *, max_sample_seconds=MAX_SAMPLE_SECONDS):
+    moov_body = moov_body_start(data)
     tracks = {}
     try:
         for kind, body, finish in _boxes(data, moov_body, len(data)):
@@ -193,6 +203,16 @@ def read_timeline(reader, *, max_sample_seconds=MAX_SAMPLE_SECONDS):
     if b"vide" not in tracks:
         raise VideoTimelineError("El MP4 no tiene una pista de video en su índice.")
     return VideoTimeline(video=tracks.get(b"vide"), audio=tracks.get(b"soun"), tracks=tracks)
+
+
+def read_moov(reader):
+    """Lee el índice de un MP4: (posición en el archivo, bytes del `moov`)."""
+    with reader:
+        return _read_moov(reader)
+
+
+def read_local_moov(path):
+    return read_moov(_LocalReader(path))
 
 
 def read_local_timeline(path, **options):

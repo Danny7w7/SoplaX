@@ -24,6 +24,8 @@ El objeto requiere `nombre` y `descripcion`. `es_premium` es un booleano y su va
 
 `marcadores` admite hasta 200 entradas. Cada entrada lleva `titulo`, `inicio` en segundos y `fin` opcional. Un marcador sin final indica un punto. Los intervalos se validan contra la duración medida del archivo.
 
+`saltos` es opcional y lista los tramos que el origen perdió y que el MP4 ya salta, como `[[inicio, segundos], …]`: hasta 500 pares de números, con `inicio` ≥ 0 en la posición del video ya con saltos y `segundos` > 0. Se guarda en el video, la vista previa no los cruza y la consulta del video lo devuelve en `saltos`.
+
 Ejemplo de `metadatos.json`.
 
 ```json

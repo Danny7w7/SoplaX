@@ -90,6 +90,21 @@ class IngestaAPITests(TestCase):
         self.assertFalse(CargaIngesta.objects.exists())
         self.assertFalse(any(self.dir.rglob("*.mp4")))
 
+    def test_jumps_of_lost_content_are_stored_with_the_video(self):
+        response = self.upload(data=self.video_data(saltos=[[40.5, 10], [12, 8.25]]))
+
+        self.assertEqual(response.status_code, 201, response.content)
+        video = Videos.objects.get(pk=response.json()["id"])
+        self.assertEqual(video.saltos, [[12.0, 8.25], [40.5, 10.0]])
+        status = self.client.get(response["Location"], HTTP_AUTHORIZATION=f"Bearer {TOKEN}").json()
+        self.assertEqual(status["saltos"], [[12.0, 8.25], [40.5, 10.0]])
+
+    def test_invalid_jumps_reject_the_upload(self):
+        for saltos in ([[1, 0]], [[-1, 5]], [[1, 2, 3]], [["1", 2]], [[True, 2]], [1, 2], "0:10"):
+            with self.subTest(saltos=saltos):
+                self.assertEqual(self.upload(data=self.video_data(saltos=saltos), key=str(uuid4())).status_code, 400)
+        self.assertFalse(Videos.objects.exists())
+
     def test_invalid_metadata_cannot_publish_or_bypass_existing_catalog_choices(self):
         self.assertEqual(self.upload(data=self.video_data(estado="aprobado")).status_code, 400)
         self.assertEqual(self.upload(data=self.video_data(actores=[999999])).status_code, 422)

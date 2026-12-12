@@ -162,6 +162,19 @@ class GenerateVideoPreviewTests(PreviewStorageTestCase):
 
         self.assertEqual(build.call_args.kwargs["gaps"], ((49, 12),))
 
+    def test_clips_never_cross_a_jump_left_by_lost_content(self, build, timeline):
+        timeline.side_effect = None
+        timeline.return_value = VideoTimeline(video=TrackTimeline(duration=100, gaps=((49, 12),)))
+        video = self.create_video(saltos=[[30.25, 10], [70, 12]])
+
+        generate_video_preview(video.pk, video.video.name)
+
+        self.assertEqual(build.call_args.kwargs["gaps"], ((49, 12), (30.25, 0), (70.0, 0)))
+        clips = preview_clips(100, build.call_args.kwargs["gaps"])
+        for start, length in clips:
+            for cut in (30.25, 70):
+                self.assertFalse(start - 0.5 < cut < start + length + 0.5, (start, cut))
+
     def test_an_unreadable_index_falls_back_to_the_usual_positions(self, build, timeline):
         video = self.create_video()
 
@@ -511,11 +524,15 @@ class RevisarPreviewsVideosTests(PreviewStorageTestCase):
 
         output = self.run_command()
 
-        self.assertIn(f"Video {damaged.pk}: el MP4 original tiene 1 huecos: 0:49 (+12 s).", output)
+        self.assertIn(
+            f"Video {damaged.pk}: el MP4 original tiene 1 tramos de imagen congelada: 0:49 (+12 s). "
+            "Revísalo con reparar_huecos_videos.",
+            output,
+        )
         self.assertIn(f"Video {damaged.pk}: vista previa dañada (dura 21.75 s en vez de 10 s); se rehará.", output)
         self.assertNotIn(f"Video {healthy.pk}:", output)
         self.assertIn("Simulación: 1 vistas previas por rehacer. Revisadas: 2. Sanas: 1. Dañadas: 1.", output)
-        self.assertIn(f"IDs a volver a descargar: {damaged.pk}.", output)
+        self.assertIn(f"IDs con huecos (reparar_huecos_videos los convierte en saltos): {damaged.pk}.", output)
         self.generate.assert_not_called()
 
     def test_apply_rebuilds_only_damaged_previews(self, problems, timeline):

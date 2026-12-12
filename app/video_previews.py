@@ -18,6 +18,7 @@ from .video_durations import (
     read_stored_video_duration,
     stored_video_source,
 )
+from .video_jumps import jumps_from_list
 from .video_timeline import VideoTimelineError, read_local_timeline, read_stored_timeline
 
 
@@ -200,7 +201,7 @@ def generate_video_preview(video_id, video_key):
     """Crea y guarda la vista previa del MP4 `video_key`. Devuelve su nombre, o None si el video cambió."""
     using = router.db_for_write(Videos)
     videos = Videos.objects.using(using)
-    current = videos.filter(pk=video_id, video=video_key).values("duracion_segundos", "preview").first()
+    current = videos.filter(pk=video_id, video=video_key).values("duracion_segundos", "preview", "saltos").first()
     if current is None:
         return None
 
@@ -221,6 +222,8 @@ def generate_video_preview(video_id, video_key):
         # Sin índice legible se usan las posiciones fijas; la validación final sigue aplicando.
         logger.warning("No se pudo leer la línea de tiempo del video %s: %s", video_id, error)
         gaps = ()
+    # Un salto (contenido perdido que el video ya no muestra) es un corte brusco: ningún tramo lo cruza.
+    gaps = (*gaps, *((cut.start, 0) for cut in jumps_from_list(current["saltos"])))
 
     name = preview_field.generate_filename(None, f"{uuid4().hex}.mp4")
     with TemporaryDirectory(prefix="soplax-preview-") as directory:
