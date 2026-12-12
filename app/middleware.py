@@ -153,11 +153,28 @@ class ContentSecurityPolicyMiddleware:
                 ])
                 patch_cache_control(response, private=True, no_store=True)
                 return response
+            if response.status_code == 200 and ad_route == "video_slider_ad":
+                # ExoClick's ad-provider.js and whatever it pulls in run only here. The page
+                # embeds this document in a sandbox without allow-same-origin or top
+                # navigation, which is what keeps it away from SoplaX.
+                response.headers["Content-Security-Policy"] = "; ".join([
+                    "default-src 'none'", "script-src 'self' https: 'unsafe-inline' 'unsafe-eval'",
+                    "style-src 'self' https: 'unsafe-inline'", "font-src https: data:",
+                    "img-src https: data: blob:", "media-src https: blob:", "connect-src https:",
+                    "frame-src https:", "frame-ancestors 'self'",
+                    "base-uri 'none'", "object-src 'none'", "form-action 'none'",
+                ])
+                patch_cache_control(response, private=True, no_store=True)
+                return response
             if response.status_code == 200 and route and route.view_name in {"home", "video_detail", "popular_videos", "latest_videos"}:
                 origins = getattr(request, "ad_frame_origins", ())
                 if origins:
                     frame_sources = " ".join(origins)
-                if getattr(request, "preroll_enabled", False) or getattr(request, "pause_ad_enabled", False):
+                if (
+                    getattr(request, "preroll_enabled", False)
+                    or getattr(request, "pause_ad_enabled", False)
+                    or getattr(request, "video_slider_enabled", False)
+                ):
                     frame_sources = "'self'" + (f" {frame_sources}" if origins else "")
             if getattr(request, "google_tag_manager_enabled", False):
                 script_sources += " https://www.googletagmanager.com"

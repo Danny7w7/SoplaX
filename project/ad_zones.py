@@ -3,6 +3,8 @@
 DEFAULT_PREROLL_VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116126"
 DEFAULT_PAUSE_AD_VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116484"
 DEFAULT_POPUNDER_ZONE_ID = 6116456
+# Video Slider: ExoClick serves it only through ad-provider.js, loaded in an isolated frame.
+DEFAULT_VIDEO_SLIDER_ZONE_ID = 6131258
 
 
 def _banner(zone_id, ad_format):

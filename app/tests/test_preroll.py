@@ -38,7 +38,7 @@ class PrerollConfigurationTests(SimpleTestCase):
             self.assertEqual(self.client.get(reverse("preroll_ad")).status_code, 404)
 
 
-@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False, PREROLL_VAST_URL=VAST_URL, PAUSE_AD_VAST_URL="", PLAY_AD_PREVIEW=False, PLAY_ADS={}, HOME_ADS={})
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, ACCESS_GATE_ENABLED=False, DEVTOOLS_GUARD_ENABLED=False, PREROLL_VAST_URL=VAST_URL, PAUSE_AD_VAST_URL="", PLAY_AD_PREVIEW=False, PLAY_ADS={}, HOME_ADS={}, VIDEO_SLIDER_ZONE_ID=0)
 class PrerollPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):

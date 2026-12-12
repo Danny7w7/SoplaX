@@ -4,13 +4,16 @@
 {% block styles %}
 <link rel="stylesheet" href="{% static 'css/pages/hub.css' %}">
 {% if ads.side_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
+{% if video_slider %}<link rel="stylesheet" href="{% static 'css/components/video-slider.css' %}">{% endif %}
 {% endblock %}
 
 {% block scripts %}
 {% if ads.side_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% if video_slider %}<script src="{% static 'js/video-slider.js' %}" defer></script>{% endif %}
 {% endblock %}
 
 {% block content %}
+{% if video_slider %}{% include "partials/video_slider.html" with config=video_slider only %}{% endif %}
 <div class="container hub-page{% if ads.side_slots %} has-side-ads{% endif %}">
   {% include "partials/breadcrumbs.html" %}
 

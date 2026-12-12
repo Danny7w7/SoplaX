@@ -343,7 +343,7 @@ SIDE_ZONE_FIXTURES = {
 }
 
 
-@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS=SIDE_ZONE_FIXTURES, PLAY_AD_PREVIEW=False)
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS=SIDE_ZONE_FIXTURES, PLAY_AD_PREVIEW=False, VIDEO_SLIDER_ZONE_ID=0)
 class CatalogSideAdPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):

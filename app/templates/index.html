@@ -14,18 +14,21 @@
 {% block styles %}
 {% if ads.top_slots or ads.feed_slots or ads.side_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/home.css' %}">
+{% if video_slider %}<link rel="stylesheet" href="{% static 'css/components/video-slider.css' %}">{% endif %}
 {% if searching %}<link rel="stylesheet" href="{% static 'css/pages/search.css' %}">{% endif %}
 {% endblock %}
 
 {% block scripts %}
 {% if ads.top_slots or ads.feed_slots or ads.side_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% if popunder %}<script type="module" src="{% static 'js/popunder.js' %}"></script>{% endif %}
+{% if video_slider %}<script src="{% static 'js/video-slider.js' %}" defer></script>{% endif %}
 {% endblock %}
 
 {% block content %}
 {% if not searching %}
 <h1 class="visually-hidden">{% translate "SoplaX — Premium Porn Videos Completely Free in HD" %}</h1>
 {% endif %}
+{% if video_slider %}{% include "partials/video_slider.html" with config=video_slider only %}{% endif %}
 
 {% if not searching and page.number == 1 and videos %}
 {% with featured=videos.0 %}

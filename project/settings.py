@@ -8,7 +8,10 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import URLValidator
 from dotenv import load_dotenv
 
-from .ad_zones import DEFAULT_HOME_ADS, DEFAULT_PAUSE_AD_VAST_URL, DEFAULT_PLAY_ADS, DEFAULT_POPUNDER_ZONE_ID, DEFAULT_PREROLL_VAST_URL
+from .ad_zones import (
+    DEFAULT_HOME_ADS, DEFAULT_PAUSE_AD_VAST_URL, DEFAULT_PLAY_ADS, DEFAULT_POPUNDER_ZONE_ID, DEFAULT_PREROLL_VAST_URL,
+    DEFAULT_VIDEO_SLIDER_ZONE_ID,
+)
 from .media_storage import media_origin, public_r2_storage_options, r2_storage_options, s3_storage_options
 
 
@@ -81,6 +84,11 @@ PAUSE_AD_VAST_URL = os.getenv("SOPLAX_PAUSE_AD_VAST_URL", DEFAULT_PAUSE_AD_VAST_
 POPUNDER_ENABLED = os.getenv("SOPLAX_POPUNDER_ENABLED", "1") == "1"
 POPUNDER_PREVIEW = DEVELOPMENT and os.getenv("SOPLAX_POPUNDER_PREVIEW", "1" if PLAY_AD_PREVIEW else "0") == "1"
 POPUNDER_ZONE_ID = DEFAULT_POPUNDER_ZONE_ID
+# 0 turns the Video Slider off.
+try:
+    VIDEO_SLIDER_ZONE_ID = max(0, int(os.getenv("SOPLAX_VIDEO_SLIDER_ZONE_ID", str(DEFAULT_VIDEO_SLIDER_ZONE_ID))))
+except ValueError:
+    VIDEO_SLIDER_ZONE_ID = 0
 try:
     PLAY_ADS = json.loads(os.getenv("SOPLAX_PLAY_ADS", json.dumps(DEFAULT_PLAY_ADS)))
 except (ValueError, RecursionError):

@@ -42,6 +42,7 @@ from .video_markers import editor_marcadores, guardar_marcadores
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.rules import PageType, summarize_meta_description
 from .seo.structured_data import actor_structured_data, home_structured_data, video_structured_data
+from .video_slider import video_slider_configuration
 from .video_uploads import (
     VideoManagementForm, VideoUploadForm, guardar_video_cargado, iniciar_revision_derechos, store_video_uploads, thumbnail_webp_content,
     upload_error_response, upload_success_response, wants_upload_json,
@@ -166,6 +167,8 @@ def index(request):
     request.ad_frame_origins = ads.origins
     popunder = popunder_configuration(request, has_videos=bool(videos), search=searching)
     request.popunder_enabled = bool(popunder)
+    video_slider = video_slider_configuration(request, has_videos=bool(videos), search=searching)
+    request.video_slider_enabled = bool(video_slider)
     canonical_url = "" if searching else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}"
     seo = resolve_seo(SEOContext(
         PageType.CATALOG if searching else PageType.PAGINATED if page.number > 1 else PageType.HOME,
@@ -196,6 +199,7 @@ def index(request):
             "next_page_url": _catalog_url(page.next_page_number(), query, params) if page.has_next() else "",
             "ads": ads,
             "popunder": popunder,
+            "video_slider": video_slider,
             **context,
         },
     )

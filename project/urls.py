@@ -9,7 +9,7 @@ from django.views.generic import RedirectView
 
 from app import (
     hubs, ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, studio_rendimiento,
-    video_sitemaps, views,
+    video_sitemaps, video_slider, views,
 )
 from app.forms import EmailLoginForm
 from app.seo import indexnow
@@ -50,6 +50,7 @@ urlpatterns = [
     path("admin/seo/", include("app.seo.urls")),
     path("ads/preroll/", preroll.preroll_ad, name="legacy_preroll_ad"),
     path("ads/pause/", pause_ad.pause_ad, name="legacy_pause_ad"),
+    path("ads/slider/", video_slider.video_slider_ad, name="legacy_video_slider_ad"),
     path("admin/videos/", views.video_manager, name="video_manager"),
     path("admin/videos/nuevo/", views.video_manager_add, name="video_manager_add"),
     path("admin/videos/<int:video_id>/editar/", views.video_manager_edit, name="video_manager_edit"),
@@ -151,6 +152,7 @@ urlpatterns += i18n_patterns(
     path("preferencias/sfw/", sfw.set_sfw, name="set_sfw"),
     path("ads/preroll/", preroll.preroll_ad, name="preroll_ad"),
     path("ads/pause/", pause_ad.pause_ad, name="pause_ad"),
+    path("ads/slider/", video_slider.video_slider_ad, name="video_slider_ad"),
     *(path(route, view, name=name) for route, view, name in account_routes),
 )
 

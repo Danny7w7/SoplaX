@@ -18,6 +18,7 @@ from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.reports import page_context
 from .seo.rules import PageType, summarize_meta_description
 from .seo.structured_data import collection_structured_data
+from .video_slider import video_slider_configuration
 
 
 HUB_PAGE_SIZE = 24
@@ -550,6 +551,8 @@ def _discovery_feed(request, *, key, eyebrow, heading, lead, ordering):
     page = _paginate(videos, request, HUB_PAGE_SIZE, _("This catalog page does not exist."))
     ads = get_catalog_side_ad_layout(len(page.object_list), request=request)
     request.ad_frame_origins = ads.origins
+    video_slider = video_slider_configuration(request, has_videos=bool(page.object_list))
+    request.video_slider_enabled = bool(video_slider)
     base_path = reverse(f"{key}_videos")
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
@@ -575,6 +578,7 @@ def _discovery_feed(request, *, key, eyebrow, heading, lead, ordering):
         {
             "hub_kind": key,
             "ads": ads,
+            "video_slider": video_slider,
             "eyebrow": eyebrow,
             "heading": heading,
             "lead": lead,

@@ -1,0 +1,7 @@
+/* Document inside the Video Slider frame: transparent so only the creative shows. */
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}

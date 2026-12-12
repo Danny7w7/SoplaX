@@ -1,0 +1,4 @@
+{% load i18n %}
+{# Settings for static/js/video-slider.js; the frame is created only on desktop, after the age gate. #}
+<div hidden data-video-slider data-video-slider-frame="{{ config.frame_url }}" data-video-slider-period="{{ config.period_minutes }}"
+     data-video-slider-title="{% translate 'Advertisement' %}" data-video-slider-close="{% translate 'Close advertisement' %}"></div>

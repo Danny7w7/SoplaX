@@ -74,7 +74,7 @@ class GoogleTagManagerTests(AnalyticsConsentMixin, TestCase):
             self.assertNotIn(b"googletagmanager.com", response.content)
             self.assertNotIn("googletagmanager.com", response["Content-Security-Policy"])
 
-    @override_settings(HOME_ADS={
+    @override_settings(VIDEO_SLIDER_ZONE_ID=0, HOME_ADS={
         "HOME_TOP_BANNER": {
             "desktop": {"enabled": True, "format": "728x90", "url": "https://ads.example/creative"},
         },

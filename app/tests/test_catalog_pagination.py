@@ -42,7 +42,10 @@ class CatalogMetadata(HTMLParser):
             self.links[relation] = attributes["href"]
 
 
-@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, PUBLIC_BASE_URL=PUBLIC_ORIGIN, HOME_ADS=HOME_ZONE_FIXTURES, PLAY_AD_PREVIEW=False)
+@override_settings(
+    SFW_ENABLED=False, ADS_ENABLED=True, PUBLIC_BASE_URL=PUBLIC_ORIGIN, HOME_ADS=HOME_ZONE_FIXTURES, PLAY_AD_PREVIEW=False,
+    VIDEO_SLIDER_ZONE_ID=0,
+)
 class CatalogPaginationTests(TestCase):
     def create_videos(self, start, stop, prefix="Video de prueba"):
         return Videos.objects.bulk_create([
