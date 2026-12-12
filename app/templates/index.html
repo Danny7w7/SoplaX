@@ -12,13 +12,13 @@
 {% endif %}
 {% endblock %}
 {% block styles %}
-{% if ads.top_slots or ads.feed_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
+{% if ads.top_slots or ads.feed_slots or ads.side_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/home.css' %}">
 {% if searching %}<link rel="stylesheet" href="{% static 'css/pages/search.css' %}">{% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if ads.top_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% if ads.top_slots or ads.feed_slots or ads.side_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% if popunder %}<script type="module" src="{% static 'js/popunder.js' %}"></script>{% endif %}
 {% endblock %}
 
@@ -75,7 +75,7 @@
 </section>
 {% endif %}
 
-<section class="catalog container{% if searching %} catalog--results{% endif %}" aria-labelledby="catalog-title"
+<section class="catalog container{% if searching %} catalog--results{% endif %}{% if ads.side_slots %} has-side-ads{% endif %}" aria-labelledby="catalog-title"
          {% if popunder %}data-popunder-zone="{{ popunder.zone_id }}" data-popunder-period="{{ popunder.period_minutes }}" data-popunder-class="{{ popunder.trigger_class }}"{% endif %}>
   <header class="catalog__head">
     {% if query %}
@@ -129,6 +129,7 @@
   {% endif %}
 
   {% include "partials/pagination.html" %}
+  {% if ads.side_slots %}{% include "partials/side_ads.html" with slots=ads.side_slots only %}{% endif %}
 </section>
 
 {% if not searching and page.number == 1 %}

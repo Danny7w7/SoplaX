@@ -7,7 +7,7 @@ from django.urls import reverse
 from project.ad_zones import DEFAULT_HOME_ADS, DEFAULT_PLAY_ADS
 
 from ..models import Videos
-from ..play_ads import get_home_ad_layout, get_play_ad_layout
+from ..play_ads import get_catalog_side_ad_layout, get_home_ad_layout, get_play_ad_layout
 
 
 def creative(ad_format, url="https://ads.example/creative"):
@@ -127,9 +127,9 @@ class AdLayoutsTests(SimpleTestCase):
         home = get_home_ad_layout(24)
         slots = (
             play.watch_banner, play.watch_sidebar, *play.top_slots, *play.bottom_slots, *play.feed_slots,
-            *home.top_slots, *home.feed_slots,
+            *home.top_slots, *home.feed_slots, *home.side_slots,
         )
-        self.assertEqual(len(slots), 14)
+        self.assertEqual(len(slots), 16)
         self.assertEqual([item.after for item in home.feed_breaks], [6, 10, 11])
         zone_ids = [parse_qs(urlsplit(slot.url).query)["idzone"][0] for slot in slots]
         self.assertEqual(len(zone_ids), len(set(zone_ids)))
@@ -153,10 +153,24 @@ class AdLayoutsTests(SimpleTestCase):
                 ("HOME_FEED_AD", "mobile"): ("300x250", "6112662"),
                 ("HOME_FEED_AD_2", "desktop"): ("native", "6125386"),
                 ("HOME_FEED_AD_3", "desktop"): ("native", "6125388"),
+                ("HOME_SIDE_LEFT", "desktop"): ("160x600", "6131218"),
+                ("HOME_SIDE_RIGHT", "desktop"): ("160x600", "6131228"),
             },
         )
         self.assertEqual(play.origins, ("https://a.magsrv.com",))
         self.assertEqual(home.origins, play.origins)
+
+    @override_settings(HOME_ADS=DEFAULT_HOME_ADS)
+    def test_listings_get_only_the_side_skyscrapers(self):
+        layout = get_catalog_side_ad_layout(24)
+        self.assertEqual([slot.position for slot in layout.side_slots], ["HOME_SIDE_LEFT", "HOME_SIDE_RIGHT"])
+        self.assertEqual((layout.top_slots, layout.feed_breaks), ((), ()))
+        self.assertEqual(layout.origins, ("https://a.magsrv.com",))
+        self.assertEqual(get_catalog_side_ad_layout(0), get_catalog_side_ad_layout(0).__class__())
+
+    @override_settings(HOME_ADS={"HOME_SIDE_LEFT": {"desktop": creative("300x250")}})
+    def test_side_rail_rejects_formats_wider_than_the_rail(self):
+        self.assertEqual(get_home_ad_layout(24).side_slots, ())
 
     @override_settings(HOME_ADS=DEFAULT_HOME_ADS)
     def test_home_feed_breaks_activate_progressively_by_video_count(self):
@@ -320,4 +334,56 @@ class PlayAdPageTests(TestCase):
         )
         self.assertEqual([response.status_code for response in responses], [301, 404, 200])
         for response in responses:
+            self.assertIn("frame-src 'none'", response["Content-Security-Policy"].split("; "))
+
+
+SIDE_ZONE_FIXTURES = {
+    "HOME_SIDE_LEFT": {"desktop": creative("160x600", "https://left.example/creative")},
+    "HOME_SIDE_RIGHT": {"desktop": creative("160x600", "https://right.example/creative")},
+}
+
+
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS=SIDE_ZONE_FIXTURES, PLAY_AD_PREVIEW=False)
+class CatalogSideAdPageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Videos.objects.bulk_create([
+            Videos(nombre=f"Video lateral {index}", video="upload/videos/example.mp4", visitas=0)
+            for index in range(8)
+        ])
+
+    def assert_side_ads(self, response):
+        self.assertContains(response, 'class="side-ads side-ads--start"', count=1)
+        self.assertContains(response, 'class="side-ads side-ads--end"', count=1)
+        self.assertContains(response, 'data-ad-position="HOME_SIDE_LEFT"', count=1)
+        self.assertContains(response, 'data-ad-position="HOME_SIDE_RIGHT"', count=1)
+        self.assertContains(response, "has-side-ads")
+        self.assertContains(response, "css/components/ad-slots.css")
+        self.assertContains(response, "js/ad-slots.js")
+        self.assertIn(
+            "frame-src https://left.example https://right.example",
+            response["Content-Security-Policy"].split("; "),
+        )
+
+    def test_home_places_side_ads_in_explore_after_the_featured_video(self):
+        response = self.client.get(reverse("home"))
+        self.assert_side_ads(response)
+        html = response.content.decode()
+        catalog = html.index('class="catalog container')
+        self.assertLess(html.index('id="hero-title"'), catalog)
+        self.assertLess(catalog, html.index('data-ad-position="HOME_SIDE_LEFT"'))
+        self.assertLess(html.index('data-ad-position="HOME_SIDE_RIGHT"'), html.index('id="home-intro-title"'))
+
+    def test_popular_and_latest_show_only_side_ads(self):
+        for route in ("popular_videos", "latest_videos"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assert_side_ads(response)
+                self.assertNotContains(response, "HOME_TOP_BANNER")
+
+    def test_search_and_sfw_omit_side_ads(self):
+        self.assertNotContains(self.client.get(reverse("home"), {"search": "lateral"}), "side-ads")
+        with override_settings(ADS_ENABLED=False):
+            response = self.client.get(reverse("popular_videos"))
+            self.assertNotContains(response, "side-ads")
             self.assertIn("frame-src 'none'", response["Content-Security-Policy"].split("; "))

@@ -1,10 +1,17 @@
 {% extends "base.html" %}
 {% load i18n static soplax %}
 
-{% block styles %}<link rel="stylesheet" href="{% static 'css/pages/hub.css' %}">{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{% static 'css/pages/hub.css' %}">
+{% if ads.side_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if ads.side_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% endblock %}
 
 {% block content %}
-<div class="container hub-page">
+<div class="container hub-page{% if ads.side_slots %} has-side-ads{% endif %}">
   {% include "partials/breadcrumbs.html" %}
 
   <header class="hub-header">
@@ -50,5 +57,6 @@
     </ul>
   </section>
   {% endif %}
+  {% if ads.side_slots %}{% include "partials/side_ads.html" with slots=ads.side_slots only %}{% endif %}
 </div>
 {% endblock %}

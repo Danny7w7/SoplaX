@@ -46,6 +46,7 @@ class AdLayout:
     watch_banner: AdSlot | None = None
     watch_sidebar: AdSlot | None = None
     bottom_slots: tuple[AdSlot, ...] = ()
+    side_slots: tuple[AdSlot, ...] = ()
 
     @property
     def feed_after(self):
@@ -57,7 +58,9 @@ class AdLayout:
 
     @property
     def origins(self):
-        slots = (*self.top_slots, *self.feed_slots, self.watch_banner, self.watch_sidebar, *self.bottom_slots)
+        slots = (
+            *self.top_slots, *self.feed_slots, self.watch_banner, self.watch_sidebar, *self.bottom_slots, *self.side_slots,
+        )
         return tuple(sorted({slot.origin for slot in slots if slot and slot.origin}))
 
 
@@ -78,6 +81,11 @@ HOME_FEED_BREAKS = (
     (11, 12, (
         Placement("HOME_FEED_AD_3", "desktop", ("native", *RECTANGLE)),
     )),
+)
+# Skyscrapers beside the catalog grid; CSS shows them only where they fit outside the container.
+CATALOG_SIDES = (
+    Placement("HOME_SIDE_LEFT", "desktop", ("160x600",)),
+    Placement("HOME_SIDE_RIGHT", "desktop", ("160x600",)),
 )
 # These configuration keys keep the existing ExoClick zones when moving them.
 WATCH_BANNER = Placement("PLAY_TOP_BANNER", "desktop", ("728x90", "970x90"))
@@ -133,6 +141,7 @@ def _build_layout(
     watch_banner=None,
     watch_sidebar=None,
     bottom=(),
+    side=(),
     allow_live_preview=False,
 ):
     preview = settings.DEVELOPMENT and settings.DEBUG and settings.PLAY_AD_PREVIEW
@@ -170,13 +179,23 @@ def _build_layout(
         watch_banner=get_slot(watch_banner) if watch_banner else None,
         watch_sidebar=get_slot(watch_sidebar) if watch_sidebar else None,
         bottom_slots=tuple(slot for placement in bottom if (slot := get_slot(placement))),
+        side_slots=tuple(slot for placement in side if (slot := get_slot(placement))),
     )
 
 
 def get_home_ad_layout(video_count, *, request=None):
     if not ads_allowed(request) or not video_count:
         return AdLayout()
-    return _build_layout(settings.HOME_ADS, video_count, HOME_FEED_BREAKS, top=HOME_TOP, allow_live_preview=True)
+    return _build_layout(
+        settings.HOME_ADS, video_count, HOME_FEED_BREAKS, top=HOME_TOP, side=CATALOG_SIDES, allow_live_preview=True,
+    )
+
+
+def get_catalog_side_ad_layout(video_count, *, request=None):
+    """Only the side skyscrapers, for listings such as Popular and Latest."""
+    if not ads_allowed(request) or not video_count:
+        return AdLayout()
+    return _build_layout(settings.HOME_ADS, video_count, (), side=CATALOG_SIDES, allow_live_preview=True)
 
 
 def get_play_ad_layout(recommendation_count, *, request=None):

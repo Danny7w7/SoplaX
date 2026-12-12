@@ -153,7 +153,7 @@ class ContentSecurityPolicyMiddleware:
                 ])
                 patch_cache_control(response, private=True, no_store=True)
                 return response
-            if response.status_code == 200 and route and route.view_name in {"home", "video_detail"}:
+            if response.status_code == 200 and route and route.view_name in {"home", "video_detail", "popular_videos", "latest_videos"}:
                 origins = getattr(request, "ad_frame_origins", ())
                 if origins:
                     frame_sources = " ".join(origins)

@@ -36,6 +36,12 @@ DEFAULT_HOME_ADS = {
     "HOME_FEED_AD_3": {
         "desktop": _native(6125388),
     },
+    "HOME_SIDE_LEFT": {
+        "desktop": _banner(6131218, "160x600"),
+    },
+    "HOME_SIDE_RIGHT": {
+        "desktop": _banner(6131228, "160x600"),
+    },
 }
 
 DEFAULT_PLAY_ADS = {

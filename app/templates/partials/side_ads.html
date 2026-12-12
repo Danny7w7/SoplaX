@@ -1,0 +1,7 @@
+{% load i18n %}
+{# Skyscrapers outside the container; CSS hides them where they would overlap the grid, so nothing loads. #}
+{% for slot in slots %}
+<aside class="side-ads side-ads--{% if slot.position == 'HOME_SIDE_LEFT' %}start{% else %}end{% endif %}" aria-label="{% translate 'Advertisement' %}">
+  <div class="side-ads__sticky">{% include "partials/ad_slot.html" with slot=slot only %}</div>
+</aside>
+{% endfor %}

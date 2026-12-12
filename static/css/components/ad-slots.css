@@ -147,6 +147,43 @@
     --ad-width: 300px;
     --ad-height: 600px;
   }
+
+  .ad-slot--160x600 {
+    --ad-width: 160px;
+    --ad-height: 600px;
+  }
+
+  /* Skyscrapers sit outside the container and follow the reader while the grid scrolls. */
+  .has-side-ads {
+    position: relative;
+  }
+
+  .side-ads {
+    display: none;
+  }
+
+  /* 80rem container + 2 × (160px + gap) with margin to spare. */
+  @media (width >= 105rem) {
+    .side-ads {
+      position: absolute;
+      inset-block: 0;
+      display: block;
+      inline-size: 160px;
+    }
+
+    .side-ads--start {
+      inset-inline-end: calc(100% + var(--space-4));
+    }
+
+    .side-ads--end {
+      inset-inline-start: calc(100% + var(--space-4));
+    }
+
+    .side-ads__sticky {
+      position: sticky;
+      inset-block-start: calc(var(--header-height) + var(--space-4));
+    }
+  }
 }
 
 @layer utilities {

@@ -297,6 +297,8 @@ Comparte la salida para revisarla antes de aplicar. Si usas otro archivo de ento
 | `HOME_TOP_BANNER` | `mobile` | `300x250` | `6112658` | Debajo del destacado y encima del catálogo |
 | `HOME_FEED_AD` | `desktop` | `native` (1×1, imagen 16:9) | `6116096` | Entre tarjetas del catálogo |
 | `HOME_FEED_AD` | `mobile` | `300x250` | `6112662` | Entre tarjetas del catálogo |
+| `HOME_SIDE_LEFT` | `desktop` | `160x600` | `6131218` | Lateral izquierdo de Explore, Populares y Recientes (desde 105 rem) |
+| `HOME_SIDE_RIGHT` | `desktop` | `160x600` | `6131228` | Lateral derecho de Explore, Populares y Recientes (desde 105 rem) |
 | `PLAY_TOP_BANNER` | `desktop` | `728x90` o `970x90` | `6112582` | Debajo de la cabecera |
 | `PLAY_TOP_BANNER` | `mobile` | `300x100` | `6116114` | Debajo de la cabecera |
 | `PLAY_SIDEBAR_AD_1` | `desktop` | `300x500`, `300x250` o `300x600` | `6112600` | A la derecha del reproductor |
@@ -308,7 +310,7 @@ Comparte la salida para revisarla antes de aplicar. Si usas otro archivo de ento
 
 Usa `enabled: false` para desactivar una variante. La zona native de Home sustituye al banner de escritorio `6112660`. Configura en ExoClick el widget 1×1, imagen 16:9 y pega el contenido de `static/css/providers/exoclick-native.css` en Custom CSS. Ese estilo reserva 76 px para título y marca, en correspondencia con el cargador local. El native de Play sigue pendiente de una zona propia.
 
-Home muestra el banner superior y un banner entre tarjetas después del sexto video de cada página. En Play los recomendados siguen al reproductor y sus datos. Después aparecen tres rectángulos inferiores en fila en escritorio (desde 70 rem), o un inferior en móvil, y la descripción. Play conserva el superior y el lateral de escritorio, añade un superior 300×100 en móvil y un banner después del tercer recomendado en móvil. El superior móvil se oculta por debajo de 332 px de pantalla para respetar los márgenes y el tamaño del creativo. Se omite el banner entre tarjetas cuando la lista tiene menos elementos que el punto de inserción. La búsqueda interna omite la publicidad.
+Home muestra el banner superior y un banner entre tarjetas después del sexto video de cada página. En Play los recomendados siguen al reproductor y sus datos. Después aparecen tres rectángulos inferiores en fila en escritorio (desde 70 rem), o un inferior en móvil, y la descripción. Play conserva el superior y el lateral de escritorio, añade un superior 300×100 en móvil y un banner después del tercer recomendado en móvil. El superior móvil se oculta por debajo de 332 px de pantalla para respetar los márgenes y el tamaño del creativo. Se omite el banner entre tarjetas cuando la lista tiene menos elementos que el punto de inserción. La búsqueda interna omite la publicidad. Los laterales `HOME_SIDE_LEFT` y `HOME_SIDE_RIGHT` usan la configuración de `SOPLAX_HOME_ADS`: en Home empiezan en Explore, después del destacado, y en Populares y Recientes acompañan al listado. Quedan fijos bajo la cabecera al desplazarse y solo aparecen desde 105 rem (1680 px) de pantalla, donde caben fuera del contenedor; por debajo no se cargan. Si producción define `SOPLAX_HOME_ADS`, agrega ahí las dos claves para activarlos.
 
 Cada iframe se crea al acercarse a la vista, una vez aceptado el aviso de edad y si hay espacio para sus dimensiones. El creativo debe admitir un iframe con sandbox. La política de seguridad autoriza los orígenes de las variantes seleccionadas para la página.
 
