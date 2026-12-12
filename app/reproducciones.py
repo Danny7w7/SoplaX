@@ -181,7 +181,7 @@ def registrar_reproduccion(request, id):
         return error
     ahora = timezone.now()
     # Retain receipts at least as long as the signed token could still be retried.
-    registrar_intento(id, intento, ahora + timedelta(seconds=TOKEN_AGE), ahora.date())
+    registrar_intento(id, intento, ahora + timedelta(seconds=TOKEN_AGE), timezone.localdate(ahora))
     return HttpResponse(status=204)
 
 
@@ -193,5 +193,5 @@ def registrar_apertura(request, id):
     if error:
         return error
     ahora = timezone.now()
-    registrar_clic(id, intento, ahora + timedelta(seconds=TOKEN_AGE), ahora.date())
+    registrar_clic(id, intento, ahora + timedelta(seconds=TOKEN_AGE), timezone.localdate(ahora))
     return HttpResponse(status=204)

@@ -64,7 +64,7 @@ class ReproduccionesTests(TestCase):
         now = timezone.now()
         active = IntentoReproduccion.objects.create(id=uuid4(), vence=now + timedelta(minutes=1))
         expired = IntentoReproduccion.objects.create(id=uuid4(), vence=now - timedelta(minutes=1))
-        bucket = ReproduccionesDiarias.objects.create(video=self.video, dia=now.date(), total=2)
+        bucket = ReproduccionesDiarias.objects.create(video=self.video, dia=timezone.localdate(now), total=2)
         output = StringIO()
         call_command("limpiar_intentos_reproduccion", "--dry-run", stdout=output)
         self.assertIn("1 comprobantes vencidos", output.getvalue())
@@ -94,7 +94,7 @@ class ReproduccionesTests(TestCase):
         self.assertContains(play, fmt_views(expected_one))
 
         # Las reproducciones reales se siguen sumando encima sin alterar la BD real.
-        ReproduccionesDiarias.objects.create(video=self.video, dia=timezone.now().date(), total=5)
+        ReproduccionesDiarias.objects.create(video=self.video, dia=timezone.localdate(), total=5)
         self.assertEqual(visitas_estimadas(self.video.pk, 5), expected_one + 5)
 
 
@@ -109,7 +109,7 @@ class ReproduccionesConcurrentesTests(TransactionTestCase):
         def record(attempt):
             try:
                 start.wait(timeout=5)
-                registrar_intento(video.pk, attempt, now + timedelta(days=1), now.date())
+                registrar_intento(video.pk, attempt, now + timedelta(days=1), timezone.localdate(now))
             finally:
                 connections.close_all()
 
@@ -160,7 +160,7 @@ class AperturasTests(TestCase):
 
 class ReconstruirClicsTests(TestCase):
     def test_dry_run_writes_nothing_and_apply_runs_only_once(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         popular = Videos.objects.create(nombre="Popular", video="a.mp4", visitas=10)
         quiet = Videos.objects.create(nombre="Sin reproducciones", video="b.mp4", visitas=3)
         ReproduccionesDiarias.objects.create(video=popular, dia=today, total=7)

@@ -49,8 +49,8 @@ class Period:
     def from_request(cls, request):
         raw = request.GET.get("dias", "")
         days = int(raw) if raw.isdecimal() and int(raw) in PERIODS else DEFAULT_PERIOD
-        # Los días de ReproduccionesDiarias se guardan en UTC.
-        today = timezone.now().date()
+        # Los días de ReproduccionesDiarias se cuentan en la zona del sitio (TIME_ZONE).
+        today = timezone.localdate()
         start = today - timedelta(days=days - 1)
         return cls(days, today, start, start - timedelta(days=days))
 

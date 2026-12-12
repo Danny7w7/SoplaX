@@ -14,7 +14,7 @@ class RendimientoTestCase(TestCase):
     def setUpTestData(cls):
         cls.admin = Usuario.objects.create_superuser("admin", "admin@example.com", "clave-segura-123")
         cls.staff = Usuario.objects.create_user("staff", "staff@example.com", "clave-segura-123", is_staff=True)
-        cls.today = timezone.now().date()
+        cls.today = timezone.localdate()
         cls.yesterday = cls.today - timedelta(days=1)
         cls.top = Videos.objects.create(nombre="Top", video="a.mp4", visitas=40, duracion_segundos=600)
         cls.rising = Videos.objects.create(nombre="En alza", video="b.mp4", visitas=0)
@@ -129,7 +129,7 @@ class RendimientoHelpersTests(TestCase):
                          ["Nuevo", "—", "Sin cambio", "+50 %"])
 
     def test_chart_draws_plays_as_bars_and_clicks_as_a_line_with_gaps(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         chart = bar_chart([
             (today - timedelta(days=3), 2, None), (today - timedelta(days=2), 0, 4),
             (today - timedelta(days=1), 3, None), (today, 8, 10),

@@ -675,7 +675,7 @@ def dashboard(request):
         })
         stats.append({"label": "Aperturas históricas", "value": totals["visits"] or 0, "url": reverse("video_manager")})
         videos = Videos.objects.only("pk", "nombre", "miniatura")
-        cutoff = timezone.now().date() - timedelta(days=29)
+        cutoff = timezone.localdate() - timedelta(days=29)
         most_played = list(
             ReproduccionesDiarias.objects.filter(dia__gte=cutoff).values("video_id")
             .annotate(reproducciones=Sum("total")).filter(reproducciones__gt=0).order_by("-reproducciones", "-video_id")[:5]

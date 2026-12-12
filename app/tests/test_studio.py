@@ -262,8 +262,8 @@ class StudioDashboardTests(StudioTestCase):
     def test_dashboard_summarizes_the_catalog(self):
         Videos.objects.create(nombre="Popular", descripcion="", visitas=1500)
         nuevo = Videos.objects.create(nombre="Nuevo", descripcion="", visitas=3)
-        ReproduccionesDiarias.objects.create(video=nuevo, dia=timezone.now().date(), total=2)
-        ReproduccionesDiarias.objects.create(video=nuevo, dia=timezone.now().date() - timedelta(days=30), total=4)
+        ReproduccionesDiarias.objects.create(video=nuevo, dia=timezone.localdate(), total=2)
+        ReproduccionesDiarias.objects.create(video=nuevo, dia=timezone.localdate() - timedelta(days=30), total=4)
         self.login(self.admin)
         response = self.client.get(reverse("studio_dashboard"))
         self.assertContains(response, "1.503")
