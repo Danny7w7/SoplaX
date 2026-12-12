@@ -63,7 +63,9 @@ async function loadAd() {
     return url;
   });
   const response = await client.get(document.body.dataset.vastUrl, {
-    timeout: 6000, wrapperLimit: 3, withCredentials: false,
+    timeout: 6000, wrapperLimit: 3,
+    // ExoClick ties its impression pixel to the cookies set by the VAST response.
+    withCredentials: true,
     fetchOptions: { cache: "no-store", referrerPolicy: "strict-origin-when-cross-origin" },
   });
   for (const ad of response.ads) {

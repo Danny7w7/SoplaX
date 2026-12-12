@@ -264,7 +264,9 @@ async function startPreroll(options, { fromUserGesture = false } = {}) {
   });
   try {
     const response = await client.get(document.body.dataset.vastUrl, {
-      timeout: 3000, wrapperLimit: 3, resolveAll: false, withCredentials: false,
+      timeout: 3000, wrapperLimit: 3, resolveAll: false,
+      // ExoClick ties its impression pixel to the cookies set by the VAST response.
+      withCredentials: true,
       fetchOptions: { cache: "no-store", referrerPolicy: "strict-origin-when-cross-origin" },
     });
     if (finished) return;

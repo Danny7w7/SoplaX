@@ -109,7 +109,13 @@ test("synchronous bridge unlocks playback on Play tap and immediately plays main
   assert.equal(ui.overlay.hidden, true);
   assert.equal(ui.video.paused, false);
   assert.equal(ui.video.unmutedPlays, 1);
+  // The finished ad stays hidden briefly so its skip or complete pixels are not cancelled.
+  assert.equal(ui.frames[0].removed, undefined);
+  assert.equal(ui.frames[0].inert, true);
+  assert.equal(ui.timers.size, 1);
+  ui.timeout();
   assert.equal(ui.frames[0].removed, true);
+  assert.equal(ui.video.unmutedPlays, 1);
 });
 
 test("age and access restrictions prevent loading the ad or content", () => {
@@ -124,14 +130,19 @@ test("age and access restrictions prevent loading the ad or content", () => {
 });
 
 test("no-fill and timeout resume content without retrying on the same page", () => {
-  for (const finish of [(ui) => ui.timeout(), (ui) => ui.message("done")]) {
+  for (const [finish, fromAd] of [[(ui) => ui.timeout(), false], [(ui) => ui.message("done"), true]]) {
     const ui = browser();
     ui.request();
     finish(ui);
     assert.equal(ui.video.unmutedPlays, 1);
     assert.equal(ui.video.paused, false);
     assert.equal(ui.overlay.hidden, true);
+    // A timed-out frame may still start its ad, so only a finished ad is kept for its pixels.
+    assert.equal(ui.frames[0].removed, fromAd ? undefined : true);
+    assert.equal(ui.timers.size, fromAd ? 1 : 0);
+    ui.timeout();
     assert.equal(ui.frames[0].removed, true);
+    assert.equal(ui.video.unmutedPlays, 1);
     assert.equal(ui.request(), true);
     assert.equal(ui.frames.length, 1);
   }
@@ -145,6 +156,8 @@ test("messages from other frames or origins cannot release playback", () => {
   assert.equal(ui.timers.size, 1);
   ui.message("started");
   assert.equal(ui.timers.size, 0);
+  ui.message("done");
+  assert.equal(ui.video.unmutedPlays, 1);
   ui.message("done");
   assert.equal(ui.video.unmutedPlays, 1);
 });

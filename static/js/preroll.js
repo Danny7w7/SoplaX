@@ -15,23 +15,34 @@
   let pendingStartOptions = null;
   let timer;
   let gateObserver;
+  // Time the finished ad's document stays alive, hidden, so its last pixels can leave.
+  const trackingGrace = 3000;
 
   function allowed() {
     return document.documentElement.dataset.accessBlocked !== "true" && !document.getElementById("age-gate");
   }
 
-  function removeFrame() {
-    frame?.remove();
+  function removeFrame({ afterTracking = false } = {}) {
+    const finished = frame;
     frame = undefined;
     frameLoaded = false;
     pendingStartOptions = null;
+    if (!finished) return;
+    if (!afterTracking) {
+      finished.remove();
+      return;
+    }
+    // The ad has already stopped its own media. Removing its document right away
+    // would cancel the skip, complete or error pixels it has just sent.
+    finished.inert = true;
+    window.setTimeout(() => finished.remove(), trackingGrace);
   }
 
   function dispatchFrameStart(options, { synchronous = false } = {}) {
     if (!frame?.contentWindow) return false;
     if (typeof frame.contentWindow.__soplaxPrerollStart === "function") {
       frame.contentWindow.__soplaxPrerollStart(
-        { ...options, onDone: () => finish(true) },
+        { ...options, onDone: () => finish(true, { fromAd: true }) },
         { fromUserGesture: synchronous },
       );
       return true;
@@ -86,7 +97,7 @@
     }
   }
 
-  function finish(resume = true) {
+  function finish(resume = true, { fromAd = false } = {}) {
     if (!active) {
       if (!resume) removeFrame();
       return;
@@ -94,7 +105,7 @@
     active = false;
     window.clearTimeout(timer);
     const restoreFocus = document.activeElement === frame;
-    removeFrame();
+    removeFrame({ afterTracking: fromAd });
     overlay.hidden = true;
     delete player.dataset.prerollActive;
     video.inert = false;
@@ -147,7 +158,7 @@
       window.clearTimeout(timer);
       status.hidden = true;
     } else if (event.data?.type === "soplax:preroll:done") {
-      finish();
+      finish(true, { fromAd: true });
     }
   });
   document.addEventListener("soplax:access-blocked", () => {
