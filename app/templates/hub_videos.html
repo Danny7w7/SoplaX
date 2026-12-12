@@ -3,12 +3,12 @@
 
 {% block styles %}
 <link rel="stylesheet" href="{% static 'css/pages/hub.css' %}">
-{% if ads.side_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
+{% if ads.side_slots or ads.bottom_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 {% if video_slider %}<link rel="stylesheet" href="{% static 'css/components/video-slider.css' %}">{% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if ads.side_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% if ads.side_slots or ads.bottom_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% if video_slider %}<script src="{% static 'js/video-slider.js' %}" defer></script>{% endif %}
 {% endblock %}
 
@@ -42,6 +42,7 @@
     {% endfor %}
   </ul>
   {% include "partials/pagination.html" %}
+  {% if ads.bottom_slots %}{% include "partials/bottom_ads.html" with slots=ads.bottom_slots only %}{% endif %}
   {% else %}
   <div class="empty-state">
     <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>

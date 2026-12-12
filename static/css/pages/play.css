@@ -18,16 +18,7 @@
   }
 
   .play-bottom-ads {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: start;
-    gap: var(--space-6);
     grid-column: 1 / -1;
-  }
-
-  .play-bottom-ads > .ad-slot {
-    margin-inline: 0;
   }
 
   @container watch-ad-area (inline-size < 300px) {

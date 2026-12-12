@@ -7,7 +7,7 @@ from django.urls import reverse
 from project.ad_zones import DEFAULT_HOME_ADS, DEFAULT_PLAY_ADS
 
 from ..models import Videos
-from ..play_ads import get_catalog_side_ad_layout, get_home_ad_layout, get_play_ad_layout
+from ..play_ads import get_catalog_ad_layout, get_home_ad_layout, get_play_ad_layout
 
 
 def creative(ad_format, url="https://ads.example/creative"):
@@ -161,12 +161,12 @@ class AdLayoutsTests(SimpleTestCase):
         self.assertEqual(home.origins, play.origins)
 
     @override_settings(HOME_ADS=DEFAULT_HOME_ADS)
-    def test_listings_get_only_the_side_skyscrapers(self):
-        layout = get_catalog_side_ad_layout(24)
+    def test_listings_get_only_the_side_skyscrapers_and_bottom_rectangles(self):
+        layout = get_catalog_ad_layout(24)
         self.assertEqual([slot.position for slot in layout.side_slots], ["HOME_SIDE_LEFT", "HOME_SIDE_RIGHT"])
-        self.assertEqual((layout.top_slots, layout.feed_breaks), ((), ()))
+        self.assertEqual((layout.top_slots, layout.feed_breaks, layout.bottom_slots), ((), (), ()))
         self.assertEqual(layout.origins, ("https://a.magsrv.com",))
-        self.assertEqual(get_catalog_side_ad_layout(0), get_catalog_side_ad_layout(0).__class__())
+        self.assertEqual(get_catalog_ad_layout(0), get_catalog_ad_layout(0).__class__())
 
     @override_settings(HOME_ADS={"HOME_SIDE_LEFT": {"desktop": creative("300x250")}})
     def test_side_rail_rejects_formats_wider_than_the_rail(self):
@@ -343,7 +343,9 @@ SIDE_ZONE_FIXTURES = {
 }
 
 
-@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS=SIDE_ZONE_FIXTURES, PLAY_AD_PREVIEW=False, VIDEO_SLIDER_ZONE_ID=0)
+@override_settings(
+    SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS=SIDE_ZONE_FIXTURES, PLAY_ADS={}, PLAY_AD_PREVIEW=False, VIDEO_SLIDER_ZONE_ID=0,
+)
 class CatalogSideAdPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -387,3 +389,49 @@ class CatalogSideAdPageTests(TestCase):
             response = self.client.get(reverse("popular_videos"))
             self.assertNotContains(response, "side-ads")
             self.assertIn("frame-src 'none'", response["Content-Security-Policy"].split("; "))
+
+
+BOTTOM_ZONE_FIXTURES = {
+    "PLAY_BOTTOM_AD_1": {
+        "desktop": creative("300x250", "https://bottom-desktop.example/creative"),
+        "mobile": creative("300x250", "https://bottom-mobile.example/creative"),
+    },
+    "PLAY_BOTTOM_AD_2": {"desktop": creative("300x250", "https://bottom-desktop.example/second")},
+    "PLAY_SIDEBAR_AD_1": {"desktop": creative("300x500", "https://sidebar.example/creative")},
+}
+
+
+@override_settings(
+    SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS={}, PLAY_ADS=BOTTOM_ZONE_FIXTURES, PLAY_AD_PREVIEW=False,
+    VIDEO_SLIDER_ZONE_ID=0,
+)
+class CatalogBottomAdPageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Videos.objects.bulk_create([
+            Videos(nombre=f"Video inferior {index}", video="upload/videos/example.mp4", visitas=0)
+            for index in range(8)
+        ])
+
+    def test_home_popular_and_latest_repeat_the_play_bottom_rectangles_below_the_grid(self):
+        for route in ("home", "popular_videos", "latest_videos"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertContains(response, 'class="bottom-ads"', count=1)
+                self.assertContains(response, 'data-ad-position="PLAY_BOTTOM_AD_1"', count=2)
+                self.assertContains(response, 'data-ad-position="PLAY_BOTTOM_AD_2"', count=1)
+                self.assertNotContains(response, "PLAY_SIDEBAR_AD_1")
+                self.assertContains(response, "css/components/ad-slots.css")
+                self.assertContains(response, "js/ad-slots.js")
+                html = response.content.decode()
+                self.assertLess(html.index('class="video-grid"'), html.index('class="bottom-ads"'))
+                self.assertIn(
+                    "frame-src https://bottom-desktop.example https://bottom-mobile.example",
+                    response["Content-Security-Policy"].split("; "),
+                )
+
+    def test_search_and_disabled_ads_omit_the_bottom_rectangles(self):
+        self.assertNotContains(self.client.get(reverse("home"), {"search": "inferior"}), "bottom-ads")
+        with override_settings(ADS_ENABLED=False):
+            for route in ("home", "latest_videos"):
+                self.assertNotContains(self.client.get(reverse(route)), "bottom-ads")

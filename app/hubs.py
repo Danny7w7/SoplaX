@@ -12,7 +12,7 @@ from django.views.decorators.http import require_safe
 
 from .category_covers import category_cover_urls
 from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, Videos
-from .play_ads import get_catalog_side_ad_layout
+from .play_ads import get_catalog_ad_layout
 from .reproducciones import con_reproducciones, ordenar_mas_recientes, ordenar_por_popularidad
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.reports import page_context
@@ -549,7 +549,7 @@ def position_detail(request, slug):
 def _discovery_feed(request, *, key, eyebrow, heading, lead, ordering):
     videos = ordering(con_reproducciones(public_videos_qs()))
     page = _paginate(videos, request, HUB_PAGE_SIZE, _("This catalog page does not exist."))
-    ads = get_catalog_side_ad_layout(len(page.object_list), request=request)
+    ads = get_catalog_ad_layout(len(page.object_list), request=request)
     request.ad_frame_origins = ads.origins
     video_slider = video_slider_configuration(request, has_videos=bool(page.object_list))
     request.video_slider_enabled = bool(video_slider)

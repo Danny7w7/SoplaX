@@ -12,14 +12,14 @@
 {% endif %}
 {% endblock %}
 {% block styles %}
-{% if ads.top_slots or ads.feed_slots or ads.side_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
+{% if ads.top_slots or ads.feed_slots or ads.side_slots or ads.bottom_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/home.css' %}">
 {% if video_slider %}<link rel="stylesheet" href="{% static 'css/components/video-slider.css' %}">{% endif %}
 {% if searching %}<link rel="stylesheet" href="{% static 'css/pages/search.css' %}">{% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if ads.top_slots or ads.feed_slots or ads.side_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% if ads.top_slots or ads.feed_slots or ads.side_slots or ads.bottom_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% if popunder %}<script type="module" src="{% static 'js/popunder.js' %}"></script>{% endif %}
 {% if video_slider %}<script src="{% static 'js/video-slider.js' %}" defer></script>{% endif %}
 {% endblock %}
@@ -132,6 +132,7 @@
   {% endif %}
 
   {% include "partials/pagination.html" %}
+  {% if ads.bottom_slots %}{% include "partials/bottom_ads.html" with slots=ads.bottom_slots only %}{% endif %}
   {% if ads.side_slots %}{% include "partials/side_ads.html" with slots=ads.side_slots only %}{% endif %}
 </section>
 

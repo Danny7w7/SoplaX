@@ -1,0 +1,7 @@
+{% load i18n %}
+{# Rectangles below a grid of videos: the play page's recommendations and the catalogs. #}
+<section class="bottom-ads{% if class %} {{ class }}{% endif %}" aria-label="{{ label|default:_('Advertisement') }}">
+  {% for slot in slots %}
+    {% include "partials/ad_slot.html" with slot=slot only %}
+  {% endfor %}
+</section>

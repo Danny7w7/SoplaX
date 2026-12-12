@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -186,9 +186,10 @@ def _build_layout(
 def get_home_ad_layout(video_count, *, request=None):
     if not ads_allowed(request) or not video_count:
         return AdLayout()
-    return _build_layout(
+    layout = _build_layout(
         settings.HOME_ADS, video_count, HOME_FEED_BREAKS, top=HOME_TOP, side=CATALOG_SIDES, allow_live_preview=True,
     )
+    return replace(layout, bottom_slots=_catalog_bottom_slots())
 
 
 def home_feed_desktop_cards(*, request=None):
@@ -198,11 +199,17 @@ def home_feed_desktop_cards(*, request=None):
     return sum(any(slot.device == "desktop" for slot in item.slots) for item in layout.feed_breaks)
 
 
-def get_catalog_side_ad_layout(video_count, *, request=None):
-    """Only the side skyscrapers, for listings such as Popular and Latest."""
+def _catalog_bottom_slots():
+    """The rectangles under the play page's recommendations, repeated under catalog grids."""
+    return _build_layout(settings.PLAY_ADS, 0, (), bottom=PLAY_BOTTOM).bottom_slots
+
+
+def get_catalog_ad_layout(video_count, *, request=None):
+    """The side skyscrapers and bottom rectangles, for listings such as Popular and Latest."""
     if not ads_allowed(request) or not video_count:
         return AdLayout()
-    return _build_layout(settings.HOME_ADS, video_count, (), side=CATALOG_SIDES, allow_live_preview=True)
+    layout = _build_layout(settings.HOME_ADS, video_count, (), side=CATALOG_SIDES, allow_live_preview=True)
+    return replace(layout, bottom_slots=_catalog_bottom_slots())
 
 
 def get_play_ad_layout(recommendation_count, *, request=None):

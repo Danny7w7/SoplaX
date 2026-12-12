@@ -233,11 +233,8 @@
   {% endif %}
 
   {% if ads.bottom_slots %}
-    <section class="play-bottom-ads" aria-label="{% translate "Advertisements below recommended videos" %}">
-      {% for slot in ads.bottom_slots %}
-        {% include "partials/ad_slot.html" with slot=slot only %}
-      {% endfor %}
-    </section>
+    {% translate "Advertisements below recommended videos" as bottom_ads_label %}
+    {% include "partials/bottom_ads.html" with slots=ads.bottom_slots class="play-bottom-ads" label=bottom_ads_label only %}
   {% endif %}
 </div>
 {% endblock %}
