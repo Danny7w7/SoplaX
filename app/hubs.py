@@ -13,7 +13,7 @@ from django.views.decorators.http import require_safe
 from .category_covers import category_cover_urls
 from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, Videos
 from .play_ads import get_catalog_ad_layout
-from .reproducciones import con_reproducciones, ordenar_mas_recientes, ordenar_por_popularidad
+from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, ordenar_mas_recientes, ordenar_por_popularidad
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.reports import page_context
 from .seo.rules import PageType, summarize_meta_description
@@ -172,7 +172,8 @@ def categories_index(request):
 @require_safe
 def category_detail(request, slug):
     category = get_object_or_404(Categoria, slug=slug)
-    videos = ordenar_mas_recientes(con_reproducciones(public_videos_qs().filter(categorias=category)))
+    # Same mix as the home: newest first, with some of the category's most viewed slipped in.
+    videos = ordenar_catalogo_inicio(con_reproducciones(public_videos_qs().filter(categorias=category)))
     page = _paginate(videos, request, HUB_PAGE_SIZE, _("This category page does not exist."))
     base_path = category.get_absolute_url()
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
