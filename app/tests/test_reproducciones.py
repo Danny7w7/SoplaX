@@ -83,9 +83,9 @@ class ReproduccionesTests(TestCase):
         from ..templatetags.soplax import reproducciones as fmt_views
 
         other = Videos.objects.create(nombre="Segundo video", video="sample2.mp4", visitas=0)
-        expected_one = visitas_estimadas(self.video.pk, 0)
+        expected_one = visitas_estimadas(self.video.pk, 14)
         expected_two = visitas_estimadas(other.pk, 0)
-        self.assertGreaterEqual(expected_one, 280)
+        self.assertGreaterEqual(expected_two, 280)
         self.assertNotEqual(expected_one, expected_two)
 
         home = self.client.get(reverse("home"))
@@ -93,9 +93,51 @@ class ReproduccionesTests(TestCase):
         self.assertContains(home, fmt_views(expected_one))
         self.assertContains(play, fmt_views(expected_one))
 
-        # Las reproducciones reales se siguen sumando encima sin alterar la BD real.
+        # Cada apertura o reproducción real se amplifica sin alterar la BD real.
         ReproduccionesDiarias.objects.create(video=self.video, dia=timezone.localdate(), total=5)
-        self.assertEqual(visitas_estimadas(self.video.pk, 5), expected_one + 5)
+        self.assertGreaterEqual(visitas_estimadas(self.video.pk, 19) - expected_one, 5 * 1_200)
+        self.video.refresh_from_db()
+        self.assertEqual(self.video.visitas, 14)
+
+    @override_settings(DISPLAY_VIEWS_BOOST_ENABLED=True, SFW_ENABLED=False)
+    def test_popular_shows_real_traffic_first_with_descending_public_counts(self):
+        from ..reproducciones import con_reproducciones, ordenar_por_popularidad, visitas_publicas_video
+
+        now = timezone.now()
+        quiet = [
+            Videos.objects.create(
+                nombre=f"Sin tráfico {n}", video=f"q{n}.mp4", visitas=0,
+                fecha_publicacion=None if n % 3 == 0 else now - timedelta(days=n % 10, hours=n % 5),
+            )
+            for n in range(60)
+        ]
+        busy = Videos.objects.create(nombre="Con tráfico", video="busy.mp4", visitas=50)
+        ReproduccionesDiarias.objects.create(video=busy, dia=timezone.localdate(), total=30)
+        ranked = list(ordenar_por_popularidad(con_reproducciones(Videos.objects.filter(pk__in=[v.pk for v in quiet + [busy]]))))
+        counts = [visitas_publicas_video(video) for video in ranked]
+        self.assertEqual(ranked[0], busy)
+        self.assertGreaterEqual(counts[0], 80 * 1_200)
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertEqual([video._visitas_publicas for video in ranked], counts)
+
+
+    def test_display_views_never_go_below_floor_and_ramp_to_filler_in_a_week(self):
+        from datetime import date, datetime, time
+        from ..reproducciones import visitas_estimadas
+
+        today = date(2026, 12, 20)
+        for video_id in range(1, 400):
+            full = visitas_estimadas(video_id, hoy=today)
+            self.assertGreaterEqual(full, 1_000)
+            daily = []
+            for days in range(9):
+                published = timezone.make_aware(datetime.combine(today - timedelta(days=days), time(12)))
+                daily.append(visitas_estimadas(video_id, publicado=published, hoy=today))
+            self.assertTrue(all(1_000 <= count <= full for count in daily))
+            self.assertLessEqual(daily[0], min(full, 1_300))
+            self.assertEqual(daily, sorted(daily))
+            self.assertEqual(daily[7], full)
+            self.assertEqual(daily[8], full)
 
 
 @skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL for concurrent writes.")
