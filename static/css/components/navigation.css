@@ -1,126 +1,168 @@
 /* SoplaX — Paginación, chips, enlaces de navegación y etiquetas. */
 @layer components {
+  /* ---------- Paginación ----------
+     Barra de flechas y números en una sola línea a cualquier ancho.
+     Cada ancho recibe su propia ventana de páginas (app/pagination.py) mediante is-hidden-*. */
   .pagination {
+    --pager-size: 2.5rem;
+
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     justify-content: center;
-    gap: var(--space-3);
     margin-block-start: var(--space-12);
   }
 
-  .pagination__status {
-    padding-inline: var(--space-2);
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
+  .pagination--compact {
+    --pager-size: var(--control-height-sm);
+
+    margin-block-start: var(--space-6);
   }
 
-  .pagination__status strong {
-    color: var(--color-text);
+  .pagination__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    inline-size: 100%;
+    max-inline-size: 46rem;
   }
 
   .pagination__pages {
     display: flex;
-    flex-wrap: wrap;
+    flex: 1 1 auto;
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
+    min-inline-size: 0;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .pagination__page {
+  .pagination__page,
+  .pagination__step {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: var(--control-height);
-    min-height: var(--control-height);
-    padding-inline: var(--space-2);
-    border: 1px solid var(--color-border);
+    min-inline-size: var(--pager-size);
+    min-block-size: var(--pager-size);
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
     font-size: var(--text-sm);
     font-weight: var(--font-weight-semibold);
-    font-variant-numeric: tabular-nums;
+    line-height: 1;
     text-decoration: none;
+    white-space: nowrap;
     transition:
       background-color var(--duration-fast) var(--ease-standard),
       border-color var(--duration-fast) var(--ease-standard),
       color var(--duration-fast) var(--ease-standard);
   }
 
+  .pagination__page {
+    padding-inline: var(--space-2);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
   .pagination__page:hover {
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .pagination__page.is-current {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  .pagination__step {
+    flex: none;
+    gap: var(--space-2);
+    padding-inline: 0;
+    border-color: var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .pagination__step:hover {
     border-color: var(--color-border-strong);
     background: var(--color-surface-raised);
     color: var(--color-text);
   }
 
-  .pagination__page.is-current {
-    border-color: transparent;
-    background: var(--color-primary);
-    color: var(--color-on-primary);
+  .pagination__step.is-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .pagination__icon {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Por debajo del escritorio las flechas quedan solas; el texto sigue nombrando el enlace. */
+  .pagination__step-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .pagination__gap {
-    min-width: var(--space-6);
+    min-inline-size: var(--space-5);
     color: var(--color-text-muted);
     text-align: center;
+    user-select: none;
   }
 
-  .pagination__jump {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
+  @media (max-width: 25.99rem) {
+    .pagination .is-hidden-narrow {
+      display: none;
+    }
   }
 
-  .pagination__jump .pagination__jump-input {
-    width: 5rem;
-    min-height: var(--control-height-sm);
-    font-variant-numeric: tabular-nums;
+  @media (min-width: 26rem) and (max-width: 47.99rem) {
+    .pagination .is-hidden-medium {
+      display: none;
+    }
   }
 
-  .pagination__jump-total {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .studio-pagination .pagination__page {
-    min-width: var(--control-height-sm);
-    min-height: var(--control-height-sm);
-  }
-
-  /* Móvil: solo flechas, primera, última y vecinas inmediatas. */
-  @media (max-width: 39.99rem) {
+  @media (min-width: 48rem) {
     .pagination {
-      gap: var(--space-2);
+      --pager-size: var(--control-height);
     }
 
-    .pagination__step {
-      padding-inline: var(--space-3);
+    .pagination--compact {
+      --pager-size: var(--control-height-sm);
     }
 
-    .pagination__far {
+    .pagination .is-hidden-wide {
       display: none;
     }
 
-    /* Ocultas a la vista, pero siguen nombrando los enlaces y el campo. */
-    .pagination__step-label,
-    .pagination__jump-label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+    .pagination__step {
+      padding-inline: var(--space-3) var(--space-4);
     }
 
-    .pagination__jump {
-      flex-basis: 100%;
-      justify-content: center;
+    .pagination__step[rel="next"],
+    .pagination__step.is-disabled:last-child {
+      padding-inline: var(--space-4) var(--space-3);
+    }
+
+    .pagination__step-label {
+      position: static;
+      inline-size: auto;
+      block-size: auto;
+      overflow: visible;
+      clip-path: none;
     }
   }
 

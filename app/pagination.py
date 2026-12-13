@@ -1,8 +1,12 @@
 """Ventana de números de página para saltar a cualquier página sin recorrer las intermedias."""
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-# Páginas vecinas a cada lado de la actual. Las de distancia 2 se ocultan en pantallas angostas.
+# Páginas vecinas a cada lado de la actual en escritorio.
 WINDOW = 2
+
+# Ventana de cada ancho de pantalla, de mayor a menor. Cada ancho calcula su propia secuencia,
+# así los puntos suspensivos siempre marcan dónde faltan páginas.
+SCREEN_WINDOWS = (("wide", WINDOW), ("medium", 1), ("narrow", 0))
 
 
 def page_numbers(current, total, window=WINDOW):
@@ -36,22 +40,30 @@ def url_for_page(sample_url, number, keep_first=False):
 
 
 def pagination_items(page, sample_url, keep_first=False):
-    """Elementos para la plantilla: número, URL, si es la actual y si es lejana a ella."""
+    """Elementos para la plantilla: número o salto, URL, si es la actual y en qué anchos se oculta.
+
+    Une las secuencias de cada ancho de pantalla; ``hidden_on`` lista los anchos donde un
+    elemento no forma parte de su secuencia, para que la plantilla lo oculte allí.
+    """
+    total = page.paginator.num_pages
+    tokens = {}
+    for screen, window in SCREEN_WINDOWS:
+        previous = 0
+        for number in page_numbers(page.number, total, window):
+            # Un salto se identifica por la página que lo precede; se ordena justo después de ella.
+            key = (previous, 1) if number is None else (number, 0)
+            tokens.setdefault(key, set()).add(screen)
+            previous = number or previous
     items = []
-    for number in page_numbers(page.number, page.paginator.num_pages):
-        if number is None:
-            items.append({"gap": True})
+    for (number, is_gap), screens in sorted(tokens.items()):
+        hidden_on = [screen for screen, _ in SCREEN_WINDOWS if screen not in screens]
+        if is_gap:
+            items.append({"gap": True, "hidden_on": hidden_on})
             continue
         items.append({
             "number": number,
             "url": url_for_page(sample_url, number, keep_first=keep_first),
             "current": number == page.number,
-            # Las lejanas se ocultan en móvil, pero nunca la primera ni la última.
-            "far": abs(number - page.number) > 1 and number not in (1, page.paginator.num_pages),
+            "hidden_on": hidden_on,
         })
     return items
-
-
-def hidden_params(sample_url):
-    """Parámetros, sin «page», que el formulario de salto envía como campos ocultos."""
-    return [(key, value) for key, value in parse_qsl(urlsplit(sample_url).query, keep_blank_values=True) if key != "page"]

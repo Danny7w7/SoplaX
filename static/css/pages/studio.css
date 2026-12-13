@@ -700,10 +700,6 @@
     --button-bg-hover: var(--color-danger-subtle);
   }
 
-  .studio-pagination {
-    justify-content: center;
-  }
-
   /* ---------- Insignias y personas ---------- */
   .studio-badges {
     display: flex;
