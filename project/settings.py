@@ -181,6 +181,7 @@ TEMPLATES = [
                 "app.access_gate.browser_access_context",
                 "app.consent.cookie_consent_context",
                 "app.sfw.sfw_context",
+                "app.christmas.christmas_context",  # Temporal: se retira el 8 de enero de 2027.
             ],
         },
     },

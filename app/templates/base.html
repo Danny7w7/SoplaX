@@ -32,6 +32,7 @@
   <script src="{% static 'js/google-tag-manager.js' %}" defer></script>
   {% endif %}
   {% block styles %}{% endblock %}
+  {% block christmas %}{% if christmas_mode %}<link rel="stylesheet" href="{% static 'css/seasonal/christmas.css' %}">{% endif %}{% endblock %}
   {% if browser_access_guard %}
   <link rel="stylesheet" href="{% static 'css/components/access-check.css' %}">
   <script src="{% static 'js/access-check.js' %}" defer></script>

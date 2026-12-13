@@ -1,6 +1,7 @@
 {% load i18n %}
 <footer class="site-footer">
   <div class="container site-footer__inner">
+    {% if christmas_mode %}<p class="christmas-greeting"><span class="x-glyph" aria-hidden="true"></span>{% translate "SoplaX wishes you happy holidays" %}<span class="christmas-greeting__countdown">{% include "partials/christmas_countdown.html" %}</span></p>{% endif %}
     {% if not credit_only %}{% include "partials/brand.html" with small=True %}{% endif %}
     {% if current_language == "es" %}<p class="site-footer__credit" lang="es"><span class="x-glyph" aria-hidden="true"></span>Hecho por un aprendiz del SENA</p>{% endif %}
     {% if not credit_only %}

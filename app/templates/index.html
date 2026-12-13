@@ -35,6 +35,7 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="container hero__inner">
     <div class="hero__content">
+      {% if christmas_mode %}<p class="christmas-countdown">{% include "partials/christmas_countdown.html" %}</p>{% endif %}
       <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{% translate "Featured" %}</p>
       <h2 class="hero__title" id="hero-title">{{ featured.nombre }}</h2>
       {% if featured.descripcion %}

@@ -648,6 +648,31 @@ msgstr "SoplaX, ir al inicio"
 msgid "SoplaX link"
 msgstr "Enlace de SoplaX"
 
+msgid "SoplaX wishes you happy holidays"
+msgstr "SoplaX te desea felices fiestas"
+
+#, python-format
+msgid "%(days)s day until Christmas"
+msgid_plural "%(days)s days until Christmas"
+msgstr[0] "Falta %(days)s día para Navidad"
+msgstr[1] "Faltan %(days)s días para Navidad"
+
+msgid "It's Christmas Eve!"
+msgstr "¡Hoy es Nochebuena!"
+
+msgid "Merry Christmas!"
+msgstr "¡Feliz Navidad!"
+
+#, python-format
+msgid "%(days)s day until %(year)s"
+msgid_plural "%(days)s days until %(year)s"
+msgstr[0] "Falta %(days)s día para %(year)s"
+msgstr[1] "Faltan %(days)s días para %(year)s"
+
+#, python-format
+msgid "Happy %(year)s!"
+msgstr "¡Feliz %(year)s!"
+
 msgid "SoplaX — Confirm your email"
 msgstr "SoplaX — Confirma tu correo"
 
