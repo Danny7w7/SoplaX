@@ -347,3 +347,38 @@ document.querySelectorAll("[data-chips-collapse]").forEach((list) => {
     toggle.textContent = expanded ? showLess : showMore;
   });
 });
+
+// Pestaña en segundo plano: alterna el título con una invitación a volver hasta que regrese la visita.
+const awayTitle = document.documentElement.dataset.awayTitle;
+if (awayTitle) {
+  const AWAY_BLINK_MS = 1000;
+  const reducedMotionTitle = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let pageTitle = document.title;
+  let blinkTimer = null;
+
+  const restoreTitle = () => {
+    window.clearInterval(blinkTimer);
+    blinkTimer = null;
+    document.title = pageTitle;
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      restoreTitle();
+      return;
+    }
+    if (blinkTimer !== null) {
+      return;
+    }
+    pageTitle = document.title;
+    document.title = awayTitle;
+    if (reducedMotionTitle.matches) {
+      blinkTimer = 0;
+      return;
+    }
+    blinkTimer = window.setInterval(() => {
+      document.title = document.title === awayTitle ? pageTitle : awayTitle;
+    }, AWAY_BLINK_MS);
+  });
+  window.addEventListener("pagehide", restoreTitle);
+}

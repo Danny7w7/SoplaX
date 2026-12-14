@@ -622,6 +622,9 @@ msgstr "Omitir en {seconds} s"
 msgid "Skip to content"
 msgstr "Saltar al contenido"
 
+msgid "I'm waiting for you 😉"
+msgstr "Te estoy esperando 😉"
+
 msgid "Something went wrong"
 msgstr "Algo salió mal"
 

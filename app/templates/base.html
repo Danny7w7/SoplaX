@@ -1,5 +1,5 @@
 {% load i18n static soplax %}{% get_current_language as current_language %}{% language_links as locale_links %}<!doctype html>
-<html lang="{{ seo.language|default:current_language }}"{% if sfw_active %} data-sfw="true"{% endif %}>
+<html lang="{{ seo.language|default:current_language }}"{% if sfw_active %} data-sfw="true"{% endif %} data-away-title="{% translate "I'm waiting for you 😉" %}">
 <head>
   <meta charset="utf-8">
   <meta name="rating" content="adult">
