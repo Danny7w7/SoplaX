@@ -622,8 +622,32 @@ msgstr "Omitir en {seconds} s"
 msgid "Skip to content"
 msgstr "Saltar al contenido"
 
+msgid "Leaving already? 😏"
+msgstr "¿Ya te vas? 😏"
+
+msgid "Leaving me wanting more? 😈"
+msgstr "¿Me vas a dejar con ganas? 😈"
+
+msgid "Don't leave me like this 🔥"
+msgstr "No me dejes así 🔥"
+
 msgid "I'm waiting for you 😉"
 msgstr "Te estoy esperando 😉"
+
+msgid "You left me hanging 🔥"
+msgstr "Me dejaste a medias 🔥"
+
+msgid "We miss you 💜"
+msgstr "Te extrañamos 💜"
+
+msgid "We're not finished yet 💦"
+msgstr "Aún no terminamos 💦"
+
+msgid "I saved the best for you 😏"
+msgstr "Te guardé lo mejor 😏"
+
+msgid "The best part is coming 💋"
+msgstr "Lo mejor viene ahora 💋"
 
 msgid "Something went wrong"
 msgstr "Algo salió mal"

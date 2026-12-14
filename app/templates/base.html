@@ -1,5 +1,5 @@
 {% load i18n static soplax %}{% get_current_language as current_language %}{% language_links as locale_links %}<!doctype html>
-<html lang="{{ seo.language|default:current_language }}"{% if sfw_active %} data-sfw="true"{% endif %} data-away-title="{% translate "I'm waiting for you 😉" %}">
+<html lang="{{ seo.language|default:current_language }}"{% if sfw_active %} data-sfw="true"{% endif %}{% block away_titles %} data-away-titles="{% translate "Leaving already? 😏" %}|{% translate "Leaving me wanting more? 😈" %}|{% translate "Don't leave me like this 🔥" %}|{% translate "I'm waiting for you 😉" %}|{% translate "You left me hanging 🔥" %}|{% translate "We miss you 💜" %}|{% translate "We're not finished yet 💦" %}|{% translate "I saved the best for you 😏" %}|{% translate "The best part is coming 💋" %}"{% endblock %}>
 <head>
   <meta charset="utf-8">
   <meta name="rating" content="adult">

@@ -348,13 +348,15 @@ document.querySelectorAll("[data-chips-collapse]").forEach((list) => {
   });
 });
 
-// Pestaña en segundo plano: alterna el título con una invitación a volver hasta que regrese la visita.
-const awayTitle = document.documentElement.dataset.awayTitle;
-if (awayTitle) {
+// Pestaña en segundo plano: intercala el título con frases que invitan a volver, una distinta en cada vuelta.
+const awayTitles = (document.documentElement.dataset.awayTitles || "").split("|").filter(Boolean);
+if (awayTitles.length) {
   const AWAY_BLINK_MS = 1000;
   const reducedMotionTitle = window.matchMedia("(prefers-reduced-motion: reduce)");
   let pageTitle = document.title;
   let blinkTimer = null;
+  let awayIndex = 0;
+  let showingPhrase = false;
 
   const restoreTitle = () => {
     window.clearInterval(blinkTimer);
@@ -371,13 +373,21 @@ if (awayTitle) {
       return;
     }
     pageTitle = document.title;
-    document.title = awayTitle;
+    awayIndex = 0;
+    showingPhrase = true;
+    document.title = awayTitles[awayIndex];
     if (reducedMotionTitle.matches) {
       blinkTimer = 0;
       return;
     }
     blinkTimer = window.setInterval(() => {
-      document.title = document.title === awayTitle ? pageTitle : awayTitle;
+      if (showingPhrase) {
+        document.title = pageTitle;
+      } else {
+        awayIndex = (awayIndex + 1) % awayTitles.length;
+        document.title = awayTitles[awayIndex];
+      }
+      showingPhrase = !showingPhrase;
     }, AWAY_BLINK_MS);
   });
   window.addEventListener("pagehide", restoreTitle);
