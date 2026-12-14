@@ -206,6 +206,21 @@ class VideoSitemapTests(TestCase):
         self.assertEqual(video_tags[0].find(f"{VIDEO_NS}duration").text, "610")
         self.assertEqual(video_tags[0].find(f"{VIDEO_NS}description").text, "High definition stream.")
 
+    @override_settings(PUBLIC_THUMBNAIL_BASE_URL="https://thumbs.soplax.example")
+    def test_video_sitemap_uses_the_spanish_texts_for_the_es_entry(self):
+        Videos.objects.create(
+            nombre="Night Nurse", descripcion="English text.", nombre_es="Enfermera de noche", descripcion_es="Texto en español.",
+            video="scene.mp4", miniatura="upload/Miniaturas/Premium/n.webp", preview="upload/previews/n.mp4", visitas=0,
+        )
+        root = fromstring(self._get(reverse("sitemap_videos", kwargs={"page": 1})).content)
+        texts = {
+            entry.find(f"{NAMESPACE}loc").text.split("/")[3]: (
+                entry.find(f".//{VIDEO_NS}title").text, entry.find(f".//{VIDEO_NS}description").text,
+            )
+            for entry in root.findall(f"{NAMESPACE}url") if entry.find(f".//{VIDEO_NS}video") is not None
+        }
+        self.assertEqual(texts, {"en": ("Night Nurse", "English text."), "es": ("Enfermera de noche", "Texto en español.")})
+
     def test_empty_catalog_still_lists_directory_routes(self):
         first_page = reverse("sitemap_videos", kwargs={"page": 1})
         self.assertEqual(

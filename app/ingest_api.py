@@ -12,13 +12,14 @@ from django.core.exceptions import RequestDataTooBig, TooManyFieldsSent, TooMany
 from django.core.management.base import CommandError
 from django.core.paginator import Paginator
 from django.db import DatabaseError, router, transaction
+from django.db.models import Prefetch
 from django.http import JsonResponse, QueryDict
 from django.http.multipartparser import MultiPartParserError
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
 
@@ -43,6 +44,9 @@ VIDEO_FIELDS = {
     "actores": list, "categorias": list, "posturas": list, "marcadores": list, "saltos": list,
 }
 MARKER_FIELDS = {"titulo": str, "inicio": int, "fin": int}
+# Textos editables por PATCH: campo → (longitud máxima, admite vacío).
+TEXT_FIELDS = {"nombre": (100, False), "descripcion": (1000, False), "nombre_es": (100, True), "descripcion_es": (1000, True)}
+MAX_TEXT_BYTES = 16 * 1024
 MAX_SALTOS = 500
 MAX_SEGUNDOS_VIDEO = 24 * 3600
 
@@ -75,10 +79,11 @@ def api_access(view):
                 response.headers["WWW-Authenticate"] = 'Bearer realm="SoplaX"'
                 return response
             request.ingest_user = credential.usuario
-            write = request.method == "POST"
+            group, rate = {
+                "POST": ("ingesta-escritura", "12/m"), "PATCH": ("ingesta-textos", "60/m"),
+            }.get(request.method, ("ingesta-consulta", "120/m"))
             limited = is_ratelimited(
-                request, group="ingesta-escritura" if write else "ingesta-consulta",
-                key=lambda _group, request: str(request.ingest_user.pk), rate="12/m" if write else "120/m", increment=True,
+                request, group=group, key=lambda _group, request: str(request.ingest_user.pk), rate=rate, increment=True,
             )
             if limited:
                 response = error("limite_de_solicitudes", "Espera antes de repetir la solicitud.", status=429)
@@ -226,7 +231,114 @@ def guardar_carga(user, clave, operacion, item, fields, persistir):
 
 
 @api_access
-@require_POST
+@require_http_methods(["GET", "POST"])
+def videos(request):
+    if request.method == "GET":
+        return listar_videos(request)
+    return cargar_video(request)
+
+
+def listar_videos(request):
+    """Catálogo de videos con sus textos, reparto y etiquetas, en páginas de hasta 100."""
+    user = request.ingest_user
+    if not (user.has_perm("app.view_videos") or user.has_perm("app.change_videos")):
+        return forbidden()
+    try:
+        per_page = min(max(int(request.GET.get("por_pagina", 50)), 1), 100)
+    except ValueError:
+        per_page = 50
+    cast = Actor.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO)).order_by("pk")
+    items = (
+        Videos.objects.order_by("pk").select_related("estudio")
+        .prefetch_related(Prefetch("actores", queryset=cast), "categorias", "posturas")
+    )
+    if request.GET.get("publicados") == "1":
+        items = items.publicos().exclude(video="")
+    page = Paginator(items, per_page).get_page(request.GET.get("pagina"))
+    return JsonResponse({
+        "resultados": [video_textos(video) for video in page],
+        "total": page.paginator.count,
+        "siguiente": page.next_page_number() if page.has_next() else None,
+    })
+
+
+def video_textos(video):
+    studio = video.estudio if video.estudio_id and video.estudio.estado not in (
+        EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO) else None
+    return {
+        "id": video.pk, "url": video.get_absolute_url(),
+        "nombre": video.nombre, "descripcion": video.descripcion,
+        "nombre_es": video.nombre_es, "descripcion_es": video.descripcion_es,
+        "textos_originales": video.textos_originales or None,
+        "actores": [{"id": actor.pk, "nombre": actor.nombre, "genero": actor.genero} for actor in video.actores.all()],
+        "estudio": studio.nombre if studio else None,
+        "categorias": [item.nombre for item in video.categorias.all()],
+        "posturas": [item.nombre for item in video.posturas.all()],
+        "duracion_segundos": video.duracion_segundos,
+        "fecha_estreno": video.fecha_estreno.isoformat() if video.fecha_estreno else None,
+    }
+
+
+def leer_textos(request):
+    if request.content_type != "application/json":
+        raise EntradaIngestaError("Envía los textos como application/json.")
+    if len(request.body) > MAX_TEXT_BYTES:
+        raise EntradaIngestaError("El cuerpo debe ocupar como máximo 16 KiB.")
+    try:
+        data = json.loads(request.body)
+    except (ValueError, RecursionError):
+        raise EntradaIngestaError("El cuerpo debe ser un objeto JSON válido.") from None
+    if not isinstance(data, dict) or not data or data.keys() - TEXT_FIELDS.keys():
+        raise EntradaIngestaError(f"Envía al menos uno de estos campos: {', '.join(TEXT_FIELDS)}.")
+    errors = {}
+    for field, value in data.items():
+        limit, blank = TEXT_FIELDS[field]
+        if not isinstance(value, str):
+            errors[field] = [{"message": "Debe ser texto.", "code": "invalid"}]
+            continue
+        value = data[field] = value.strip()
+        if not value and not blank:
+            errors[field] = [{"message": "No puede quedar vacío.", "code": "required"}]
+        elif len(value) > limit:
+            errors[field] = [{"message": f"Máximo {limit} caracteres.", "code": "max_length"}]
+    return data, errors
+
+
+def actualizar_textos(request, video_id):
+    user = request.ingest_user
+    if not user.has_perm("app.change_videos"):
+        return forbidden()
+    data, errors = leer_textos(request)
+    if errors:
+        return error("validacion", "Revisa los textos.", status=422, campos=errors)
+    using = router.db_for_write(Videos)
+    with transaction.atomic(using=using):
+        video = Videos.objects.using(using).select_for_update().filter(pk=video_id).first()
+        if video is None:
+            return not_found()
+        changed = [field for field, value in data.items() if getattr(video, field) != value]
+        if changed:
+            if not video.textos_originales:
+                video.textos_originales = {"nombre": video.nombre, "descripcion": video.descripcion}
+                changed.append("textos_originales")
+            for field in changed:
+                if field in data:
+                    setattr(video, field, data[field])
+            video.save(update_fields=changed, using=using)
+            LogEntry.objects.log_actions(
+                user_id=user.pk, queryset=[video], action_flag=CHANGE,
+                change_message=f"Textos API: {', '.join(field for field in changed if field in data)}.",
+            )
+    return JsonResponse({**video_textos_basicos(video), "cambiados": [field for field in changed if field in data]})
+
+
+def video_textos_basicos(video):
+    return {
+        "id": video.pk, "url": video.get_absolute_url(), "nombre": video.nombre, "descripcion": video.descripcion,
+        "nombre_es": video.nombre_es, "descripcion_es": video.descripcion_es,
+    }
+
+
 def cargar_video(request):
     user = request.ingest_user
     if not user.has_perm("app.add_videos"):
@@ -256,8 +368,10 @@ def cargar_video(request):
 
 
 @api_access
-@require_GET
+@require_http_methods(["GET", "PATCH"])
 def video_detalle(request, video_id):
+    if request.method == "PATCH":
+        return actualizar_textos(request, video_id)
     user = request.ingest_user
     if not (user.has_perm("app.view_videos") or user.has_perm("app.change_videos")):
         return forbidden()

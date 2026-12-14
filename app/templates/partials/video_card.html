@@ -4,7 +4,7 @@
      {% if video.duracion_segundos or video.popular_pick %}aria-describedby="{% if video.popular_pick %}card-video-trending-{{ video.pk }}{% endif %}{% if video.popular_pick and video.duracion_segundos %} {% endif %}{% if video.duracion_segundos %}card-video-duration-{{ video.pk }}{% endif %}"{% endif %}>
     <div class="video-card__media{% if not video.miniatura %} video-card__media--placeholder{% endif %}"{% if video.miniatura %} data-skeleton{% if popunder_trigger %} data-popunder-trigger{% endif %}{% endif %}{% if video.preview and not sfw_active %} data-preview-src="{{ video.preview.url }}"{% endif %}>
       {% if video.miniatura %}
-      <img class="video-card__thumb" alt="{{ video.nombre }}" width="640" height="360" decoding="async"
+      <img class="video-card__thumb" alt="{{ video.titulo }}" width="640" height="360" decoding="async"
            {% if forloop.first and not featured_thumbnail and not lazy_thumbnail %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
            src="{% if forloop.first and featured_thumbnail %}{{ featured_thumbnail }}{% else %}{{ video.miniatura.url }}{% endif %}">
       {% endif %}
@@ -17,9 +17,9 @@
       {% include "partials/video_duration.html" with video=video placement="card" only %}
     </div>
     {% if query %}
-    <h2 class="video-card__title" id="video-card-title-{{ video.pk }}">{{ video.nombre }}</h2>
+    <h2 class="video-card__title" id="video-card-title-{{ video.pk }}">{{ video.titulo }}</h2>
     {% else %}
-    <h3 class="video-card__title" id="video-card-title-{{ video.pk }}">{{ video.nombre }}</h3>
+    <h3 class="video-card__title" id="video-card-title-{{ video.pk }}">{{ video.titulo }}</h3>
     {% endif %}
   </a>
   <p class="video-card__meta">{{ video|vistas_publicas }}</p>

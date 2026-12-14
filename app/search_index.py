@@ -29,7 +29,7 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 OCULTOS = (EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO)
-CAMPOS_INDEXADOS = frozenset({"nombre", "descripcion", "estudio", "estudio_id"})
+CAMPOS_INDEXADOS = frozenset({"nombre", "descripcion", "nombre_es", "descripcion_es", "estudio", "estudio_id"})
 CAMPOS_TEXTO = ("titulo", "personas", "estudio", "etiquetas", "descripcion", "documento")
 LOTE = 200
 REPARACION_MAXIMA = 200
@@ -127,7 +127,8 @@ def _estudios(estudio):
 
 
 def construir_fila(video, etiquetas_externas, ahora):
-    titulos = [video.nombre]
+    # El título original sigue siendo buscable después de reescribirlo.
+    titulos = [video.nombre, video.nombre_es, str((video.textos_originales or {}).get("nombre") or "")]
     personas, etiquetas = [], []
     for actor in video.actores.all():
         personas.append(actor.nombre)
@@ -146,7 +147,7 @@ def construir_fila(video, etiquetas_externas, ahora):
         "personas": _unir(personas),
         "estudio": _unir(_estudios(video.estudio)),
         "etiquetas": _unir(etiquetas),
-        "descripcion": normalizar(video.descripcion),
+        "descripcion": normalizar(f"{video.descripcion}\n{video.descripcion_es}"),
     }
     # Un salto de línea entre campos impide que una frase empiece en uno y termine en otro.
     campos["documento"] = " " + " \n ".join(valor for valor in campos.values() if valor) + " "

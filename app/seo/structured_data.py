@@ -108,8 +108,8 @@ def video_structured_data(video, seo, *, canonical_url, language):
     video_object = {
         "@context": "https://schema.org",
         "@type": "VideoObject",
-        "name": plain(video.nombre),
-        "description": plain(video.descripcion) or seo.description,
+        "name": plain(video.titulo_en(language)),
+        "description": plain(video.descripcion_en(language)) or seo.description,
         "url": canonical_url,
         "inLanguage": language,
         "isFamilyFriendly": False,
@@ -161,10 +161,10 @@ def video_structured_data(video, seo, *, canonical_url, language):
             (_("Home"), home_url),
             (_("Categories"), f"{settings.PUBLIC_BASE_URL}{reverse('categories_index')}"),
             (plain(first_category.nombre), f"{settings.PUBLIC_BASE_URL}{first_category.get_absolute_url()}"),
-            (plain(video.nombre), canonical_url),
+            (plain(video.titulo_en(language)), canonical_url),
         ]
     else:
-        crumbs = [(_("Home"), home_url), (plain(video.nombre), canonical_url)]
+        crumbs = [(_("Home"), home_url), (plain(video.titulo_en(language)), canonical_url)]
     breadcrumbs = breadcrumb_schema(crumbs)
     return [serialize_json_ld(video_object), serialize_json_ld(breadcrumbs)]
 

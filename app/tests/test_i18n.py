@@ -74,6 +74,27 @@ class PublicLanguageTests(TestCase):
                     self.assertContains(response, f'hreflang="x-default" href="https://soplax.example{en}"')
                     self.assertContains(response, f'class="button button--ghost button--sm language-switcher" href="{alternate}"')
 
+    def test_video_shows_spanish_title_and_description_under_es_with_the_same_slug(self):
+        video = Videos.objects.create(
+            nombre="Angela White Night Shift Nurse", descripcion="Angela White covers the night shift.",
+            nombre_es="Angela White enfermera del turno de noche", descripcion_es="Angela White cubre el turno de noche.",
+            video="sample.mp4", visitas=0,
+        )
+        en = f"/en/watch/angela-white-night-shift-nurse-{video.pk}/"
+        es = f"/es/watch/angela-white-night-shift-nurse-{video.pk}/"
+        english = self.client.get(en)
+        self.assertContains(english, ">Angela White Night Shift Nurse</h1>")
+        self.assertContains(english, "Angela White covers the night shift.")
+        self.assertNotContains(english, "enfermera")
+        spanish = self.client.get(es)
+        self.assertEqual(spanish.status_code, 200)
+        self.assertContains(spanish, ">Angela White enfermera del turno de noche</h1>")
+        self.assertContains(spanish, '<meta name="description" content="Angela White cubre el turno de noche."')
+        self.assertContains(spanish, '"name":"Angela White enfermera del turno de noche"', count=2)
+        self.assertContains(spanish, 'aria-current="page">Angela White enfermera del turno de noche</span>')
+        self.assertNotContains(spanish, "Night Shift Nurse</h1>")
+        self.assertContains(spanish, f'hreflang="en" href="https://soplax.example{en}"')
+
     def test_english_uses_english_defaults_when_saved_seo_copy_is_spanish(self):
         SEOSettings.objects.create(language_code="es", description="Descripción guardada en Studio.")
         english = self.client.get("/en/")

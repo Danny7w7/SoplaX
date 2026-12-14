@@ -72,6 +72,22 @@ curl --fail-with-body --silent --show-error \
   'https://soplax.com/api/v1/catalogo/actores/?q=perfil&pagina=1'
 ```
 
+## Listar los videos y editar sus textos
+
+`GET /api/v1/videos/` recorre el catálogo por ID ascendente. Usa `pagina`, `por_pagina` (hasta 100, 50 por omisión) y `publicados=1` para limitarlo a los videos públicos. Cada resultado lleva `id`, `url`, `nombre`, `descripcion`, `nombre_es`, `descripcion_es`, `textos_originales`, `actores` (`id`, `nombre`, `genero`), `estudio`, `categorias`, `posturas`, `duracion_segundos` y `fecha_estreno`. Requiere permiso de ver o editar videos.
+
+`PATCH /api/v1/videos/41/` recibe `application/json` con uno o más de `nombre` (hasta 100 caracteres), `descripcion` (hasta 1000), `nombre_es` y `descripcion_es`. `nombre` y `descripcion` no pueden quedar vacíos; los textos en español sí, y en ese caso `/es/` muestra los ingleses. Requiere **Editar videos** y admite 60 solicitudes por minuto.
+
+La primera edición guarda el título y la descripción anteriores en `textos_originales`; las siguientes no los sobrescriben. Para revertir, envía esos valores en otro `PATCH`. El slug de la URL sale de `nombre` en los dos idiomas: al cambiarlo, la URL anterior redirige con un 301 a la nueva, y la respuesta trae la nueva `url`. El título original sigue en el índice de búsqueda.
+
+```sh
+curl --fail-with-body --silent --show-error -X PATCH \
+  -H "Authorization: Bearer ${SOPLAX_API_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -d '{"nombre": "Título nuevo", "nombre_es": "Título en español"}' \
+  https://soplax.com/api/v1/videos/41/
+```
+
 ## Subir una foto de actor
 
 `POST /api/v1/actores/12/fotos/` recibe un archivo JPG, PNG o WebP de hasta 10 MiB en `archivo`. Puedes enviar `tipo` con `retrato` o `galeria` y `autorizacion` con la referencia interna del permiso de uso. Si aún falta el perfil, créalo desde **Studio → Actores** y consulta su ID en el catálogo.
@@ -106,7 +122,7 @@ La respuesta incluye el ID del recurso. La foto se guarda como WebP y, sin `apro
 | `413` | La solicitud supera el límite de carga. |
 | `415` | La carga de archivos requiere `multipart/form-data`. |
 | `422` | Algún campo, archivo, ID o marcador es inválido. Revisa `error.campos`. |
-| `429` | Se alcanzó el límite de 12 cargas o 120 consultas por minuto por cuenta. Respeta `Retry-After`. |
+| `429` | Se alcanzó el límite de 12 cargas, 60 ediciones de texto o 120 consultas por minuto por cuenta. Respeta `Retry-After`. |
 | `503` | La operación quedó pendiente de reintento. Usa la misma clave. |
 
 Los archivos grandes se reciben con el manejo de archivos temporales de Django. El límite efectivo también depende del proxy, el espacio temporal y el tiempo disponible para subir al almacenamiento configurado. La creación de vistas previas usa la cola de trabajo existente en producción. La migración `0017` crea las credenciales y el registro de cargas repetibles. [Configuración HTTPS para cargas](../DEPLOYMENT.md#proxy-https)

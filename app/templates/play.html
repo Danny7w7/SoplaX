@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load i18n static soplax %}
 
-{% block title %}{{ video.nombre }} · SoplaX{% endblock %}
-{% block description %}{{ video.descripcion|default:video_summary|truncatechars:155 }}{% endblock %}
+{% block title %}{{ video.titulo }} · SoplaX{% endblock %}
+{% block description %}{{ video.texto|default:video_summary|truncatechars:155 }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
 
 {% block styles %}
@@ -141,7 +141,7 @@
 
     {% endif %}
     <header class="watch__header">
-      <h1 class="watch__title" id="video-title">{{ video.nombre }}</h1>
+      <h1 class="watch__title" id="video-title">{{ video.titulo }}</h1>
       <div class="watch__details">
         <ul class="watch__meta" role="list">
           <li>{{ video|vistas_publicas }}</li>
@@ -195,11 +195,11 @@
       {% endif %}
     {% endwith %}
 
-    {% if video.descripcion or video_summary %}
+    {% if video.texto or video_summary %}
       <section class="watch__description" aria-labelledby="description-title">
         <h2 class="watch__subtitle" id="description-title">{% translate "Description" %}</h2>
-        {% if video.descripcion %}
-        <p class="watch__text" id="video-description" data-clamp>{{ video.descripcion|linebreaksbr }}</p>
+        {% if video.texto %}
+        <p class="watch__text" id="video-description" data-clamp>{{ video.texto|linebreaksbr }}</p>
         <button class="watch__more" type="button" aria-expanded="false" aria-controls="video-description"
                 data-clamp-toggle data-show-less="{% translate 'Show less' %}" hidden>{% translate "Show more" %}</button>
         {% else %}

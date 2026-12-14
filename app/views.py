@@ -689,7 +689,7 @@ def video_recommendations(video):
 
 
 def video_fallback_description(video):
-    title = " ".join((video.nombre or "").split()) or "SoplaX"
+    title = " ".join((video.titulo or "").split()) or "SoplaX"
     performers = [actor.nombre for actor in video.actores.all() if actor.nombre][:3]
     studio = video.estudio.nombre if video.estudio_id and video.estudio.estado == EstadoRevision.APROBADO else ""
     categories = [cat.nombre for cat in video.categorias.all() if cat.nombre][:3]
@@ -738,11 +738,11 @@ def play_(request, id, slug=None):
     request.preroll_enabled = preroll_enabled(request)
     request.pause_ad_enabled = pause_ad_enabled(request)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
-    video_summary = "" if (video.descripcion or "").strip() else video_fallback_description(video)
-    meta_description = summarize_meta_description(video.descripcion) if (video.descripcion or "").strip() else video_summary
+    video_summary = "" if (video.texto or "").strip() else video_fallback_description(video)
+    meta_description = summarize_meta_description(video.texto) if (video.texto or "").strip() else video_summary
     seo = resolve_seo(
         SEOContext(
-            PageType.VIDEO, video.nombre, meta_description, video.nombre,
+            PageType.VIDEO, video.titulo, meta_description, video.titulo,
             canonical=canonical_url, public_url=canonical_url,
             language=request.LANGUAGE_CODE, og_type="video.other",
         ),
@@ -753,7 +753,7 @@ def play_(request, id, slug=None):
     if first_category is not None:
         watch_breadcrumbs.append((_("Categories"), reverse("categories_index")))
         watch_breadcrumbs.append((first_category.nombre, first_category.get_absolute_url()))
-    watch_breadcrumbs.append((video.nombre, canonical_path))
+    watch_breadcrumbs.append((video.titulo, canonical_path))
     return render(
         request,
         "play.html",

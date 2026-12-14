@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import LazyObject, empty
 from django.utils.text import slugify
+from django.utils.translation import get_language
 
 
 class PublicMediaStorage(LazyObject):
@@ -218,6 +219,12 @@ class VideosQuerySet(models.QuerySet):
 class Videos(models.Model):
     nombre = models.CharField(max_length=100, null=False)
     descripcion = models.CharField(max_length=1000, null=False)
+    # Versión en español que se muestra en /es/. Vacía: se usa la inglesa. El slug de la URL sale
+    # siempre de `nombre`, así las dos versiones comparten URL y el hreflang no apunta a redirecciones.
+    nombre_es = models.CharField("título (ES)", max_length=100, blank=True, default="")
+    descripcion_es = models.CharField("descripción (ES)", max_length=1000, blank=True, default="")
+    # Título y descripción con los que llegó el video, guardados al reescribirlos por la API.
+    textos_originales = models.JSONField(default=dict, blank=True, editable=False)
     es_premium = models.BooleanField(default=True, verbose_name="contenido premium")
     miniatura = models.FileField(upload_to=miniatura_upload_to, storage=almacenamiento_medios_publicos)
     video = models.FileField(upload_to='upload/videos')
@@ -250,6 +257,22 @@ class Videos(models.Model):
     class Meta:
         verbose_name = "video"
         verbose_name_plural = "videos"
+
+    def titulo_en(self, language):
+        return self.nombre_es if self.nombre_es and str(language or "").startswith("es") else self.nombre
+
+    def descripcion_en(self, language):
+        return self.descripcion_es if self.descripcion_es and str(language or "").startswith("es") else self.descripcion
+
+    @property
+    def titulo(self):
+        """Título en el idioma activo."""
+        return self.titulo_en(get_language())
+
+    @property
+    def texto(self):
+        """Descripción en el idioma activo."""
+        return self.descripcion_en(get_language())
 
     def get_absolute_url(self):
         slug = slugify(self.nombre.replace("_", "-")) or "video"

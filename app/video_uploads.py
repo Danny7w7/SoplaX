@@ -186,6 +186,20 @@ class VideoManagementForm(VideoUploadForm):
         widget=upload_widget(THUMBNAIL_ACCEPT, THUMBNAIL_LIMIT_MIB),
     )
 
+    class Meta(VideoUploadForm.Meta):
+        fields = (*VideoUploadForm.Meta.fields[:2], "nombre_es", "descripcion_es", *VideoUploadForm.Meta.fields[2:])
+        labels = {**VideoUploadForm.Meta.labels, "nombre_es": "Título en español", "descripcion_es": "Descripción en español"}
+        help_texts = {
+            **VideoUploadForm.Meta.help_texts,
+            "nombre_es": "Se muestra en /es/. Vacío: se usa el título en inglés.",
+            "descripcion_es": "Se muestra en /es/. Vacía: se usa la descripción en inglés.",
+        }
+        widgets = {
+            **VideoUploadForm.Meta.widgets,
+            "nombre_es": forms.TextInput(attrs={"autocomplete": "off"}),
+            "descripcion_es": forms.Textarea(attrs={"class": "input", "rows": 5}),
+        }
+
     def clean_miniatura(self):
         upload = self.files.get(self.add_prefix("miniatura"))
         return validate_thumbnail_upload(upload) if upload else self.instance.miniatura

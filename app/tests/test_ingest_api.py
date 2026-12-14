@@ -235,6 +235,65 @@ class IngestaAPITests(TestCase):
         )
         self.assertTrue(self.client.get(response["Location"], **headers).json()["estudio"]["logo"])
 
+    def patch_texts(self, video_id, body, *, token=TOKEN):
+        return self.client.patch(
+            reverse("api_video_detalle", args=[video_id]), json.dumps(body), content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+
+    def test_video_list_returns_texts_cast_and_tags_in_pages(self):
+        studio = Estudio.objects.create(nombre="Estudio ficticio", estado=EstadoRevision.APROBADO)
+        category = Categoria.objects.create(nombre="Etiqueta")
+        self.actor.genero = Actor.Genero.MUJER
+        self.actor.save()
+        first = Videos.objects.create(nombre="Uno", descripcion="Texto uno", video="a.mp4", visitas=0, estudio=studio)
+        first.actores.add(self.actor)
+        first.categorias.add(category)
+        Videos.objects.create(nombre="Dos", descripcion="Texto dos", video="b.mp4", visitas=0)
+        auth = {"HTTP_AUTHORIZATION": f"Bearer {TOKEN}"}
+        page = self.client.get(self.video_url, {"por_pagina": 1}, **auth).json()
+        self.assertEqual((page["total"], page["siguiente"]), (2, 2))
+        self.assertEqual(page["resultados"][0], {
+            "id": first.pk, "url": first.get_absolute_url(), "nombre": "Uno", "descripcion": "Texto uno",
+            "nombre_es": "", "descripcion_es": "", "textos_originales": None,
+            "actores": [{"id": self.actor.pk, "nombre": self.actor.nombre, "genero": "mujer"}],
+            "estudio": "Estudio ficticio", "categorias": ["Etiqueta"], "posturas": [],
+            "duracion_segundos": None, "fecha_estreno": None,
+        })
+        self.assertEqual(self.client.get(self.video_url, {"pagina": 2, "por_pagina": 1}, **auth).json()["resultados"][0]["nombre"], "Dos")
+        self.assertEqual(self.client.get(self.video_url, {"publicados": "1"}, **auth).json()["total"], 2)
+
+    def test_text_update_keeps_the_original_once_logs_it_and_changes_the_slug(self):
+        video = Videos.objects.create(nombre="Original Title", descripcion="Original text", video="a.mp4", visitas=0)
+        self.assertEqual(self.patch_texts(video.pk, {"nombre": "Nuevo"}).status_code, 403)
+        self.user.user_permissions.add(Permission.objects.get(codename="change_videos"))
+        response = self.patch_texts(video.pk, {
+            "nombre": " Angela White Night Nurse ", "descripcion": "New text",
+            "nombre_es": "Angela White enfermera de noche", "descripcion_es": "Texto nuevo",
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["url"], f"/en/watch/angela-white-night-nurse-{video.pk}/")
+        self.assertEqual(response.json()["cambiados"], ["nombre", "descripcion", "nombre_es", "descripcion_es"])
+        self.assertEqual(self.patch_texts(video.pk, {"nombre": "Second Rewrite"}).status_code, 200)
+        video.refresh_from_db()
+        self.assertEqual((video.nombre, video.descripcion_es), ("Second Rewrite", "Texto nuevo"))
+        self.assertEqual(video.textos_originales, {"nombre": "Original Title", "descripcion": "Original text"})
+        self.assertEqual(LogEntry.objects.filter(user=self.user, object_id=str(video.pk)).count(), 2)
+        unchanged = self.patch_texts(video.pk, {"nombre": "Second Rewrite"}).json()
+        self.assertEqual(unchanged["cambiados"], [])
+
+    def test_text_update_rejects_invalid_texts_and_unknown_fields(self):
+        self.user.user_permissions.add(Permission.objects.get(codename="change_videos"))
+        video = Videos.objects.create(nombre="Original", descripcion="Texto", video="a.mp4", visitas=0)
+        response = self.patch_texts(video.pk, {"nombre": "  ", "nombre_es": "x" * 101})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(set(response.json()["error"]["campos"]), {"nombre", "nombre_es"})
+        self.assertEqual(self.patch_texts(video.pk, {"visitas": 9}).status_code, 400)
+        self.assertEqual(self.patch_texts(video.pk + 99, {"nombre": "Otro"}).status_code, 404)
+        self.assertEqual(self.patch_texts(video.pk, {"nombre_es": ""}).status_code, 200)
+        video.refresh_from_db()
+        self.assertEqual((video.nombre, video.textos_originales), ("Original", {}))
+
     def test_catalog_lookup_excludes_withdrawn_profiles(self):
         Actor.objects.create(nombre="Perfil retirado", estado="retirado")
         url = reverse("api_catalogo", args=["actores"])

@@ -520,7 +520,7 @@ def _sugerencias(consulta, *, sfw, huella_actual):
     return {
         "videos": [
             {
-                "title": video.nombre,
+                "title": video.titulo,
                 "url": video.get_absolute_url(),
                 "thumbnail": "" if sfw or not video.miniatura else video.miniatura.url,
                 "duration": duracion_video(video.duracion_segundos) if video.duracion_segundos else "",

@@ -54,6 +54,8 @@ def _video_paginator():
             "pk",
             "nombre",
             "descripcion",
+            "nombre_es",
+            "descripcion_es",
             "miniatura",
             "preview",
             "duracion_segundos",
@@ -121,11 +123,11 @@ def _add_hreflang(entry, alternates):
         )
 
 
-def _add_video_metadata(entry, video, thumbnail_url, preview_url):
+def _add_video_metadata(entry, video, thumbnail_url, preview_url, language):
     tag = SubElement(entry, f"{{{VIDEO_NAMESPACE}}}video")
     SubElement(tag, f"{{{VIDEO_NAMESPACE}}}thumbnail_loc").text = thumbnail_url
-    title = plain(video.nombre)[:100] or "SoplaX"
-    raw_desc = plain(video.descripcion)
+    title = plain(video.titulo_en(language))[:100] or "SoplaX"
+    raw_desc = plain(video.descripcion_en(language))
     cleaned_desc = METADATA_DUMP_RE.sub("", raw_desc).strip(" |·-") or raw_desc
     description = cleaned_desc[:2048] or title
     SubElement(tag, f"{{{VIDEO_NAMESPACE}}}title").text = title
@@ -277,7 +279,7 @@ def sitemap_videos(request, page):
                     SubElement(entry, _s("lastmod")).text = lastmod
                 _add_hreflang(entry, alternates)
                 if thumbnail_url and preview_url:
-                    _add_video_metadata(entry, video, thumbnail_url, preview_url)
+                    _add_video_metadata(entry, video, thumbnail_url, preview_url, code)
 
         return root
 

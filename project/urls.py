@@ -39,7 +39,7 @@ account_routes = [
 
 
 urlpatterns = [
-    path("api/v1/videos/", ingest_api.cargar_video, name="api_video_carga"),
+    path("api/v1/videos/", ingest_api.videos, name="api_video_carga"),
     path("api/v1/videos/<int:video_id>/", ingest_api.video_detalle, name="api_video_detalle"),
     path("api/v1/videos/<int:video_id>/miniatura/", ingest_api.actualizar_miniatura_video, name="api_video_miniatura"),
     path("api/v1/videos/<int:video_id>/theporndb/", ingest_api.importar_theporndb_video, name="api_video_theporndb"),

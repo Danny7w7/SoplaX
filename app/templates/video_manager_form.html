@@ -47,6 +47,10 @@
       <h2 class="studio-card__title" id="video-details-title">Detalles del video</h2>
       {% include "admin/video_upload_field.html" with field=form.nombre only %}
       {% include "admin/video_upload_field.html" with field=form.descripcion only %}
+      {% if form.nombre_es %}
+      {% include "admin/video_upload_field.html" with field=form.nombre_es only %}
+      {% include "admin/video_upload_field.html" with field=form.descripcion_es only %}
+      {% endif %}
       <div class="video-manager__premium">
         {% include "admin/video_upload_field.html" with field=form.es_premium only %}
       </div>
