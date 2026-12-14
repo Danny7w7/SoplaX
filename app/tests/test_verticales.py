@@ -1,3 +1,4 @@
+import re
 from io import StringIO
 from unittest.mock import patch
 
@@ -29,6 +30,23 @@ class FeaturedSkipsVerticalTests(TestCase):
         self.assertContains(response, f'id="featured-video-duration-{horizontal.pk}"', count=0)
         self.assertContains(response, f'<h2 class="hero__title" id="hero-title">{horizontal.nombre}</h2>', html=True)
         self.assertContains(response, vertical.get_absolute_url())
+
+    def test_each_card_keeps_its_own_thumbnail_when_the_featured_video_is_not_first(self):
+        horizontal = video("horizontal")
+        vertical = video("vertical-clip")
+        vertical.categorias.add(Categoria.objects.create(nombre="Vertical"))
+
+        html = self.client.get(reverse("home")).content.decode()
+
+        def card_thumbnail(item):
+            card = re.search(
+                rf'<a class="video-card__link" href="{re.escape(item.get_absolute_url())}".*?'
+                r'class="video-card__thumb".*?src="([^"]*)"', html, re.S,
+            )
+            return card.group(1)
+
+        self.assertIn("vertical-clip.webp", card_thumbnail(vertical))
+        self.assertIn("horizontal.webp", card_thumbnail(horizontal))
 
     def test_home_without_horizontal_videos_shows_no_featured_poster(self):
         video("solo-vertical").categorias.add(Categoria.objects.create(nombre="Vertical"))

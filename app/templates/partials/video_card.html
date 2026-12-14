@@ -6,7 +6,7 @@
       {% if video.miniatura %}
       <img class="video-card__thumb" alt="{{ video.titulo }}" width="640" height="360" decoding="async"
            {% if forloop.first and not featured_thumbnail and not lazy_thumbnail %}fetchpriority="high"{% else %}loading="lazy"{% endif %}
-           src="{% if forloop.first and featured_thumbnail %}{{ featured_thumbnail }}{% else %}{{ video.miniatura.url }}{% endif %}">
+           src="{% if featured_thumbnail and video.pk == featured.pk %}{{ featured_thumbnail }}{% else %}{{ video.miniatura.url }}{% endif %}">
       {% endif %}
       {% if video.popular_pick %}
       <span class="video-badge" id="card-video-trending-{{ video.pk }}">
