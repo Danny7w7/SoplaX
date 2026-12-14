@@ -1,0 +1,122 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}Fotos y medios{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <p class="eyebrow">Contenido</p>
+    <h1 class="studio-head__title">Fotos y medios</h1>
+    <p class="studio-head__lead">
+      Retratos de actores, galerías, portadas y tráilers. {{ pending_count|miles }} pendiente{{ pending_count|pluralize }} por aprobar.
+    </p>
+  </div>
+  {% if can_add %}
+  <div class="studio-head__actions">
+    <a class="button button--primary" href="{% url 'studio_resource_add' %}{% if actor_filter %}?actor={{ actor_filter.pk }}&amp;tipo=retrato{% elif video_filter %}?video={{ video_filter.pk }}{% endif %}">{% studio_icon "plus" %}Subir medio</a>
+  </div>
+  {% endif %}
+</header>
+
+{% if actor_filter or video_filter %}
+<div class="studio-filter-banner">
+  <span>
+    Filtrando por
+    {% if actor_filter %}actor: <strong>{{ actor_filter.nombre }}</strong>{% endif %}
+    {% if video_filter %}video: <strong>{{ video_filter.nombre }}</strong>{% endif %}
+  </span>
+  <a class="button button--ghost button--sm" href="{% url 'studio_resources' %}">Ver todos</a>
+</div>
+{% endif %}
+
+<section class="studio-section" aria-labelledby="resources-title">
+  <h2 class="visually-hidden" id="resources-title">Listado de fotos y medios</h2>
+  <div class="studio-toolbar">
+    <form class="studio-search" method="get" role="search">
+      <label class="visually-hidden" for="resource-search">Buscar medios</label>
+      {% studio_icon "search" %}
+      <input class="input" id="resource-search" type="search" name="q" value="{{ query }}" maxlength="100"
+             placeholder="Actor, video, estudio o autorización">
+      {% if estado != "todos" %}<input type="hidden" name="estado" value="{{ estado }}">{% endif %}
+      {% if actor_filter %}<input type="hidden" name="actor" value="{{ actor_filter.pk }}">{% endif %}
+      {% if video_filter %}<input type="hidden" name="video" value="{{ video_filter.pk }}">{% endif %}
+      <select class="input studio-select-sm" name="tipo" aria-label="Filtrar por tipo">
+        <option value="">Todos los tipos</option>
+        {% for key, label in tipos %}
+        <option value="{{ key }}"{% if tipo == key %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% if query or tipo %}<a class="button button--ghost button--sm" href="{% querystring q=None tipo=None page=None %}">Limpiar</a>{% endif %}
+      <button class="button button--secondary button--sm" type="submit">Filtrar</button>
+    </form>
+    <div class="studio-segmented" role="group" aria-label="Filtrar por estado">
+      {% for key, label in filters %}
+      <a class="studio-segmented__item" href="{% if key == 'todos' %}{% querystring estado=None page=None %}{% else %}{% querystring estado=key page=None %}{% endif %}"{% if key == estado %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if items %}
+  <table class="studio-table">
+    <thead>
+      <tr>
+        <th scope="col">Recurso</th>
+        <th scope="col">Asociado a</th>
+        <th scope="col">Estado</th>
+        {% if can_change or can_delete %}<th scope="col" class="studio-table__actions"><span class="visually-hidden">Acciones</span></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <th scope="row" class="studio-table__primary">
+          <span class="studio-person">
+            <span class="studio-media-thumb" aria-hidden="true">
+              {% if item.archivo and not sfw_active and item.tipo != "trailer" %}
+              <img src="{{ item.archivo.url }}" alt="" loading="lazy">
+              {% else %}
+              {% studio_icon "image" %}
+              {% endif %}
+            </span>
+            <span class="studio-person__copy">
+              <span class="studio-person__name">{{ item.get_tipo_display }}{% if item.variante %} · {{ item.variante }}{% endif %}</span>
+              <span class="studio-person__email">
+                {% if item.archivo %}Archivo propio{% elif item.url_origen %}Solo referencia externa{% else %}Sin archivo{% endif %}
+                {% if item.autorizacion %} · {{ item.autorizacion|truncatechars:40 }}{% endif %}
+              </span>
+            </span>
+          </span>
+        </th>
+        <td data-label="Asociado a" class="studio-table__muted">
+          {% if item.actor %}<a class="studio-card__link" href="{% url 'studio_actor_profile' item.actor.pk %}">{{ item.actor.nombre }}</a>
+          {% elif item.video %}<a class="studio-card__link" href="{% url 'video_manager_edit' item.video.pk %}">{{ item.video.nombre }}</a>
+          {% elif item.estudio %}<a class="studio-card__link" href="{% url 'studio_studio_edit' item.estudio.pk %}">{{ item.estudio.nombre }}</a>
+          {% else %}—{% endif %}
+        </td>
+        <td data-label="Estado">
+          {% if item.estado == "aprobado" %}<span class="studio-badge studio-badge--success">Aprobado</span>
+          {% elif item.estado == "pendiente" %}<span class="studio-badge studio-badge--warning">Pendiente</span>
+          {% elif item.estado == "rechazado" %}<span class="studio-badge studio-badge--danger">Rechazado</span>
+          {% else %}<span class="studio-badge studio-badge--muted">Retirado</span>{% endif %}
+        </td>
+        {% if can_change or can_delete %}
+        <td class="studio-table__actions">
+          {% if can_change %}<a class="button button--ghost button--sm" href="{% url 'studio_resource_edit' item.pk %}">{% studio_icon "edit" %}Editar</a>{% endif %}
+          {% if can_delete %}<a class="button button--ghost button--sm studio-danger-link" href="{% url 'studio_resource_delete' item.pk %}">{% studio_icon "trash" %}Eliminar</a>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% include "studio/partials/pagination.html" with label="Paginación de fotos y medios" %}
+  {% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <h3 class="empty-state__title">Sin fotos ni medios</h3>
+    <p>{% if query or tipo or estado != "todos" %}Prueba con otros filtros.{% elif can_add %}Sube el primer retrato, galería o portada.{% else %}Cuando se agreguen aparecerán aquí.{% endif %}</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

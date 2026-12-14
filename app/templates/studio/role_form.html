@@ -53,6 +53,13 @@
     <p class="field__help">«Editar» incluye ver. Para que alguien suba videos necesita además acceso al panel en su cuenta.</p>
   </section>
 
+  <section class="studio-card">
+    <h2 class="studio-card__title">SEO y metadatos</h2>
+    <p class="field__help">Consultar SEO es necesario para usar el módulo. Concede las otras capacidades por separado.</p>
+    {% for item in form.seo_matrix %}
+    <label class="studio-option"><input type="checkbox" name="{{ form.permisos.html_name }}" value="{{ item.perm.pk }}"{% if item.checked %} checked{% endif %}>{{ item.label }}</label>
+    {% endfor %}
+  </section>
   <div class="studio-form__actions">
     <a class="button button--ghost" href="{% url 'studio_roles' %}">Cancelar</a>
     <button class="button button--primary" type="submit">{% if role %}Guardar cambios{% else %}Crear rol{% endif %}</button>

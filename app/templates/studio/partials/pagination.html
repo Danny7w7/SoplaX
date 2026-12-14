@@ -1,11 +1,39 @@
+{% load soplax %}
 {% if page.has_other_pages %}
-<nav class="pagination studio-pagination" aria-label="{{ label|default:'Paginación' }}">
-  {% if page.has_previous %}
-  <a class="button button--secondary button--sm" href="{% querystring page=page.previous_page_number %}">Anterior</a>
-  {% endif %}
-  <span class="pagination__status">Página <strong>{{ page.number }}</strong> de {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}
-  <a class="button button--secondary button--sm" href="{% querystring page=page.next_page_number %}">Siguiente</a>
-  {% endif %}
+{% pager page as pages %}
+<nav class="pagination pagination--compact" aria-label="{{ label|default:'Paginación' }}">
+  <div class="pagination__bar">
+    {% if pages.previous_url %}
+    <a class="pagination__step" href="{{ pages.previous_url }}" rel="prev">
+      <svg class="pagination__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg>
+      <span class="pagination__step-label">Anterior</span>
+    </a>
+    {% else %}
+    <span class="pagination__step is-disabled" aria-hidden="true">
+      <svg class="pagination__icon" viewBox="0 0 24 24" focusable="false"><path d="m15 6-6 6 6 6"/></svg>
+      <span class="pagination__step-label">Anterior</span>
+    </span>
+    {% endif %}
+    <ol class="pagination__pages" role="list">
+      {% for item in pages.items %}
+      {% if item.gap %}
+      <li class="pagination__gap{% for screen in item.hidden_on %} is-hidden-{{ screen }}{% endfor %}" aria-hidden="true">…</li>
+      {% else %}
+      <li{% if item.hidden_on %} class="{% for screen in item.hidden_on %}is-hidden-{{ screen }}{% if not forloop.last %} {% endif %}{% endfor %}"{% endif %}><a class="pagination__page{% if item.current %} is-current{% endif %}" href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}><span class="visually-hidden">Página </span>{{ item.number }}</a></li>
+      {% endif %}
+      {% endfor %}
+    </ol>
+    {% if pages.next_url %}
+    <a class="pagination__step" href="{{ pages.next_url }}" rel="next">
+      <span class="pagination__step-label">Siguiente</span>
+      <svg class="pagination__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>
+    </a>
+    {% else %}
+    <span class="pagination__step is-disabled" aria-hidden="true">
+      <span class="pagination__step-label">Siguiente</span>
+      <svg class="pagination__icon" viewBox="0 0 24 24" focusable="false"><path d="m9 6 6 6-6 6"/></svg>
+    </span>
+    {% endif %}
+  </div>
 </nav>
 {% endif %}

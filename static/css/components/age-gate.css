@@ -70,6 +70,13 @@
     margin-block-start: var(--space-2);
   }
 
+  .age-gate__navigation {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
   @keyframes age-gate-in {
     from {
       opacity: 0;

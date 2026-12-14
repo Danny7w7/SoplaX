@@ -1,0 +1,68 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}Derechos · {{ video.nombre }}{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <a class="back-link" href="{% url 'studio_rights' %}"><span aria-hidden="true">←</span> Publicación y derechos</a>
+    <h1 class="studio-head__title">{{ video.nombre }}</h1>
+    <p class="studio-head__lead">
+      {% if is_public %}Este video es visible en el catálogo público.{% else %}Este video está fuera del catálogo hasta aprobar todos los requisitos.{% endif %}
+    </p>
+  </div>
+  <div class="studio-head__actions">
+    {% if can_edit_video %}
+    <a class="button button--secondary" href="{% url 'video_manager_edit' video.pk %}">{% studio_icon "edit" %}Editar video</a>
+    {% endif %}
+    {% if is_public %}
+    <a class="button button--ghost" href="{{ video.get_absolute_url }}">{% studio_icon "external" %}Ver público</a>
+    {% endif %}
+  </div>
+</header>
+
+<form class="studio-form form" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+  <div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+  {% endif %}
+
+  <div class="studio-form__grid">
+    <section class="studio-card" aria-labelledby="rights-check-title">
+      <h2 class="studio-card__title" id="rights-check-title">Decisión y verificaciones</h2>
+      {% include "studio/partials/field.html" with field=form.estado only %}
+      {% include "studio/partials/field.html" with field=form.distribucion only %}
+      {% include "studio/partials/field.html" with field=form.mayoria_edad only %}
+      {% include "studio/partials/field.html" with field=form.consentimiento only %}
+      {% include "studio/partials/field.html" with field=form.vence only %}
+    </section>
+
+    <section class="studio-card" aria-labelledby="rights-docs-title">
+      <h2 class="studio-card__title" id="rights-docs-title">Respaldo y notas</h2>
+      {% if form.referencia_privada %}
+      {% include "studio/partials/field.html" with field=form.referencia_privada only %}
+      {% endif %}
+      {% if form.evidencia %}
+      {% include "studio/partials/field.html" with field=form.evidencia only %}
+      {% endif %}
+      {% if can_download_evidence %}
+      <p>
+        <a class="button button--secondary button--sm" href="{% url 'studio_rights_evidence' rights.pk %}">Descargar PDF privado actual</a>
+      </p>
+      {% elif rights and rights.evidencia and not can_write %}
+      <p class="field__help">Hay un PDF privado adjunto (requiere permiso de edición para descargarlo).</p>
+      {% endif %}
+      {% include "studio/partials/field.html" with field=form.restricciones only %}
+      {% include "studio/partials/field.html" with field=form.motivo only %}
+    </section>
+  </div>
+
+  {% if can_write %}
+  <div class="studio-form__actions">
+    <a class="button button--ghost" href="{% url 'studio_rights' %}">Volver</a>
+    <button class="button button--primary" type="submit">Guardar revisión</button>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

@@ -1,23 +1,169 @@
 /* SoplaX — Paginación, chips, enlaces de navegación y etiquetas. */
 @layer components {
+  /* ---------- Paginación ----------
+     Barra de flechas y números en una sola línea a cualquier ancho.
+     Cada ancho recibe su propia ventana de páginas (app/pagination.py) mediante is-hidden-*. */
   .pagination {
+    --pager-size: 2.5rem;
+
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     justify-content: center;
-    gap: var(--space-3);
     margin-block-start: var(--space-12);
   }
 
-  .pagination__status {
+  .pagination--compact {
+    --pager-size: var(--control-height-sm);
+
+    margin-block-start: var(--space-6);
+  }
+
+  .pagination__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    inline-size: 100%;
+    max-inline-size: 46rem;
+  }
+
+  .pagination__pages {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .pagination__page,
+  .pagination__step {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--pager-size);
+    min-block-size: var(--pager-size);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .pagination__page {
     padding-inline: var(--space-2);
     color: var(--color-text-muted);
-    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
 
-  .pagination__status strong {
+  .pagination__page:hover {
+    background: var(--color-surface);
     color: var(--color-text);
+  }
+
+  .pagination__page.is-current {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  .pagination__step {
+    flex: none;
+    gap: var(--space-2);
+    padding-inline: 0;
+    border-color: var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .pagination__step:hover {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .pagination__step.is-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  .pagination__icon {
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Por debajo del escritorio las flechas quedan solas; el texto sigue nombrando el enlace. */
+  .pagination__step-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .pagination__gap {
+    min-inline-size: var(--space-5);
+    color: var(--color-text-muted);
+    text-align: center;
+    user-select: none;
+  }
+
+  @media (max-width: 25.99rem) {
+    .pagination .is-hidden-narrow {
+      display: none;
+    }
+  }
+
+  @media (min-width: 26rem) and (max-width: 47.99rem) {
+    .pagination .is-hidden-medium {
+      display: none;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .pagination {
+      --pager-size: var(--control-height);
+    }
+
+    .pagination--compact {
+      --pager-size: var(--control-height-sm);
+    }
+
+    .pagination .is-hidden-wide {
+      display: none;
+    }
+
+    .pagination__step {
+      padding-inline: var(--space-3) var(--space-4);
+    }
+
+    .pagination__step[rel="next"],
+    .pagination__step.is-disabled:last-child {
+      padding-inline: var(--space-4) var(--space-3);
+    }
+
+    .pagination__step-label {
+      position: static;
+      inline-size: auto;
+      block-size: auto;
+      overflow: visible;
+      clip-path: none;
+    }
   }
 
   .chips {
@@ -36,6 +182,126 @@
     background: var(--color-surface);
     color: var(--color-text);
     font-size: var(--text-sm);
+    transition:
+      border-color var(--duration-fast) var(--ease-standard),
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .chip:has(> .chip__link) {
+    padding: 0;
+  }
+
+  .chip:has(> .chip__link):hover {
+    border-color: var(--color-accent);
+    background: var(--color-surface-raised);
+  }
+
+  .chip__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--space-8);
+    padding: 0 var(--space-3);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .chip__link:hover {
+    color: var(--color-accent);
+  }
+
+  /* Control segmentado: pestañas o vistas excluyentes hechas con enlaces (funciona sin JavaScript). */
+  .segmented {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    max-width: 100%;
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  .segmented__item {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-height-sm);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .segmented__item:hover {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .segmented__item[aria-current] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  /* Variante discreta para opciones secundarias, como el orden: sin violeta de relleno. */
+  .segmented--quiet .segmented__item {
+    padding-inline: var(--space-3);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .segmented--quiet .segmented__item[aria-current] {
+    background: var(--color-surface-raised);
+    color: var(--color-accent);
+  }
+
+  .breadcrumbs {
+    min-width: 0;
+  }
+
+  .breadcrumbs__list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .breadcrumbs__item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .breadcrumbs__item + .breadcrumbs__item::before {
+    color: var(--color-border-strong);
+    content: "/";
+  }
+
+  .breadcrumbs__link {
+    color: var(--color-text-muted);
+    text-decoration: none;
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  .breadcrumbs__link:hover {
+    color: var(--color-accent);
+  }
+
+  .breadcrumbs__current {
+    color: var(--color-text);
+    overflow-wrap: anywhere;
   }
 
   .back-link {

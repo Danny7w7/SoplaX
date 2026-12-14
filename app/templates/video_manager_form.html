@@ -5,10 +5,14 @@
 {% block studio_styles %}
 <link rel="stylesheet" href="{% static 'css/pages/video-manager.css' %}">
 <link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+<link rel="stylesheet" href="{% static 'css/components/video-markers.css' %}">
+{% if seo_form %}<link rel="stylesheet" href="{% static 'css/pages/seo.css' %}">{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'js/choices.js' %}" defer></script>
 <script src="{% static 'js/video-upload.js' %}" defer></script>
+{% if markers %}<script src="{% static 'js/video-markers.js' %}" defer></script>{% endif %}
+{% if seo_form %}<script src="{% static 'js/seo-preview.js' %}" defer></script>{% endif %}
 {% endblock %}
 
 {% block studio_content %}
@@ -20,11 +24,12 @@
     <a class="back-link" href="{% url 'studio_dashboard' %}"><span aria-hidden="true">←</span> Resumen</a>
     {% endif %}
     <h1 class="studio-head__title">{% if is_editing %}Editar video{% else %}Subir video{% endif %}</h1>
-    <p class="studio-head__lead">{% if is_editing %}Actualiza los detalles, la clasificación o los archivos.{% else %}Completa los detalles y selecciona los archivos para publicar.{% endif %}</p>
+    <p class="studio-head__lead">{% if is_editing %}Actualiza los detalles, la clasificación o los archivos.{% else %}Completa los detalles y selecciona los archivos. La revisión de derechos habilita la publicación.{% endif %}</p>
   </div>
   {% if is_editing %}
   <div class="studio-head__actions">
-    <a class="button button--secondary" href="{{ managed_video.get_absolute_url }}">{% studio_icon "external" %}Ver video</a>
+    {% if rights_url %}<a class="button button--secondary" href="{{ rights_url }}">Derechos</a>{% endif %}
+    {% if es_publico %}<a class="button button--secondary" href="{{ managed_video.get_absolute_url }}">{% studio_icon "external" %}Ver video</a>{% endif %}
   </div>
   {% endif %}
 </header>
@@ -42,17 +47,22 @@
       <h2 class="studio-card__title" id="video-details-title">Detalles del video</h2>
       {% include "admin/video_upload_field.html" with field=form.nombre only %}
       {% include "admin/video_upload_field.html" with field=form.descripcion only %}
+      {% if form.nombre_es %}
+      {% include "admin/video_upload_field.html" with field=form.nombre_es only %}
+      {% include "admin/video_upload_field.html" with field=form.descripcion_es only %}
+      {% endif %}
       <div class="video-manager__premium">
         {% include "admin/video_upload_field.html" with field=form.es_premium only %}
       </div>
 
-      <details class="video-manager__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or not is_editing %} open{% endif %}>
-        <summary>Clasificación</summary>
+      <details class="video-manager__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or form.estudio.errors or form.fecha_estreno.errors or form.duracion_original_segundos.errors or not is_editing %} open{% endif %}>
+        <summary>Clasificación y estreno</summary>
         <div class="video-manager__classification-fields">
           <p class="field__help">
             ¿Falta una opción? Créala en
             <a href="{% url 'studio_catalog' 'categorias' %}">Categorías</a>,
             <a href="{% url 'studio_catalog' 'actores' %}">Actores</a>,
+            <a href="{% url 'studio_studios' %}">Estudios</a>,
             <a href="{% url 'studio_catalog' 'idiomas' %}">Idiomas</a> o
             <a href="{% url 'studio_catalog' 'posturas' %}">Posturas</a>.
             <span data-choices-hint>Mantén pulsada Ctrl (⌘ en Mac) para elegir varias.</span>
@@ -61,8 +71,12 @@
           {% include "admin/video_upload_field.html" with field=form.categorias only %}
           {% include "admin/video_upload_field.html" with field=form.actores only %}
           {% include "admin/video_upload_field.html" with field=form.posturas only %}
+          {% include "admin/video_upload_field.html" with field=form.estudio only %}
+          {% include "admin/video_upload_field.html" with field=form.fecha_estreno only %}
+          {% include "admin/video_upload_field.html" with field=form.duracion_original_segundos only %}
         </div>
       </details>
+      {% include "partials/video_markers.html" %}
     </section>
 
     <section class="studio-card" aria-labelledby="video-assets-title">
@@ -74,6 +88,7 @@
         {% endif %}
         <div>
           <p class="video-manager__current-label">Archivos actuales</p>
+          {% if sfw_active %}<p class="field__help">Desactiva SFW para abrir los archivos originales.</p>{% else %}
           {% if managed_video.video %}<a href="{{ managed_video.video.url }}" target="_blank" rel="noopener">Abrir video actual</a>{% endif %}
           {% if managed_video.miniatura %}
           <div class="video-manager__asset-links">
@@ -81,6 +96,7 @@
             <a href="{% url 'video_manager_thumbnail_download' managed_video.pk %}">Descargar miniatura</a>
           </div>
           <span class="video-manager__current-name">{{ managed_video.miniatura.name|cut:"upload/Miniaturas/" }}</span>
+          {% endif %}
           {% endif %}
         </div>
       </div>
@@ -91,6 +107,23 @@
   </div>
 
   {% include "partials/upload_progress.html" %}
+  {% include "partials/video_metadata_links.html" %}
+  {% if seo_form %}
+  <details class="studio-card" data-seo-editor data-seo-mode="override" data-seo-entity="video" data-seo-key="{{ managed_video.pk }}" data-seo-prefix="seo" data-seo-preview-url="{% url 'studio_seo_preview' %}"{% if seo_form.errors %} open{% endif %}>
+    <summary>SEO y metadatos</summary>
+    <p class="field__help">Cada campo vacío hereda su valor. Se guarda junto con el video, dentro de la misma transacción.</p>
+    {{ seo_form.revision }}
+    {% if seo_form.non_field_errors %}<div class="form-alert" role="alert">{{ seo_form.non_field_errors }}</div>{% endif %}
+    {% for field in seo_form.visible_fields %}
+      {% if field.name|slice:"-3:" != "_es" %}{% include "studio/partials/field.html" with field=field only %}{% endif %}
+    {% endfor %}
+    <h3 class="studio-card__title">Versión en español (/es/)</h3>
+    {% for field in seo_form.visible_fields %}
+      {% if field.name|slice:"-3:" == "_es" %}{% include "studio/partials/field.html" with field=field only %}{% endif %}
+    {% endfor %}
+    {% include "studio/seo/preview.html" %}
+  </details>
+  {% endif %}
 
   <div class="studio-form__actions">
     {% if can_view_videos %}
@@ -98,7 +131,7 @@
     {% else %}
     <a class="button button--ghost" href="{% url 'studio_dashboard' %}">Cancelar</a>
     {% endif %}
-    <button class="button button--primary" type="submit">{% if is_editing %}Guardar cambios{% else %}Publicar video{% endif %}</button>
+    <button class="button button--primary" type="submit">{% if is_editing %}Guardar cambios{% else %}Guardar para revisión{% endif %}</button>
   </div>
 </form>
 {% endblock %}

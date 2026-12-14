@@ -1,0 +1,70 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}Avanzado{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <p class="eyebrow">Equipo y sistema</p>
+    <h1 class="studio-head__title">Herramientas avanzadas</h1>
+    <p class="studio-head__lead">Utilidades técnicas, fuentes externas e integraciones que no necesitas en el día a día.</p>
+  </div>
+</header>
+
+{% if can_import_theporndb %}
+<section class="studio-card" aria-labelledby="tpdb-title">
+  <header class="studio-card__head">
+    <h2 class="studio-card__title" id="tpdb-title">Integración con ThePornDB</h2>
+    {% if theporndb_configured %}
+    <span class="studio-badge studio-badge--accent">Token configurado</span>
+    {% else %}
+    <span class="studio-badge studio-badge--warning">Sin token configurado</span>
+    {% endif %}
+  </header>
+  <p class="studio-head__lead">
+    {% if theporndb_configured %}
+      Puedes simular e importar metadatos de escenas desde ThePornDB sin sobrescribir datos locales.
+    {% else %}
+      Para consultar ThePornDB define <code>THEPORNDB_API_TOKEN</code> en el entorno del servidor. Sin ese token las consultas devolverán error.
+    {% endif %}
+  </p>
+  <div class="studio-quick">
+    <a class="button button--secondary" href="{{ theporndb_url }}">{% studio_icon "external" %}Importar escena desde ThePornDB</a>
+  </div>
+</section>
+{% endif %}
+
+{% if external_tools %}
+<section class="studio-section" aria-labelledby="external-title">
+  <h2 class="studio-section__title" id="external-title">Fuentes externas y datos técnicos</h2>
+  <div class="studio-tool-grid">
+    {% for tool in external_tools %}
+    <a class="studio-stat studio-tool" href="{{ tool.url }}">
+      <div class="studio-card__head">
+        <span class="studio-stat__label">{{ tool.label }}</span>
+        <strong class="studio-badge">{{ tool.count|miles }}</strong>
+      </div>
+      <span class="studio-stat__hint">{{ tool.description }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if missing_duration or user.is_superuser %}
+<section class="studio-card" aria-labelledby="system-title">
+  <h2 class="studio-card__title" id="system-title">Sistema y mantenimiento</h2>
+  {% if missing_duration %}
+  <p class="studio-card__note">{% studio_icon "alert" %}{{ missing_duration|miles }} video{{ missing_duration|pluralize }} sin duración medida. Ejecuta <code>completar_duraciones_videos</code> en el servidor para calcularla.</p>
+  {% endif %}
+  {% if user.is_superuser %}
+  <p class="studio-head__lead">El panel técnico de Django sigue disponible para operaciones de bajo nivel o inspección directa de tablas.</p>
+  <div class="studio-quick">
+    <a class="button button--secondary" href="{% url 'admin:index' %}">{% studio_icon "external" %}Abrir administración técnica de Django</a>
+    <a class="button button--ghost" href="{% url 'studio_api_credentials' %}">{% studio_icon "key" %}Credenciales de API</a>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

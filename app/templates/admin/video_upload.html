@@ -5,8 +5,12 @@
 {% block styles %}
 <link rel="stylesheet" href="{% static 'css/pages/video-upload.css' %}">
 <link rel="stylesheet" href="{% static 'css/components/upload-progress.css' %}">
+<link rel="stylesheet" href="{% static 'css/components/video-markers.css' %}">
 {% endblock %}
-{% block scripts %}<script src="{% static 'js/video-upload.js' %}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/video-upload.js' %}" defer></script>
+{% if markers %}<script src="{% static 'js/video-markers.js' %}" defer></script>{% endif %}
+{% endblock %}
 {% block header %}{% include "partials/header_minimal.html" %}{% endblock %}
 {% block age_gate %}{% endblock %}
 
@@ -26,7 +30,7 @@
     {% if form.errors %}
     <div class="form-alert" role="alert">
       {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
-      <p>Vuelve a seleccionar los archivos antes de publicar.</p>
+      <p>Vuelve a seleccionar los archivos para guardar el video.</p>
     </div>
     {% endif %}
     <div class="video-upload__grid">
@@ -38,15 +42,19 @@
           {% include "admin/video_upload_field.html" with field=form.es_premium only %}
         </div>
 
-        <details class="video-upload__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors %} open{% endif %}>
-          <summary>Clasificación (opcional)</summary>
+        <details class="video-upload__classification"{% if form.idioma.errors or form.categorias.errors or form.actores.errors or form.posturas.errors or form.estudio.errors or form.fecha_estreno.errors or form.duracion_original_segundos.errors %} open{% endif %}>
+          <summary>Clasificación y estreno (opcional)</summary>
           <div class="video-upload__classification-fields">
             {% include "admin/video_upload_field.html" with field=form.idioma only %}
             {% include "admin/video_upload_field.html" with field=form.categorias only %}
             {% include "admin/video_upload_field.html" with field=form.actores only %}
             {% include "admin/video_upload_field.html" with field=form.posturas only %}
+            {% include "admin/video_upload_field.html" with field=form.estudio only %}
+            {% include "admin/video_upload_field.html" with field=form.fecha_estreno only %}
+            {% include "admin/video_upload_field.html" with field=form.duracion_original_segundos only %}
           </div>
         </details>
+        {% include "partials/video_markers.html" %}
       </section>
 
       <section class="video-upload__card" aria-labelledby="upload-files">
@@ -66,8 +74,8 @@
     {% include "partials/upload_progress.html" %}
 
     <div class="video-upload__actions">
-      <p>El video aparecerá en el catálogo al publicarlo.</p>
-      <button class="button button--primary button--lg" type="submit" name="_publish" value="1">Publicar video</button>
+      <p>La revisión de derechos habilita la publicación del video.</p>
+      <button class="button button--primary button--lg" type="submit" name="_publish" value="1">Guardar para revisión</button>
     </div>
   </form>
 </div>

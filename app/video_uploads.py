@@ -8,8 +8,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile, UploadedFile
 from django.http import JsonResponse
 from PIL import Image, ImageOps
 
-from .models import Videos
+from .models import DerechosVideo, EstadoRevision, Videos
 from .video_durations import VideoDurationError, read_uploaded_video_duration
+from .video_markers import guardar_marcadores
+from .video_previews import queue_video_preview
 
 
 logger = logging.getLogger(__name__)
@@ -25,6 +27,13 @@ THUMBNAIL_SIZE = (960, 540)
 WEBP_QUALITY = 82
 
 
+def iniciar_revision_derechos(video, *, using):
+    DerechosVideo.objects.using(using).update_or_create(video=video, defaults={
+        "estado": EstadoRevision.PENDIENTE, "distribucion": False,
+        "mayoria_edad": False, "consentimiento": False,
+    })
+
+
 def wants_upload_json(request):
     """Negotiate progress-enhanced uploads without changing ordinary form posts."""
     return (
@@ -33,8 +42,22 @@ def wants_upload_json(request):
     )
 
 
-def upload_error_response(form):
-    response = JsonResponse({"ok": False, "errors": form.errors.get_json_data()}, status=422)
+def upload_errors(form, *, additional_forms=(), markers=None):
+    errors = form.errors.get_json_data()
+    if markers is not None and markers.is_bound:
+        if markers.non_form_errors():
+            errors.setdefault("__all__", []).extend(markers.non_form_errors().get_json_data())
+        additional_forms = (*additional_forms, *(row for row in markers.forms if not row.cleaned_data.get("DELETE")))
+    for additional in additional_forms:
+        for name, messages in additional.errors.get_json_data().items():
+            key = additional.add_prefix(name) if name != "__all__" else name
+            errors.setdefault(key, []).extend(messages)
+    return errors
+
+
+def upload_error_response(form, *, additional_forms=(), markers=None):
+    errors = upload_errors(form, additional_forms=additional_forms, markers=markers)
+    response = JsonResponse({"ok": False, "errors": errors}, status=422)
     response["Cache-Control"] = "no-store"
     return response
 
@@ -43,6 +66,16 @@ def upload_success_response(redirect_url):
     response = JsonResponse({"ok": True, "redirect_url": redirect_url})
     response["Cache-Control"] = "no-store"
     return response
+
+
+def guardar_video_cargado(form, marcadores, *, using):
+    video = form.instance
+    video.visitas = 0
+    video.save(using=using)
+    form.save_m2m()
+    guardar_marcadores(marcadores, video)
+    iniciar_revision_derechos(video, using=using)
+    queue_video_preview(video, using=using)
 
 
 def upload_widget(accept, limit_mib):
@@ -61,6 +94,12 @@ class VideoFileForm(forms.ModelForm):
         fields = "__all__"
         widgets = {"miniatura": upload_widget(THUMBNAIL_ACCEPT, THUMBNAIL_LIMIT_MIB)}
         help_texts = {"miniatura": THUMBNAIL_HELP}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        name = "duracion_original_segundos"
+        if self.is_bound and self.instance.pk and name in self.fields and self.add_prefix(name) not in self.data:
+            self.fields[name].disabled = True
 
     def clean_video(self):
         video = self.cleaned_data["video"]
@@ -110,6 +149,9 @@ class VideoUploadForm(VideoFileForm):
             "categorias",
             "actores",
             "posturas",
+            "estudio",
+            "fecha_estreno",
+            "duracion_original_segundos",
         )
         labels = {"nombre": "Título", "descripcion": "Descripción", "es_premium": "Contenido premium"}
         help_texts = {
@@ -122,6 +164,9 @@ class VideoUploadForm(VideoFileForm):
             "categorias": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
             "actores": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
             "posturas": forms.SelectMultiple(attrs={"class": "input", "size": 4}),
+            "estudio": forms.Select(attrs={"class": "input"}),
+            "fecha_estreno": forms.DateInput(attrs={"class": "input", "type": "date"}, format="%Y-%m-%d"),
+            "duracion_original_segundos": forms.NumberInput(attrs={"class": "input"}),
         }
 
 
@@ -140,6 +185,20 @@ class VideoManagementForm(VideoUploadForm):
         help_text=f"{THUMBNAIL_HELP} Déjala vacía para conservar la actual.",
         widget=upload_widget(THUMBNAIL_ACCEPT, THUMBNAIL_LIMIT_MIB),
     )
+
+    class Meta(VideoUploadForm.Meta):
+        fields = (*VideoUploadForm.Meta.fields[:2], "nombre_es", "descripcion_es", *VideoUploadForm.Meta.fields[2:])
+        labels = {**VideoUploadForm.Meta.labels, "nombre_es": "Título en español", "descripcion_es": "Descripción en español"}
+        help_texts = {
+            **VideoUploadForm.Meta.help_texts,
+            "nombre_es": "Se muestra en /es/. Vacío: se usa el título en inglés.",
+            "descripcion_es": "Se muestra en /es/. Vacía: se usa la descripción en inglés.",
+        }
+        widgets = {
+            **VideoUploadForm.Meta.widgets,
+            "nombre_es": forms.TextInput(attrs={"autocomplete": "off"}),
+            "descripcion_es": forms.Textarea(attrs={"class": "input", "rows": 5}),
+        }
 
     def clean_miniatura(self):
         upload = self.files.get(self.add_prefix("miniatura"))

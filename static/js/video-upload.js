@@ -159,6 +159,8 @@
             errorList.append(item);
           });
           if (input && typeof input.setCustomValidity === "function") {
+            const section = input.closest?.("details");
+            if (section) section.open = true;
             input.setAttribute("aria-invalid", "true");
             input.setAttribute("data-upload-invalid", "");
             input.setCustomValidity(issues.map((issue) => issue.message).join(" "));

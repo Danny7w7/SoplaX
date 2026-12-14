@@ -1,0 +1,16 @@
+{% load i18n %}
+{% if breadcrumbs %}
+<nav class="breadcrumbs" aria-label="{% translate 'Breadcrumb' %}">
+  <ol class="breadcrumbs__list">
+    {% for label, url in breadcrumbs %}
+      <li class="breadcrumbs__item">
+        {% if forloop.last %}
+          <span class="breadcrumbs__current" aria-current="page">{{ label }}</span>
+        {% else %}
+          <a class="breadcrumbs__link" href="{{ url }}">{{ label }}</a>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ol>
+</nav>
+{% endif %}

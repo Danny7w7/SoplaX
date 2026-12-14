@@ -5,7 +5,6 @@
   if (!guard) return;
 
   const config = guard.dataset;
-  const isGate = config.accessMode === "gate";
   const checkAdvertising = config.accessCheck === "true";
   const checkDevtools = config.accessDevtools === "true";
   const retry = guard.querySelector("[data-access-retry]");
@@ -13,12 +12,9 @@
   const message = guard.querySelector("[data-access-message]");
   const instructions = guard.querySelector("[data-access-instructions]");
   const hint = guard.querySelector("[data-access-hint]");
-  const serviceNote = guard.querySelector("[data-access-service-note]");
   const help = guard.querySelector("[data-access-help]");
-  const csrf = guard.querySelector('[name="csrfmiddlewaretoken"]')?.value;
   let running = false;
   let blocked = false;
-  let advertisingReady = !checkAdvertising;
   let devtoolsReady = !checkDevtools;
   let redirected = false;
   let lastCheck = 0;
@@ -30,7 +26,13 @@
   let consoleProbeRows;
   let devtoolsPoll;
   let monitorPoll;
-  let grantRevocations = Promise.resolve();
+  let startupChecks = [];
+  let adObserver;
+  let adRecheckTimer;
+  let recheckRequested = false;
+  let pageActive = true;
+  let previousFocus;
+  const inertByGuard = new Set();
 
   function stopMedia() {
     document.documentElement.dataset.accessBlocked = "true";
@@ -48,11 +50,7 @@
   }
 
   function releaseMedia() {
-    if (isGate || blocked || redirected || !advertisingReady || !devtoolsReady) return;
-    document.querySelectorAll("[data-guarded-poster]").forEach((media) => {
-      media.setAttribute("poster", media.dataset.guardedPoster);
-      delete media.dataset.guardedPoster;
-    });
+    if (blocked || redirected || !devtoolsReady) return;
     const players = new Set();
     document.querySelectorAll("[data-guarded-src]").forEach((source) => {
       source.setAttribute("src", source.dataset.guardedSrc);
@@ -67,46 +65,52 @@
     });
   }
 
-  function showState(state) {
-    const states = {
-      checking: ["Comprobando el acceso", "Un momento, estamos preparando tu visita."],
-      blocked: ["¿Nos echas una patita?", "La publicidad nos ayuda a pagar los servidores y el dominio para que SoplaX siga disponible para ti."],
-      advertising: ["¿Nos echas una patita?", "La publicidad nos ayuda a pagar los servidores y el dominio para que SoplaX siga disponible para ti."],
-      unavailable: ["No pudimos comprobar el acceso", "Comprueba tu conexión y vuelve a intentarlo. Un fallo de red no significa que estés usando un bloqueador."],
-      expired: ["Actualiza la comprobación", "La comprobación caducó. Recarga la página para volver a intentarlo."],
-      cookies: ["Permite las cookies del sitio", "El navegador no conservó la comprobación. Permite las cookies de SoplaX y vuelve a intentarlo."],
-    };
-    [title.textContent, message.textContent] = states[state];
-    guard.dataset.accessState = state;
-    instructions.hidden = state !== "blocked" && state !== "advertising";
-    if (help) help.hidden = instructions.hidden;
-    if (serviceNote) serviceNote.hidden = state !== "advertising";
-    retry.hidden = state === "checking";
-    retry.disabled = state === "checking";
-    hint.hidden = state === "blocked" || state === "advertising";
-    retry.textContent = state === "expired" ? "Recargar comprobación" :
-      state === "blocked" || state === "advertising" ? "Ya permití los anuncios" : "Volver a comprobar";
-    retry.dataset.reload = state === "expired" ? "true" : "false";
-  }
-
-  function blockPage(state) {
-    if (!isGate && !blocked) {
+  function blockPage() {
+    if (!blocked) {
       blocked = true;
-      stopMedia();
-      // An open age dialog must not appear above the access restriction.
-      const ageGate = document.getElementById("age-gate");
-      if (ageGate?.open) {
-        ageGate.remove();
-      }
+      previousFocus = document.activeElement;
+      document.documentElement.dataset.accessBlocked = "true";
+      // Pause playback without deleting catalog, media, ad frames or URLs.
+      document.querySelectorAll("video, audio").forEach((media) => media.pause());
+      // Keep the age dialog open underneath; closing this modal restores it.
       if (typeof guard.showModal === "function") {
         guard.showModal();
       } else {
         guard.setAttribute("open", "");
-        document.querySelector(".site-main")?.setAttribute("inert", "");
+        for (const element of document.body.children) {
+          if (element !== guard && !element.hasAttribute("inert")) {
+            element.setAttribute("inert", "");
+            inertByGuard.add(element);
+          }
+        }
       }
     }
-    showState(state);
+    title.textContent = config.blockedTitle || "Can you lend us a paw?";
+    message.textContent = config.blockedMessage || "Advertising helps cover the server and domain costs that keep SoplaX available.";
+    instructions.hidden = false;
+    if (help) help.hidden = false;
+    hint.hidden = true;
+    retry.hidden = false;
+    retry.textContent = config.blockedRetry || "I have allowed ads";
     retry.focus({ preventScroll: true });
+  }
+
+  function setDetectionState(state) {
+    guard.dataset.accessState = state;
+    if (state === "detected") {
+      blockPage();
+      return;
+    }
+    const wasBlocked = blocked;
+    delete guard.dataset.accessEvidence;
+    blocked = false;
+    document.documentElement.dataset.accessBlocked = "false";
+    if (guard.open && typeof guard.close === "function") guard.close();
+    else guard.removeAttribute("open");
+    inertByGuard.forEach((element) => element.removeAttribute("inert"));
+    inertByGuard.clear();
+    if (wasBlocked && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    releaseMedia();
   }
 
   function loadProbe(url, eventName) {
@@ -135,162 +139,168 @@
     });
   }
 
-  async function checkAdvertisingNetwork() {
-    if (!config.accessNetworkUrl) return "allowed";
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 4000);
-    try {
-      // A resolved opaque response (even HTTP 403/405) proves reachability.
-      // Reading .ok would mistake its deliberately hidden status for a block.
-      await fetch(config.accessNetworkUrl, {
-        method: "HEAD",
-        mode: "no-cors",
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        // Fetch forbids no-cors with any redirect mode other than follow.
-        redirect: "follow",
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      return "allowed";
-    } catch (_) {
-      if (!navigator.onLine || controller.signal.aborted) return "unavailable";
-      const control = await loadProbe(config.accessControlUrl, "soplax:access-control");
-      // Browsers hide whether a network error came from an extension, DNS or
-      // the advertiser. Restrict access but describe that uncertainty honestly.
-      return control === "ok" ? "advertising" : "unavailable";
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }
-
   async function detectBlocker() {
-    if (!navigator.onLine) return "unavailable";
-    const bait = document.createElement("div");
     const control = document.createElement("div");
-    bait.className = "access-probe adsbox ad-banner adsbygoogle ad-placement text-ad pub_300x250";
     control.className = "access-probe";
-    bait.setAttribute("aria-hidden", "true");
     control.setAttribute("aria-hidden", "true");
-    document.body.append(bait, control);
-    // Two paints allow cosmetic rules to be applied without a busy loop.
-    await new Promise((resolve) => window.setTimeout(resolve, 120));
+    const baits = [
+      ["div", "ad-banner", "adsbox ad-banner ad-placement text-ad pub_300x250"],
+      ["ins", "", "adsbygoogle"],
+      ["div", "ad_container", "ad-unit ad-container banner-ad advertisement"],
+    ].map(([tag, id, classes]) => {
+      const bait = document.createElement(tag);
+      bait.className = `access-probe ${classes}`;
+      if (id) bait.id = id;
+      bait.setAttribute("aria-hidden", "true");
+      return bait;
+    });
+    document.body.append(...baits, control);
     const invisible = (element) => {
       const style = window.getComputedStyle(element);
       const rect = element.getBoundingClientRect();
       return style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0 || !rect.width || !rect.height;
     };
-    const cosmeticBlocked = !invisible(control) && invisible(bait);
-    bait.remove();
-    control.remove();
-    if (cosmeticBlocked) return "blocked";
-    const adProbe = await loadProbe(config.accessProbeUrl, "soplax:advertisement-probe");
-    if (adProbe === "ok") return checkAdvertisingNetwork();
-    if (!navigator.onLine || adProbe === "timeout") return "unavailable";
-    const neutralProbe = await loadProbe(config.accessControlUrl, "soplax:access-control");
-    return neutralProbe === "ok" ? "blocked" : "unavailable";
+    let controlInvisible;
+    let cosmeticBlocked;
+    try {
+      // Require the same positive signal in two samples, allowing late
+      // cosmetic rules to settle without mistaking a layout change for a filter.
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+      controlInvisible = invisible(control);
+      const hiddenBaits = baits.filter((bait) => !controlInvisible && invisible(bait));
+      const hiddenFrames = hiddenAdFrames();
+      if (hiddenBaits.length || hiddenFrames.length) {
+        await new Promise((resolve) => window.setTimeout(resolve, 120));
+        controlInvisible = invisible(control);
+        cosmeticBlocked = (!controlInvisible && hiddenBaits.some(invisible)) ||
+          hiddenAdFrames().some((frame) => hiddenFrames.includes(frame));
+      }
+    } finally {
+      baits.forEach((bait) => bait.remove());
+      control.remove();
+    }
+    if (cosmeticBlocked) {
+      guard.dataset.accessEvidence = "cosmetic";
+      return "detected";
+    }
+    if (controlInvisible || !navigator.onLine) return "pending";
+    let adProbe = await loadProbe(config.accessProbeUrl, "soplax:advertisement-probe");
+    if (adProbe === "error" && navigator.onLine) {
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+      adProbe = await loadProbe(config.accessProbeUrl, "soplax:advertisement-probe");
+    }
+    const lateFrames = hiddenAdFrames();
+    if (lateFrames.length) {
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+      if (hiddenAdFrames().some((frame) => lateFrames.includes(frame))) {
+        guard.dataset.accessEvidence = "cosmetic";
+        return "detected";
+      }
+    }
+    // Script errors/timeouts cannot distinguish filters from DNS, connection
+    // failures or missing files. Provider availability/ad fill is not evidence.
+    if (adProbe !== "ok" || !navigator.onLine || !pageActive) return "pending";
+    return detectSelectiveNetworkBlocking();
   }
 
-  async function verify(allowed) {
+  async function probeConnection(url) {
+    const target = new URL(url, window.location.href);
+    const external = target.origin !== new URL(window.location.href).origin;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 6000);
+    let policyBlocked = false;
+    const onPolicyViolation = (event) => {
+      if (event.effectiveDirective === "connect-src" && event.blockedURI && target.href.startsWith(event.blockedURI)) {
+        policyBlocked = true;
+      }
+    };
+    document.addEventListener("securitypolicyviolation", onPolicyViolation);
+    const timer = window.setTimeout(() => controller.abort(), 3500);
     try {
-      return await fetch(config.accessVerifyUrl, {
-        method: "POST",
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
-        body: JSON.stringify({ challenge: config.accessChallenge, allowed }),
-        signal: controller.signal,
+      const response = await fetch(target.href, {
+        method: "HEAD", mode: external ? "no-cors" : "same-origin", credentials: "omit",
+        referrerPolicy: "no-referrer", redirect: "follow", cache: "no-store", signal: controller.signal,
       });
+      // Opaque HTTP responses (including 403/404/503) prove reachability.
+      return external || response.ok ? "ok" : "error";
+    } catch (_) {
+      // CSP reports are dispatched asynchronously after a rejected fetch.
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      if (policyBlocked) return "policy";
+      return controller.signal.aborted ? "timeout" : "error";
     } finally {
       window.clearTimeout(timer);
+      document.removeEventListener("securitypolicyviolation", onPolicyViolation);
     }
   }
 
-  function recentlyPassed() {
-    // Avoid infinite reloads when cookies are disabled. This is only a loop
-    // guard; sessionStorage never substitutes for the signed HttpOnly grant.
-    if (new URL(window.location.href).searchParams.has("__access_checked")) return true;
-    try {
-      const previous = Number(sessionStorage.getItem("soplax-access-reload"));
-      const elapsed = Date.now() - previous;
-      return previous > 0 && elapsed >= 0 && elapsed < 15000;
-    } catch (_) {
-      return false;
+  async function detectSelectiveNetworkBlocking() {
+    const advertising = (config.accessNetworkUrls || "").trim().split(/\s+/).filter(Boolean);
+    const controls = (config.accessNetworkControls || "").trim().split(/\s+/).filter(Boolean);
+    if (advertising.length !== 2 || controls.length !== 2 || !config.accessControlUrl) return "pending";
+    const all = (results, state) => results.every((result) => result === state);
+    const checkControls = () => Promise.all([config.accessControlUrl, ...controls].map(probeConnection));
+    const first = await Promise.all(advertising.map(probeConnection));
+    if (!navigator.onLine || !pageActive) return "pending";
+    if (all(first, "ok")) return "not-detected";
+    if (!all(first, "error") || !all(await checkControls(), "ok")) return "pending";
+    if (!navigator.onLine || !pageActive) return "pending";
+    await new Promise((resolve) => window.setTimeout(resolve, 120));
+    const [second, confirmationControls] = await Promise.all([
+      Promise.all(advertising.map(probeConnection)), checkControls(),
+    ]);
+    if (!navigator.onLine || !pageActive || !all(confirmationControls, "ok")) return "pending";
+    if (all(second, "error")) {
+      // Explicitly authorized heuristic: two advertisers fail in both rounds,
+      // while local and independent external controls succeed in both rounds.
+      guard.dataset.accessEvidence = "selective-network";
+      return "detected";
     }
+    return all(second, "ok") ? "not-detected" : "pending";
   }
 
-  function rememberReload() {
-    try { sessionStorage.setItem("soplax-access-reload", String(Date.now())); } catch (_) { /* Storage can be disabled. */ }
+  function hiddenAdFrames() {
+    const hiddenByStyle = (element) => {
+      const style = window.getComputedStyle(element);
+      return style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0;
+    };
+    return Array.from(document.querySelectorAll("[data-ad-url] .ad-slot__frame")).filter((frame) => {
+      const host = frame.parentElement;
+      const rect = host.getBoundingClientRect();
+      // Opera can hide the real iframe while allowing generic DIV/script bait.
+      // Our ad loader never hides frames after network errors or empty fill.
+      // Ignore responsive slots with no visible host and absent/unloaded ads.
+      return rect.width > 0 && rect.height > 0 && !hiddenByStyle(host) && hiddenByStyle(frame);
+    });
   }
 
-  function forgetReload() {
-    try { sessionStorage.removeItem("soplax-access-reload"); } catch (_) { /* Storage can be disabled. */ }
+  function queueAdCheck() {
+    if (!pageActive || redirected) return;
+    window.clearTimeout(adRecheckTimer);
+    adRecheckTimer = window.setTimeout(() => {
+      if (running) recheckRequested = true;
+      else checkAccess();
+    }, 120);
   }
 
-  function reloadAfterGrant() {
-    redirected = true;
-    rememberReload();
-    const destination = new URL(window.location.href);
-    // The URL marker also prevents loops when both cookies and storage are
-    // disabled. It carries no grant and is removed after successful entry.
-    destination.searchParams.set("__access_checked", "1");
-    window.location.replace(destination.href);
-  }
-
-  function clearReloadMarker() {
-    const current = new URL(window.location.href);
-    if (current.searchParams.has("__access_checked")) {
-      current.searchParams.delete("__access_checked");
-      window.history.replaceState(window.history.state, "", current.href);
-    }
-  }
-
-  async function checkAccess(manual = false) {
-    if (!checkAdvertising || running || redirected || document.hidden) return;
+  async function checkAccess() {
+    if (!checkAdvertising || running || redirected || document.hidden || !pageActive) return;
     running = true;
     lastCheck = Date.now();
-    if (isGate || blocked) showState("checking");
+    retry.disabled = true;
+    guard.setAttribute("aria-busy", "true");
     try {
       const result = await detectBlocker();
-      if (redirected) return;
-      if (result === "blocked" || result === "advertising") {
-        advertisingReady = false;
-        blockPage(result);
-        // Revoke the cached grant when the page first detects a blocker.
-        // A later successful retry reloads the complete page and its media.
-        grantRevocations = grantRevocations.then(() => verify(false)).catch(() => {});
-      } else if (result === "unavailable") {
-        advertisingReady = false;
-        // Fail closed while the check is unavailable, with a network message
-        // rather than incorrectly claiming that a blocker was detected.
-        blockPage("unavailable");
-      } else if (isGate || blocked) {
-        if (isGate && !manual && recentlyPassed()) {
-          blockPage("cookies");
-          return;
-        }
-        // A delayed delete-cookie response must never erase a newer grant.
-        await grantRevocations;
-        const response = await verify(true);
-        if (!response.ok) {
-          blockPage(response.status === 400 ? "expired" : "unavailable");
-          return;
-        }
-        reloadAfterGrant();
-      } else {
-        advertisingReady = true;
-        forgetReload();
-        clearReloadMarker();
-        releaseMedia();
-      }
+      if (!redirected && pageActive) setDetectionState(result);
     } catch (_) {
-      advertisingReady = false;
-      blockPage("unavailable");
+      if (!redirected && pageActive) setDetectionState("pending");
     } finally {
       running = false;
       retry.disabled = false;
+      guard.removeAttribute("aria-busy");
+      if (recheckRequested) {
+        recheckRequested = false;
+        queueAdCheck();
+      }
     }
   }
 
@@ -337,8 +347,17 @@
     }
   }
 
+  function isHeadlessCrawler() {
+    return Boolean(navigator.webdriver) || window.outerWidth === 0 || window.outerHeight === 0;
+  }
+
   function inspectDevtools() {
     if (!checkDevtools || redirected || document.hidden) return;
+    if (isHeadlessCrawler()) {
+      devtoolsReady = true;
+      releaseMedia();
+      return;
+    }
     inspectConsole();
     if (consoleSamples >= 2) {
       redirectForDevtools();
@@ -373,43 +392,43 @@
     }
   }
 
-  if (isGate && guard.tagName === "DIALOG" && typeof guard.showModal === "function") {
-    guard.removeAttribute("open");
-    guard.showModal();
-  }
   guard.addEventListener("cancel", (event) => event.preventDefault());
-  retry.addEventListener("click", () => {
-    if (retry.dataset.reload === "true") {
-      window.location.reload();
-      return;
-    }
-    forgetReload();
-    clearReloadMarker();
-    checkAccess(true);
-  });
+  retry.addEventListener("click", () => checkAccess());
+  // A programmatic/autoplay request must not resume media behind the modal.
+  document.addEventListener("play", (event) => {
+    if (blocked && typeof event.target.pause === "function") event.target.pause();
+  }, true);
 
   function startMonitors() {
     window.clearInterval(devtoolsPoll);
     window.clearInterval(monitorPoll);
+    startupChecks.forEach((timer) => window.clearTimeout(timer));
+    startupChecks = [];
+    adObserver?.disconnect();
     if (checkDevtools) devtoolsPoll = window.setInterval(inspectDevtools, 400);
-    if (checkAdvertising && !isGate) monitorPoll = window.setInterval(checkAccess, 60000);
+    if (checkAdvertising) {
+      monitorPoll = window.setInterval(checkAccess, 60000);
+      // Bounded follow-ups catch filters injected after the first paint.
+      startupChecks = [1000, 3000].map((delay) => window.setTimeout(() => checkAccess(), delay));
+    }
+    if (checkAdvertising && typeof MutationObserver === "function") {
+      adObserver = new MutationObserver(queueAdCheck);
+      document.querySelectorAll("[data-ad-url]").forEach((host) => adObserver.observe(host, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"],
+      }));
+    }
   }
 
   if (checkDevtools) {
     inspectDevtools();
     window.addEventListener("resize", inspectDevtools, { passive: true });
   }
+  // Defer advertising detection until after the initial render has painted.
+  releaseMedia();
   if (checkAdvertising) {
-    checkAccess();
-    // Cosmetic/script probes are static files. No recurring application/DB
-    // requests are made while the browser remains allowed.
+    window.requestAnimationFrame(() => window.setTimeout(() => checkAccess(), 0));
     window.addEventListener("online", () => checkAccess());
-    window.addEventListener("offline", () => {
-      advertisingReady = false;
-      blockPage("unavailable");
-    });
-  } else {
-    releaseMedia();
+    window.addEventListener("offline", () => checkAccess());
   }
   startMonitors();
   document.addEventListener("visibilitychange", () => {
@@ -419,6 +438,7 @@
     }
   });
   window.addEventListener("pageshow", (event) => {
+    pageActive = true;
     if (event.persisted) {
       startMonitors();
       inspectDevtools();
@@ -426,7 +446,12 @@
     }
   });
   window.addEventListener("pagehide", () => {
+    pageActive = false;
     window.clearInterval(devtoolsPoll);
     window.clearInterval(monitorPoll);
+    startupChecks.forEach((timer) => window.clearTimeout(timer));
+    startupChecks = [];
+    window.clearTimeout(adRecheckTimer);
+    adObserver?.disconnect();
   });
 })();

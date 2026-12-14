@@ -1,0 +1,11 @@
+<fieldset class="video-markers__row">
+  <legend class="visually-hidden">Marcador de tiempo</legend>
+  {% for field in marker.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+  {{ marker.non_field_errors }}
+  {% include "admin/video_upload_field.html" with field=marker.titulo only %}
+  {% include "admin/video_upload_field.html" with field=marker.inicio only %}
+  {% include "admin/video_upload_field.html" with field=marker.fin only %}
+  {% if marker.instance.pk and marker.DELETE %}
+    <label class="video-markers__delete">{{ marker.DELETE }} Eliminar marcador</label>
+  {% endif %}
+</fieldset>

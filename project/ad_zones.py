@@ -3,6 +3,8 @@
 DEFAULT_PREROLL_VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116126"
 DEFAULT_PAUSE_AD_VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116484"
 DEFAULT_POPUNDER_ZONE_ID = 6116456
+# Video Slider: ExoClick serves it only through ad-provider.js, loaded in an isolated frame.
+DEFAULT_VIDEO_SLIDER_ZONE_ID = 6131258
 
 
 def _banner(zone_id, ad_format):
@@ -13,18 +15,34 @@ def _banner(zone_id, ad_format):
     }
 
 
+def _native(zone_id):
+    return {
+        "enabled": True,
+        "format": "native",
+        "url": f"https://a.magsrv.com/iframe.php?idzone={zone_id}",
+    }
+
+
 DEFAULT_HOME_ADS = {
     "HOME_TOP_BANNER": {
         "desktop": _banner(6112656, "728x90"),
         "mobile": _banner(6112658, "300x250"),
     },
     "HOME_FEED_AD": {
-        "desktop": {
-            "enabled": True,
-            "format": "native",
-            "url": "https://a.magsrv.com/iframe.php?idzone=6116096",
-        },
+        "desktop": _native(6116096),
         "mobile": _banner(6112662, "300x250"),
+    },
+    "HOME_FEED_AD_2": {
+        "desktop": _native(6125386),
+    },
+    "HOME_FEED_AD_3": {
+        "desktop": _native(6125388),
+    },
+    "HOME_SIDE_LEFT": {
+        "desktop": _banner(6131218, "160x600"),
+    },
+    "HOME_SIDE_RIGHT": {
+        "desktop": _banner(6131228, "160x600"),
     },
 }
 

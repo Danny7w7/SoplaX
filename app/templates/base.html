@@ -1,38 +1,49 @@
-{% load static %}<!doctype html>
-<html lang="es">
+{% load i18n static soplax %}{% get_current_language as current_language %}{% language_links as locale_links %}<!doctype html>
+<html lang="{{ seo.language|default:current_language }}"{% if sfw_active %} data-sfw="true"{% endif %}{% block away_titles %} data-away-titles="{% translate "Leaving already? 😏" %}|{% translate "Leaving me wanting more? 😈" %}|{% translate "Don't leave me like this 🔥" %}|{% translate "I'm waiting for you 😉" %}|{% translate "You left me hanging 🔥" %}|{% translate "We miss you 💜" %}|{% translate "We're not finished yet 💦" %}|{% translate "I saved the best for you 😏" %}|{% translate "The best part is coming 💋" %}"{% endblock %}>
 <head>
   <meta charset="utf-8">
+  <meta name="rating" content="adult">
+  <meta name="RATING" content="RTA-5042-1996-1400-1577-RTA">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="6a97888e-site-verification" content="7e6dfb790e95fb5a5921d00a587fd160">
+  {% if seo %}{% include "partials/seo_head.html" %}{% else %}
   <title>{% block title %}SoplaX{% endblock %}</title>
-  <meta name="description" content="{% block description %}SoplaX: entretenimiento para adultos en streaming.{% endblock %}">
+  <meta name="description" content="{% block description %}{% translate "Watch premium porn videos completely free in HD on SoplaX. Stream full-length XXX scenes, verified pornstars, and top studios updated daily with no signup." %}{% endblock %}">
   {% block canonical %}{% endblock %}
+  {% block robots %}{% endblock %}
+  {% endif %}
+  {% for link in locale_links %}
+    {% if link.canonical %}
+    <link rel="alternate" hreflang="{{ link.code }}" href="{{ link.canonical }}">
+    {% if link.code == 'en' %}<link rel="alternate" hreflang="x-default" href="{{ link.canonical }}">{% endif %}
+    {% endif %}
+  {% endfor %}
+  {% if structured_data %}{% include "partials/structured_data.html" %}{% endif %}
   <meta name="theme-color" content="#0D0B13">
   <meta name="color-scheme" content="dark">
   {% include "partials/favicon.html" only %}
-  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
-  <link rel="stylesheet" href="{% static 'css/base.css' %}">
-  <link rel="stylesheet" href="{% static 'css/layout.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/buttons.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/forms.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/brand.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/header.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/cards.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/navigation.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/feedback.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/footer.css' %}">
-  <link rel="stylesheet" href="{% static 'css/components/age-gate.css' %}">
+  {% block resource_hints %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'css/site.min.css' %}">
+  {% if cookie_consent_ui %}
+  <link rel="stylesheet" href="{% static 'css/components/cookie-consent.css' %}">
+  <script src="{% static 'js/cookie-consent.js' %}" defer></script>
+  {% endif %}
+  {% if request.google_tag_manager_enabled %}
+  <script src="{% static 'js/google-tag-manager.js' %}" defer></script>
+  {% endif %}
   {% block styles %}{% endblock %}
+  {% block christmas %}{% if christmas_mode %}<link rel="stylesheet" href="{% static 'css/seasonal/christmas.css' %}">{% endif %}{% endblock %}
   {% if browser_access_guard %}
   <link rel="stylesheet" href="{% static 'css/components/access-check.css' %}">
   <script src="{% static 'js/access-check.js' %}" defer></script>
   {% endif %}
   <script src="{% static 'js/app.js' %}" defer></script>
   <script src="{% static 'js/search.js' %}" defer></script>
+  {% if sfw_available %}<script src="{% static 'js/sfw.js' %}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
-  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+<body class="{% if sfw_active %}sfw-on {% endif %}{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#contenido">{% translate "Skip to content" %}</a>
   {% block header %}{% include "partials/header.html" %}{% endblock %}
   {% include "partials/messages.html" %}
   <main id="contenido" class="site-main" tabindex="-1">
@@ -40,10 +51,10 @@
   </main>
   {% block footer %}{% include "partials/footer.html" %}{% endblock %}
   {% block age_gate %}{% include "partials/age_gate.html" %}{% endblock %}
+  {% if cookie_consent_ui %}{% include "partials/cookie_consent.html" %}{% endif %}
   {% if browser_access_guard %}
   <dialog class="access-check" aria-labelledby="access-check-title" aria-describedby="access-check-description"
-          {% include 'partials/access_check_config.html' with access_mode='monitor' %}>
-    <form hidden>{% csrf_token %}</form>
+          {% include 'partials/access_check_config.html' %}>
     {% include 'partials/access_check_panel.html' %}
   </dialog>
   {% endif %}

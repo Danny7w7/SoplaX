@@ -27,6 +27,8 @@ COPY project/ ./project/
 COPY app/ ./app/
 COPY templates/ ./templates/
 COPY static/ ./static/
+COPY scripts/build_css.py ./scripts/build_css.py
+RUN python scripts/build_css.py
 
 USER soplax
 RUN DJANGO_ENV=development \
@@ -34,4 +36,4 @@ RUN DJANGO_ENV=development \
     python manage.py collectstatic --noinput
 
 EXPOSE 8000
-CMD ["gunicorn", "project.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", "--timeout", "120"]
+CMD ["gunicorn", "project.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", "--timeout", "120", "--no-control-socket"]

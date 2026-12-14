@@ -2,6 +2,7 @@ import { VASTClient, VASTTracker } from "./vendor/vast-client-6.5.0/vast-client.
 
 // This document only renders linear media. VPAID, remote scripts and HTML are never executed.
 const video = document.querySelector("video");
+const heading = document.querySelector(".preroll__heading");
 const controls = document.querySelector(".preroll__controls");
 const pause = document.querySelector("[data-ad-pause]");
 const mute = document.querySelector("[data-ad-mute]");
@@ -14,11 +15,19 @@ const volume = document.querySelector("[data-ad-volume]");
 const currentLabel = document.querySelector("[data-ad-current]");
 const durationLabel = document.querySelector("[data-ad-duration]");
 const progress = document.querySelector("[data-ad-progress]");
+const pauseLabel = pause.title || "Pause ad";
+const muteLabel = mute.title || "Mute";
+const fullscreenLabel = fullscreen.title || "Full screen";
+const skipText = skipLabel.textContent || "Skip ad";
+const skipCountdown = document.body.dataset.skipCountdown || "Skip in {seconds} s";
 let tracker;
 let skipDelay = null;
 let initialized = false;
+let mediaAssigned = false;
+let unlocked = false;
 let started = false;
 let finished = false;
+let onDone = null;
 let stallTimer;
 
 function setLabel(button, label) {
@@ -37,7 +46,7 @@ function updatePlaybackControls() {
   const playing = !video.paused && !video.ended;
   pause.querySelector('[data-icon="play"]').toggleAttribute("hidden", playing);
   pause.querySelector('[data-icon="pause"]').toggleAttribute("hidden", !playing);
-  setLabel(pause, playing ? "Pausar anuncio" : "Reanudar anuncio");
+  setLabel(pause, playing ? pauseLabel : pause.dataset.resumeLabel || "Resume ad");
 }
 
 function updateVolume() {
@@ -45,7 +54,7 @@ function updateVolume() {
   volume.value = video.muted ? 0 : video.volume;
   volume.style.setProperty("--volume-level", `${Number(volume.value) * 100}%`);
   mute.dataset.muted = String(muted);
-  setLabel(mute, muted ? "Activar sonido" : "Silenciar");
+  setLabel(mute, muted ? mute.dataset.unmuteLabel || "Unmute" : muteLabel);
   tracker?.setMuted(muted);
 }
 
@@ -61,15 +70,38 @@ function httpsURL(value) {
   } catch { return null; }
 }
 
+function updateSkip() {
+  if (finished || !started || skipDelay === null) {
+    skip.hidden = true;
+    skip.disabled = true;
+    delete skip.dataset.skipReady;
+    return;
+  }
+  const locked = video.currentTime < skipDelay;
+  skip.hidden = false;
+  skip.disabled = locked;
+  skip.dataset.skipReady = String(!locked);
+  skipLabel.textContent = locked
+    ? skipCountdown.replace("{seconds}", String(Math.max(1, Math.ceil(skipDelay - video.currentTime))))
+    : skipText;
+}
+
 function done(errorCode) {
   if (finished) return;
   finished = true;
   window.clearTimeout(stallTimer);
+  updateSkip();
   if (errorCode) tracker?.error({ ERRORCODE: errorCode });
   video.pause();
   video.removeAttribute("src");
   video.load();
-  notify("done");
+  if (typeof onDone === "function") {
+    const finishParent = onDone;
+    onDone = null;
+    finishParent();
+  } else {
+    notify("done");
+  }
 }
 
 function watchStall() {
@@ -77,16 +109,41 @@ function watchStall() {
   stallTimer = window.setTimeout(() => done(402), 6000);
 }
 
-async function playAd() {
+async function playAd({ allowMutedFallback = false } = {}) {
   watchStall();
+  const initialMuted = video.muted;
   try {
     await video.play();
     resume.hidden = true;
   } catch (error) {
     if (finished) return;
+    if (error.name === "NotAllowedError" && allowMutedFallback && !video.muted) {
+      video.defaultMuted = true;
+      video.muted = true;
+      video.setAttribute("muted", "");
+      updateVolume();
+      try {
+        watchStall();
+        await video.play();
+        resume.hidden = true;
+        return;
+      } catch (mutedError) {
+        if (finished) return;
+        if (mutedError.name === "NotAllowedError") {
+          video.defaultMuted = initialMuted;
+          video.muted = initialMuted;
+          if (initialMuted) video.setAttribute("muted", "");
+          else video.removeAttribute("muted");
+          updateVolume();
+        }
+        error = mutedError;
+      }
+    }
     if (error.name === "NotAllowedError") {
       window.clearTimeout(stallTimer);
+      if (heading) heading.hidden = false;
       resume.hidden = false;
+      updateSkip();
       notify("interaction");
     } else {
       done(405);
@@ -102,14 +159,11 @@ function updateProgress() {
   durationLabel.textContent = formatTime(video.duration);
   progress.value = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, current / video.duration) : 0;
   progress.setAttribute("aria-valuetext", `${formatTime(current)} de ${formatTime(video.duration)}`);
-  if (skipDelay !== null) {
-    skip.disabled = current < skipDelay;
-    skipLabel.textContent = skip.disabled ? `Omitir en ${Math.ceil(skipDelay - current)} s` : "Omitir anuncio";
-  }
+  updateSkip();
 }
 
 video.addEventListener("playing", () => {
-  if (finished) return;
+  if (!mediaAssigned || finished) return;
   window.clearTimeout(stallTimer);
   if (!started) {
     started = true;
@@ -119,10 +173,12 @@ video.addEventListener("playing", () => {
   } else {
     tracker.setPaused(false);
   }
+  if (heading) heading.hidden = false;
   controls.hidden = false;
   resume.hidden = true;
   links.forEach((link) => { link.hidden = !link.hasAttribute("href"); });
   updatePlaybackControls();
+  updateProgress();
 });
 video.addEventListener("pause", () => {
   if (!started || finished || video.ended) return;
@@ -131,24 +187,24 @@ video.addEventListener("pause", () => {
   resume.hidden = false;
   updatePlaybackControls();
 });
-video.addEventListener("loadeddata", () => { if (!finished) tracker?.load(); }, { once: true });
+video.addEventListener("loadeddata", () => { if (mediaAssigned && !finished) tracker?.load(); }, { once: true });
 video.addEventListener("loadedmetadata", () => {
-  if (finished) return;
+  if (!mediaAssigned || finished) return;
   tracker?.setDuration(video.duration);
   updateProgress();
 });
-video.addEventListener("timeupdate", updateProgress);
-video.addEventListener("waiting", watchStall);
-video.addEventListener("stalled", () => { if (!video.paused) watchStall(); });
-video.addEventListener("error", () => done(405));
+video.addEventListener("timeupdate", () => { if (mediaAssigned) updateProgress(); });
+video.addEventListener("waiting", () => { if (mediaAssigned && !finished) watchStall(); });
+video.addEventListener("stalled", () => { if (mediaAssigned && !finished && !video.paused) watchStall(); });
+video.addEventListener("error", () => { if (mediaAssigned) done(405); });
 video.addEventListener("ended", () => {
-  if (finished) return;
+  if (!mediaAssigned || finished) return;
   tracker?.complete();
   done();
 });
 video.addEventListener("volumechange", updateVolume);
 pause.addEventListener("click", () => video.paused ? playAd() : video.pause());
-resume.addEventListener("click", playAd);
+resume.addEventListener("click", () => playAd());
 mute.addEventListener("click", () => { video.muted = !(video.muted || video.volume === 0); if (!video.volume) video.volume = 1; });
 volume.hidden = /\biPhone\b|\biPod\b/.test(navigator.userAgent);
 volume.addEventListener("input", () => {
@@ -176,16 +232,30 @@ fullscreen.addEventListener("click", async () => {
 document.addEventListener("fullscreenchange", () => {
   const active = Boolean(document.fullscreenElement);
   fullscreen.dataset.active = String(active);
-  setLabel(fullscreen, active ? "Salir de pantalla completa" : "Pantalla completa");
+  setLabel(fullscreen, active ? fullscreen.dataset.exitLabel || "Exit full screen" : fullscreenLabel);
   tracker?.setFullscreen(active);
 });
 window.addEventListener("pagehide", () => { if (started && !finished) tracker?.close(); });
 
-window.addEventListener("message", async (event) => {
-  if (initialized || event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "soplax:preroll:start") return;
+async function startPreroll(options, { fromUserGesture = false } = {}) {
+  if (initialized || finished) return;
   initialized = true;
-  video.muted = Boolean(event.data.muted);
-  video.volume = Number.isFinite(event.data.volume) ? Math.max(0, Math.min(1, event.data.volume)) : 1;
+  if (typeof options?.onDone === "function") onDone = options.onDone;
+  const requestedMuted = Boolean(options?.muted);
+  video.volume = Number.isFinite(options?.volume) ? Math.max(0, Math.min(1, options.volume)) : 1;
+  if (fromUserGesture) {
+    // Synchronously unlock WebKit's media session on iOS Safari while inside the user's Play tap.
+    unlocked = true;
+    video.playsInline = true;
+    video.defaultMuted = true;
+    video.muted = true;
+    video.setAttribute("muted", "");
+    try {
+      video.load();
+      const prime = video.play();
+      if (prime && typeof prime.catch === "function") prime.catch(() => {});
+    } catch { /* Empty src priming may reject; the gesture unlock still applies. */ }
+  }
   const client = new VASTClient();
   client.addURLTemplateFilter((url) => {
     const safe = httpsURL(url);
@@ -194,7 +264,9 @@ window.addEventListener("message", async (event) => {
   });
   try {
     const response = await client.get(document.body.dataset.vastUrl, {
-      timeout: 3000, wrapperLimit: 3, resolveAll: false, withCredentials: false,
+      timeout: 3000, wrapperLimit: 3, resolveAll: false,
+      // ExoClick ties its impression pixel to the cookies set by the VAST response.
+      withCredentials: true,
       fetchOptions: { cache: "no-store", referrerPolicy: "strict-origin-when-cross-origin" },
     });
     if (finished) return;
@@ -213,6 +285,12 @@ window.addEventListener("message", async (event) => {
     }
     if (!chosen) { done(); return; }
     const { ad, creative, file } = chosen;
+    const mobile = /\biPhone\b|\biPad\b|\biPod\b|Android/i.test(navigator.userAgent);
+    const startMuted = requestedMuted || (!unlocked && mobile);
+    video.defaultMuted = startMuted;
+    video.muted = startMuted;
+    if (startMuted) video.setAttribute("muted", "");
+    else video.removeAttribute("muted");
     tracker = new VASTTracker(client, ad, creative, null, video.muted);
     tracker.on("clickthrough", (url) => {
       const destination = httpsURL(url);
@@ -220,14 +298,22 @@ window.addEventListener("message", async (event) => {
     }); // The link navigates once, after VAST macros have been resolved.
     tracker.on("TRACKER-error", () => {});
     skipDelay = Number.isFinite(creative.skipDelay) && creative.skipDelay >= 0 ? creative.skipDelay : null;
-    skip.hidden = skipDelay === null;
+    updateSkip();
     const destination = httpsURL(creative.videoClickThroughURLTemplate?.url || creative.videoClickThroughURLTemplate);
     if (destination) links.forEach((link) => { link.href = destination; });
     updateVolume();
+    mediaAssigned = true;
     video.src = file.fileURL;
     watchStall();
-    await playAd();
+    await playAd({ allowMutedFallback: true });
   } catch {
     done(301);
   }
+}
+
+window.__soplaxPrerollStart = (options, meta = {}) => startPreroll(options, meta);
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "soplax:preroll:start") return;
+  void startPreroll(event.data, { fromUserGesture: false });
 });

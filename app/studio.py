@@ -17,15 +17,26 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.core.validators import MaxLengthValidator
 from django.db import DatabaseError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Min, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_safe
 
+from .category_covers import (
+    CategoryCoverError, alias_candidates, approved_marker_titles, category_aliases, category_cover_status,
+    copy_video_thumbnail, discard_cover_file, marker_keys, marker_moments, queue_video_cover_frames,
+    studio_category_covers,
+)
 from .forms import AccountSetPasswordForm
-from .models import Actor, Categoria, Idioma, Postura, Usuario, Videos, normalize_account_email
+from .metadata_models import nombre_normalizado
+from .models import (
+    Actor, AliasActor, Categoria, DerechosVideo, EstadoRevision, Estudio, HuellaVideo, Idioma, MarcadorVideo,
+    PortadaCategoria, Postura, RecursoMetadato, ReferenciaMetadatos, ReproduccionesDiarias, Usuario, Videos,
+    normalize_account_email,
+)
+from .seo.rules import PERMISSIONS as SEO_PERMISSIONS
 
 
 logger = logging.getLogger(__name__)
@@ -158,9 +169,43 @@ class CatalogItemForm(forms.Form):
     nombre = forms.CharField(label="Nombre", max_length=100, widget=forms.TextInput(attrs={"autocomplete": "off"}))
 
     def __init__(self, *args, model, instance, **kwargs):
-        super().__init__(*args, initial={"nombre": instance.nombre}, **kwargs)
+        initial = {"nombre": instance.nombre}
+        if hasattr(instance, "slug"):
+            initial["slug"] = instance.slug
+        if hasattr(instance, "descripcion"):
+            initial["descripcion"] = instance.descripcion
+        if hasattr(instance, "alias_marcadores"):
+            initial["alias_marcadores"] = instance.alias_marcadores
+        super().__init__(*args, initial=initial, **kwargs)
         self.model = model
         self.instance = instance
+        if hasattr(instance, "slug"):
+            self.fields["slug"] = forms.SlugField(
+                label="Slug de URL",
+                max_length=120,
+                required=False,
+                help_text="Se genera automáticamente si se deja vacío. Cambiarlo modifica la URL pública.",
+                widget=forms.TextInput(attrs={"autocomplete": "off", "class": "input"}),
+            )
+        if hasattr(instance, "descripcion"):
+            self.fields["descripcion"] = forms.CharField(
+                label="Descripción SEO (opcional)",
+                max_length=1000,
+                required=False,
+                help_text="Texto introductorio opcional para la página pública de la categoría.",
+                widget=forms.Textarea(attrs={"rows": 3, "class": "input"}),
+            )
+        if hasattr(instance, "alias_marcadores"):
+            self.fields["alias_marcadores"] = forms.CharField(
+                label="Marcadores asociados (opcional)",
+                max_length=500,
+                required=False,
+                help_text=(
+                    "Títulos de marcadores separados por comas. Sus fotogramas ilustran la categoría en el "
+                    "directorio. Los marcadores con el mismo nombre de la categoría se usan sin escribirlos."
+                ),
+                widget=forms.TextInput(attrs={"autocomplete": "off", "class": "input", "list": "marcadores-sugeridos"}),
+            )
 
     def clean_nombre(self):
         name = " ".join(self.cleaned_data["nombre"].split())
@@ -169,6 +214,31 @@ class CatalogItemForm(forms.Form):
         if self.model.objects.filter(nombre__iexact=name).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Ya existe un elemento con este nombre.")
         return name
+
+    def clean_alias_marcadores(self):
+        value = ", ".join(category_aliases(self.cleaned_data.get("alias_marcadores")))
+        if len(value) > 500:
+            raise forms.ValidationError("Los marcadores asociados superan los 500 caracteres.")
+        return value
+
+    def clean_slug(self):
+        slug = (self.cleaned_data.get("slug") or "").strip().lower()
+        if slug and self.model.objects.filter(slug=slug).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Ya existe un elemento con este slug.")
+        return slug
+
+
+def category_cover_overview():
+    """Estados de portada de las categorías con videos públicos y los totales de las alertas."""
+    public_ids = Videos.objects.publicos().exclude(video="").values("pk")
+    visible = list(Categoria.objects.filter(videos__in=public_ids).distinct())
+    statuses = category_cover_status(visible)
+    missing = [category.pk for category in visible if category.pk not in statuses]
+    return statuses, {
+        "pending": sum(1 for _verified, pending in statuses.values() if pending),
+        "missing": len(missing),
+        "missing_ids": missing,
+    }
 
 
 def create_catalog_items(model, names):
@@ -192,11 +262,51 @@ def catalog_list(request, kind):
     require_model_perm(request.user, "view", kind.model)
     query = " ".join(request.GET.get("q", "").split())[:100]
     order = request.GET.get("orden", "nombre")
+    estado = request.GET.get("estado", "todos")
     items = kind.model.objects.annotate(total_videos=Count("videos", distinct=True))
+    actor_states = ()
+    publishable_basic = 0
+    if kind.slug == "actores":
+        actor_states = (
+            ("todos", "Todos"),
+            (EstadoRevision.PENDIENTE, "Pendientes"),
+            (EstadoRevision.APROBADO, "Aprobados"),
+            (EstadoRevision.RECHAZADO, "Rechazados"),
+            (EstadoRevision.RETIRADO, "Retirados"),
+        )
+        valid_states = {key for key, _ in actor_states}
+        if estado not in valid_states:
+            estado = "todos"
+        if estado != "todos":
+            items = items.filter(estado=estado)
+        items = items.annotate(total_recursos=Count("recursos_metadatos", distinct=True))
+        if has_model_perm(request.user, "change", Actor):
+            from django.db.models import Exists, OuterRef
+            public_videos = Videos.objects.publicos().exclude(video="").filter(actores=OuterRef("pk"))
+            publishable_basic = Actor.objects.filter(
+                Exists(public_videos),
+                estado=EstadoRevision.PENDIENTE,
+                biografia="",
+                inicio_carrera__isnull=True,
+                fin_carrera__isnull=True,
+            ).count()
     if query:
         items = items.filter(nombre__icontains=query)
+    cover_alerts, cover_filter = None, ""
+    if kind.model is Categoria:
+        statuses, cover_alerts = category_cover_overview()
+        cover_filter = request.GET.get("portadas", "")
+        if cover_filter == "por-verificar":
+            items = items.filter(pk__in=[pk for pk, (_v, pending) in statuses.items() if pending])
+        elif cover_filter == "sin-portada":
+            items = items.filter(pk__in=cover_alerts["missing_ids"])
+        else:
+            cover_filter = ""
     items = items.order_by("-total_videos", "nombre") if order == "videos" else items.order_by("nombre")
     page = Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
+    if cover_alerts is not None:
+        for item in page.object_list:
+            item.cover_status = statuses.get(item.pk)
     return render(
         request,
         "studio/catalog_list.html",
@@ -206,6 +316,11 @@ def catalog_list(request, kind):
             "items": page.object_list,
             "query": query,
             "order": "videos" if order == "videos" else "nombre",
+            "estado": estado,
+            "actor_states": actor_states,
+            "publishable_basic": publishable_basic,
+            "cover_alerts": cover_alerts,
+            "cover_filter": cover_filter,
             "total": kind.model.objects.count(),
             "quick_form": CatalogNamesForm(),
             "can_add": has_model_perm(request.user, "add", kind.model),
@@ -247,19 +362,260 @@ def catalog_edit(request, kind, pk):
     if request.method == "POST" and form.is_valid():
         previous = item.nombre
         item.nombre = form.cleaned_data["nombre"]
+        update_fields = ["nombre"]
+        if "slug" in form.cleaned_data:
+            item.slug = form.cleaned_data["slug"]
+            update_fields.append("slug")
+        if "descripcion" in form.cleaned_data:
+            item.descripcion = form.cleaned_data["descripcion"].strip()
+            update_fields.append("descripcion")
+        if "alias_marcadores" in form.cleaned_data:
+            item.alias_marcadores = form.cleaned_data["alias_marcadores"]
+            update_fields.append("alias_marcadores")
         try:
-            item.save(update_fields=["nombre"])
+            item.save(update_fields=update_fields)
         except DatabaseError:
-            logger.exception("No se pudo renombrar %s %s.", kind.slug, pk)
+            logger.exception("No se pudo actualizar %s %s.", kind.slug, pk)
             form.add_error(None, "No se pudo guardar. Vuelve a intentarlo.")
         else:
-            messages.success(request, f"«{previous}» ahora se llama «{item.nombre}».")
+            if previous != item.nombre:
+                messages.success(request, f"«{previous}» ahora se llama «{item.nombre}».")
+            else:
+                messages.success(request, f"Se guardaron los cambios de «{item.nombre}».")
             return redirect("studio_catalog", kind=kind.slug)
-    return render(
-        request,
-        "studio/catalog_form.html",
-        {"kind": kind, "form": form, "item": item, "total_videos": item.videos.count()},
+    context = {"kind": kind, "form": form, "item": item, "total_videos": item.videos.count()}
+    if kind.model is Categoria:
+        context.update(category_cover_context(item))
+    return render(request, "studio/catalog_form.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Portadas de categorías
+# ---------------------------------------------------------------------------
+
+def parse_timestamp(raw):
+    """Convierte «754», «12:34» o «1:02:03» en segundos. Devuelve None si no es válido."""
+    parts = (raw or "").strip().split(":")
+    if not 1 <= len(parts) <= 3 or not all(part.isascii() and part.isdecimal() and len(part) <= 6 for part in parts):
+        return None
+    numbers = [int(part) for part in parts]
+    if any(number > 59 for number in numbers[1:]):
+        return None
+    seconds = 0
+    for number in numbers:
+        seconds = seconds * 60 + number
+    return seconds
+
+
+def video_choice_label(video):
+    seconds = video.duracion_segundos
+    if seconds is None:
+        return video.nombre
+    minutes, secs = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    duration = f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+    return f"{video.nombre} · {duration}"
+
+
+class CoverVideoSelect(forms.Select):
+    """Opciones con la fuente del video y su miniatura para la vista previa en vivo."""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        video = getattr(value, "instance", None)
+        if video is not None:
+            try:
+                option["attrs"]["data-src"] = video.video.url if video.video else ""
+                option["attrs"]["data-thumb"] = video.miniatura.url if video.miniatura else ""
+            except Exception:
+                logger.warning("No se pudo preparar la vista previa del video %s.", video.pk)
+            if video.duracion_segundos:
+                option["attrs"]["data-duration"] = video.duracion_segundos
+        return option
+
+
+class CategoryCoverForm(forms.Form):
+    TIPOS = (("fotograma", "Fotograma del video"), ("miniatura", "Miniatura del video"))
+
+    tipo = forms.ChoiceField(label="Tipo de portada", choices=TIPOS, initial="fotograma", widget=forms.RadioSelect)
+    video = forms.ModelChoiceField(
+        label="Video", queryset=Videos.objects.none(), empty_label="Selecciona un video",
+        widget=CoverVideoSelect(attrs={"class": "input", "data-cover-video": ""}),
     )
+    momento = forms.CharField(
+        label="Momento", max_length=12, required=False,
+        help_text="Minuto y segundo del fotograma, por ejemplo 12:34.",
+        widget=forms.TextInput(attrs={
+            "class": "input", "inputmode": "numeric", "placeholder": "12:34", "autocomplete": "off",
+            "data-cover-time": "",
+        }),
+    )
+
+    def __init__(self, *args, category, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["video"].queryset = category.videos.exclude(video="").order_by("nombre")
+        self.fields["video"].label_from_instance = video_choice_label
+
+    def clean(self):
+        data = super().clean()
+        video, raw = data.get("video"), (data.get("momento") or "").strip()
+        if data.get("tipo") == "miniatura":
+            if video and not video.miniatura:
+                self.add_error("video", "Este video no tiene miniatura.")
+            data["segundo"] = 0
+            return data
+        if not raw:
+            self.add_error("momento", "Escribe el momento del fotograma.")
+            return data
+        second = parse_timestamp(raw)
+        if second is None:
+            self.add_error("momento", "Escribe el momento como 12:34 o en segundos.")
+        elif video and video.duracion_segundos is not None and second >= video.duracion_segundos:
+            self.add_error("momento", "El momento supera la duración del video.")
+        else:
+            data["segundo"] = second
+        return data
+
+
+def category_cover_context(category, cover_form=None):
+    keys = marker_keys(category)
+    titles = approved_marker_titles()
+    covers = [
+        {
+            "item": cover,
+            "momento": f"{cover.segundo // 60}:{cover.segundo % 60:02d}",
+            "stale": (
+                bool(cover.imagen) and cover.origen != PortadaCategoria.Origen.MINIATURA
+                and cover.archivo_video != cover.video.video.name
+            ),
+        }
+        for cover in studio_category_covers(category)
+    ]
+    return {
+        "covers": covers,
+        "unverified_count": sum(
+            1 for cover in covers if cover["item"].imagen and not cover["item"].verificada and not cover["item"].descartada
+        ),
+        "cover_form": cover_form or CategoryCoverForm(category=category),
+        "matched_titles": [title for title, _total in titles if nombre_normalizado(title) in keys],
+        "marker_suggestions": [title for title, _total in titles][:200],
+        "alias_candidates": alias_candidates(category, titles),
+        "moments": marker_moments(category),
+    }
+
+
+@require_http_methods(["POST"])
+@studio_required
+def category_cover_add(request, pk):
+    require_model_perm(request.user, "change", Categoria)
+    category = get_object_or_404(Categoria, pk=pk)
+    form = CategoryCoverForm(request.POST, category=category)
+    edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category.pk})
+    if form.is_valid():
+        video, second = form.cleaned_data["video"], form.cleaned_data["segundo"]
+        thumbnail = form.cleaned_data["tipo"] == "miniatura"
+        origen = PortadaCategoria.Origen.MINIATURA if thumbnail else PortadaCategoria.Origen.MANUAL
+        stored = ""
+        try:
+            with transaction.atomic():
+                cover, created = PortadaCategoria.objects.get_or_create(
+                    origen=origen, categoria=category, video=video, segundo=second,
+                    defaults={"verificada": True},
+                )
+                changes = []
+                if cover.descartada or not cover.verificada:
+                    cover.descartada, cover.verificada = False, True
+                    changes += ["descartada", "verificada"]
+                if thumbnail and not cover.imagen:
+                    stored = copy_video_thumbnail(cover)
+                    changes.append("imagen")
+                if changes:
+                    cover.save(update_fields=changes)
+                if not thumbnail:
+                    queue_video_cover_frames(video.pk)
+        except CategoryCoverError as error:
+            messages.error(request, str(error))
+        except DatabaseError:
+            if stored:
+                discard_cover_file(stored)
+            logger.exception("No se pudo agregar la portada de la categoría %s.", pk)
+            messages.error(request, "No se pudo agregar la portada. Vuelve a intentarlo.")
+        else:
+            if not created:
+                messages.info(request, "Esa portada ya estaba agregada; quedó aprobada.")
+            elif thumbnail:
+                messages.success(request, f"Se agregó la miniatura de «{video.nombre}» como portada.")
+            else:
+                messages.success(request, f"Se agregó el fotograma de «{video.nombre}». Se genera en segundo plano.")
+        return redirect(f"{edit_url}#portadas")
+    kind = get_catalog_kind("categorias")
+    context = {
+        "kind": kind,
+        "form": CatalogItemForm(model=Categoria, instance=category),
+        "item": category,
+        "total_videos": category.videos.count(),
+    }
+    context.update(category_cover_context(category, form))
+    return render(request, "studio/catalog_form.html", context, status=400)
+
+
+COVER_ACTIONS = {
+    "aprobar": ({"verificada": True, "descartada": False}, "Se aprobó la portada."),
+    "descartar": ({"verificada": False, "descartada": True}, "Se descartó la portada; ya no aparecerá en el directorio."),
+    "restaurar": ({"verificada": True, "descartada": False}, "Se restauró y aprobó la portada."),
+}
+
+
+@require_http_methods(["POST"])
+@studio_required
+def category_cover_action(request, pk):
+    require_model_perm(request.user, "change", Categoria)
+    cover = get_object_or_404(PortadaCategoria, pk=pk)
+    category_id = _positive_int_value(request.POST.get("categoria"))
+    if category_id is None or not Categoria.objects.filter(pk=category_id).exists():
+        raise Http404("Esta categoría no existe.")
+    action = COVER_ACTIONS.get(request.POST.get("accion", ""))
+    if action is None:
+        raise Http404("Esta acción no existe.")
+    changes, message = action
+    try:
+        PortadaCategoria.objects.filter(pk=cover.pk).update(**changes)
+    except DatabaseError:
+        logger.exception("No se pudo cambiar la portada %s.", pk)
+        messages.error(request, "No se pudo cambiar la portada. Vuelve a intentarlo.")
+    else:
+        if not changes["descartada"] and cover.origen != PortadaCategoria.Origen.MINIATURA:
+            queue_video_cover_frames(cover.video_id)
+        messages.success(request, message)
+    edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category_id})
+    return redirect(f"{edit_url}#portadas")
+
+
+@require_http_methods(["POST"])
+@studio_required
+def category_covers_approve_all(request, pk):
+    require_model_perm(request.user, "change", Categoria)
+    category = get_object_or_404(Categoria, pk=pk)
+    ids = [
+        cover.pk for cover in studio_category_covers(category)
+        if cover.imagen and not cover.verificada and not cover.descartada
+    ]
+    try:
+        approved = PortadaCategoria.objects.filter(pk__in=ids).update(verificada=True)
+    except DatabaseError:
+        logger.exception("No se pudieron aprobar las portadas de la categoría %s.", pk)
+        messages.error(request, "No se pudieron aprobar las portadas. Vuelve a intentarlo.")
+    else:
+        messages.success(request, f"Se aprobaron {approved} portada{'' if approved == 1 else 's'}.")
+    edit_url = reverse("studio_catalog_edit", kwargs={"kind": "categorias", "pk": category.pk})
+    return redirect(f"{edit_url}#portadas")
+
+
+def _positive_int_value(raw):
+    text = (raw or "").strip()
+    if text.isascii() and text.isdecimal() and len(text) <= 18 and int(text) > 0:
+        return int(text)
+    return None
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -294,20 +650,43 @@ def catalog_delete(request, kind, pk):
 @studio_required
 def dashboard(request):
     user = request.user
-    stats, actions = [], []
-    context = {"stats": stats, "actions": actions}
+    stats, actions, pending_tasks = [], [], []
+    context = {"stats": stats, "actions": actions, "pending_tasks": pending_tasks}
+
+    pending_rights = 0
+    if has_model_perm(user, "view", DerechosVideo):
+        pending_rights = DerechosVideo.objects.filter(estado=EstadoRevision.PENDIENTE).count()
 
     if has_model_perm(user, "view", Videos):
-        totals = Videos.objects.aggregate(
+        totals = Videos.objects.publicos().aggregate(
             total=Count("pk"), visits=Sum("visitas"), premium=Count("pk", filter=Q(es_premium=True))
         )
+        video_hint = count_label(totals["premium"], "premium", "premium")
+        if pending_rights:
+            video_hint += f" · {pending_rights} por publicar"
         stats.append({
             "label": "Videos publicados", "value": totals["total"], "url": reverse("video_manager"),
-            "hint": count_label(totals["premium"], "premium", "premium"),
+            "hint": video_hint,
         })
-        stats.append({"label": "Reproducciones", "value": totals["visits"] or 0, "url": reverse("video_manager")})
-        videos = Videos.objects.only("pk", "nombre", "miniatura", "visitas", "es_premium")
-        context["top_videos"] = videos.order_by("-visitas", "-pk")[:5]
+        playback = ReproduccionesDiarias.objects.aggregate(total=Sum("total"), first_day=Min("dia"))
+        stats.append({
+            "label": "Reproducciones válidas", "value": playback["total"] or 0, "url": reverse("video_manager"),
+            "hint": f"Primer registro: {playback['first_day']:%d/%m/%Y}" if playback["first_day"] else "Sin registros todavía",
+        })
+        stats.append({"label": "Aperturas históricas", "value": totals["visits"] or 0, "url": reverse("video_manager")})
+        videos = Videos.objects.only("pk", "nombre", "miniatura")
+        cutoff = timezone.localdate() - timedelta(days=29)
+        most_played = list(
+            ReproduccionesDiarias.objects.filter(dia__gte=cutoff).values("video_id")
+            .annotate(reproducciones=Sum("total")).filter(reproducciones__gt=0).order_by("-reproducciones", "-video_id")[:5]
+        )
+        ranked_videos = videos.in_bulk(row["video_id"] for row in most_played)
+        context["top_videos"] = []
+        for row in most_played:
+            video = ranked_videos.get(row["video_id"])
+            if video:
+                video.reproducciones = row["reproducciones"]
+                context["top_videos"].append(video)
         context["recent_videos"] = videos.order_by("-pk")[:5]
         unclassified = Videos.objects.annotate(total_categorias=Count("categorias")).filter(total_categorias=0)
         context["unclassified_total"] = unclassified.count()
@@ -315,17 +694,29 @@ def dashboard(request):
         context["missing_duration"] = Videos.objects.filter(duracion_segundos__isnull=True).count()
         context["can_change_videos"] = has_model_perm(user, "change", Videos)
         context["can_view_videos"] = True
+
     if has_model_perm(user, "add", Videos):
         actions.append({"label": "Subir video", "url": reverse("video_manager_add"), "primary": True})
 
-    for kind in CATALOG_KINDS.values():
-        if has_model_perm(user, "view", kind.model):
-            stats.append({
-                "label": kind.plural, "value": kind.model.objects.count(),
-                "url": reverse("studio_catalog", kwargs={"kind": kind.slug}),
+    if has_model_perm(user, "view", Actor):
+        actor_counts = Actor.objects.aggregate(
+            total=Count("pk"),
+            approved=Count("pk", filter=Q(estado=EstadoRevision.APROBADO)),
+            pending=Count("pk", filter=Q(estado=EstadoRevision.PENDIENTE)),
+        )
+        stats.append({
+            "label": "Actores",
+            "value": actor_counts["total"],
+            "url": reverse("studio_catalog", kwargs={"kind": "actores"}),
+            "hint": f"{actor_counts['approved']} aprobados · {actor_counts['pending']} pendientes",
+        })
+        if actor_counts["pending"]:
+            pending_tasks.append({
+                "label": "Perfiles de actores por aprobar",
+                "value": actor_counts["pending"],
+                "url": reverse("studio_catalog", kwargs={"kind": "actores"}) + "?estado=pendiente",
+                "hint": "Revisa y aprueba fichas para mostrarlas en el catálogo.",
             })
-        if has_model_perm(user, "add", kind.model):
-            actions.append({"label": kind.new_label, "url": reverse("studio_catalog_add", kwargs={"kind": kind.slug})})
 
     if user.is_superuser:
         week_ago = timezone.now() - timedelta(days=7)
@@ -339,6 +730,52 @@ def dashboard(request):
             "hint": f"{accounts['new']} nuevos esta semana · {accounts['staff']} en el equipo",
         })
         actions.append({"label": "Nuevo usuario", "url": reverse("studio_user_add")})
+
+    if has_model_perm(user, "view", DerechosVideo) and pending_rights:
+        pending_tasks.insert(0, {
+            "label": "Videos pendientes de publicación",
+            "value": pending_rights,
+            "url": reverse("studio_rights") + "?estado=pendiente",
+            "hint": "Aprueba sus derechos para hacerlos públicos.",
+        })
+        actions.append({
+            "label": f"Revisar publicación ({pending_rights})",
+            "url": reverse("studio_rights") + "?estado=pendiente",
+        })
+
+    if has_model_perm(user, "view", RecursoMetadato):
+        pending_resources = RecursoMetadato.objects.filter(estado=EstadoRevision.PENDIENTE).count()
+        if pending_resources:
+            pending_tasks.append({
+                "label": "Fotos y medios por aprobar",
+                "value": pending_resources,
+                "url": reverse("studio_resources") + "?estado=pendiente",
+                "hint": "Retratos, galerías y portadas pendientes.",
+            })
+
+    if has_model_perm(user, "view", MarcadorVideo):
+        pending_markers = MarcadorVideo.objects.filter(estado=EstadoRevision.PENDIENTE).count()
+        if pending_markers:
+            pending_tasks.append({
+                "label": "Marcadores por revisar",
+                "value": pending_markers,
+                "url": reverse("studio_markers") + "?estado=pendiente",
+                "hint": "Capítulos y marcas de tiempo en videos.",
+            })
+
+    if has_model_perm(user, "add", Estudio):
+        actions.append({"label": "Nuevo estudio", "url": reverse("studio_studio_add")})
+
+    # If a team member only has permissions for simple catalog kinds, keep their dashboard helpful.
+    if not stats:
+        for kind in CATALOG_KINDS.values():
+            if has_model_perm(user, "view", kind.model):
+                stats.append({
+                    "label": kind.plural, "value": kind.model.objects.count(),
+                    "url": reverse("studio_catalog", kwargs={"kind": kind.slug}),
+                })
+            if has_model_perm(user, "add", kind.model):
+                actions.append({"label": kind.new_label, "url": reverse("studio_catalog_add", kwargs={"kind": kind.slug})})
 
     return render(request, "studio/dashboard.html", context)
 
@@ -518,6 +955,13 @@ ROLE_MODELS = (
     (Actor, "Actores"),
     (Idioma, "Idiomas"),
     (Postura, "Posturas"),
+    (Estudio, "Estudios"),
+    (AliasActor, "Alias profesionales"),
+    (ReferenciaMetadatos, "Referencias de metadatos"),
+    (MarcadorVideo, "Marcadores"),
+    (HuellaVideo, "Huellas de video"),
+    (RecursoMetadato, "Recursos de metadatos"),
+    (DerechosVideo, "Derechos"),
 )
 ROLE_ACTIONS = (("view", "Ver"), ("add", "Crear"), ("change", "Editar"), ("delete", "Eliminar"))
 
@@ -525,7 +969,10 @@ ROLE_ACTIONS = (("view", "Ver"), ("add", "Crear"), ("change", "Editar"), ("delet
 def role_permissions():
     content_types = ContentType.objects.get_for_models(*(model for model, _ in ROLE_MODELS))
     permissions = Permission.objects.filter(content_type__in=content_types.values()).select_related("content_type")
-    return {(perm.content_type.model, perm.codename.split("_", 1)[0]): perm for perm in permissions}
+    managed = {(perm.content_type.model, perm.codename.split("_", 1)[0]): perm for perm in permissions}
+    managed.update({("seo", perm.codename): perm for perm in Permission.objects.filter(
+        content_type__app_label="app", content_type__model="seosettings", codename__in=[name for name, _ in SEO_PERMISSIONS])})
+    return managed
 
 
 class RoleForm(forms.ModelForm):
@@ -574,6 +1021,12 @@ class RoleForm(forms.ModelForm):
                 })
             rows.append({"label": label, "cells": cells})
         return rows
+
+    def seo_matrix(self):
+        selected = self.selected_ids()
+        return [{"perm": self.managed.get(("seo", name)), "label": label,
+                 "checked": str(self.managed[("seo", name)].pk) in selected}
+                for name, label in SEO_PERMISSIONS if ("seo", name) in self.managed]
 
     def save(self, commit=True):
         role = super().save(commit=commit)

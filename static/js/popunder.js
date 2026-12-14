@@ -12,6 +12,7 @@ if (catalog) {
   const storageKey = "soplax:popunder:last-open";
   let initialized = false;
   let leaving = false;
+  let lastOpenedAt = 0;
   let timer;
 
   function recent(key, interval) {
@@ -30,7 +31,9 @@ if (catalog) {
   }
 
   function eligible() {
-    return !leaving && !mobile && desktop.matches && targets.length &&
+    const elapsed = Date.now() - lastOpenedAt;
+    const openedRecently = lastOpenedAt > 0 && elapsed >= 0 && elapsed < period * 60_000;
+    return !openedRecently && !leaving && !mobile && desktop.matches && targets.length &&
       document.documentElement.dataset.accessBlocked !== "true" && !document.getElementById("age-gate") &&
       !cookieCapped() && !recent(storageKey, period * 60_000);
   }
@@ -51,6 +54,9 @@ if (catalog) {
         popup_force: false, popup_fallback: false, chrome_enabled: true, new_tab: false,
         frequency_period: period, frequency_count: 1, trigger_method: 2, trigger_class: triggerClass,
         trigger_delay: 0, capping_enabled: true, tcf_enabled: true, agego_cross_site_enabled: true,
+        // Ad delivery is independent of this site's Analytics choice.
+        // Do not manufacture advertising-cookie consent from that choice.
+        cookieconsent: false,
       });
     }
     if (!leaving && !enabled && !mobile && desktop.matches && targets.length && !document.getElementById("age-gate")) {
@@ -77,7 +83,8 @@ if (catalog) {
     window.addEventListener("mousedown", guard, true);
     window.addEventListener("click", guard, true);
     document.addEventListener(`creativeDisplayed-${zone}`, () => {
-      try { localStorage.setItem(storageKey, String(Date.now())); } catch { /* Provider cookie also caps delivery. */ }
+      lastOpenedAt = Date.now();
+      try { localStorage.setItem(storageKey, String(lastOpenedAt)); } catch { /* The in-page cap still prevents repeats. */ }
       setTriggers(false);
       timer = window.setTimeout(refresh, period * 60_000);
     });

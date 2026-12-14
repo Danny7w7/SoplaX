@@ -1,0 +1,86 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}Estudios{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <p class="eyebrow">Clasificación</p>
+    <h1 class="studio-head__title">Estudios</h1>
+    <p class="studio-head__lead">Productoras, sitios y redes del catálogo. {{ total|miles }} en total.</p>
+  </div>
+  {% if can_add %}
+  <div class="studio-head__actions">
+    <a class="button button--primary" href="{% url 'studio_studio_add' %}">{% studio_icon "plus" %}Nuevo estudio</a>
+  </div>
+  {% endif %}
+</header>
+
+<section class="studio-section" aria-labelledby="studios-title">
+  <h2 class="visually-hidden" id="studios-title">Listado de estudios</h2>
+  <div class="studio-toolbar">
+    <form class="studio-search" method="get" role="search">
+      <label class="visually-hidden" for="studio-search">Buscar estudios</label>
+      {% studio_icon "search" %}
+      <input class="input" id="studio-search" type="search" name="q" value="{{ query }}" maxlength="100"
+             placeholder="Nombre o abreviatura">
+      {% if estado != "todos" %}<input type="hidden" name="estado" value="{{ estado }}">{% endif %}
+      {% if query %}<a class="button button--ghost button--sm" href="{% querystring q=None page=None %}">Limpiar</a>{% endif %}
+      <button class="button button--secondary button--sm" type="submit">Buscar</button>
+    </form>
+    <div class="studio-segmented" role="group" aria-label="Filtrar por estado">
+      {% for key, label in filters %}
+      <a class="studio-segmented__item" href="{% if key == 'todos' %}{% querystring estado=None page=None %}{% else %}{% querystring estado=key page=None %}{% endif %}"{% if key == estado %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if items %}
+  <table class="studio-table">
+    <thead>
+      <tr>
+        <th scope="col">Estudio</th>
+        <th scope="col">Red / Superior</th>
+        <th scope="col">Estado</th>
+        <th scope="col" class="studio-table__num">Videos</th>
+        {% if can_change or can_delete %}<th scope="col" class="studio-table__actions"><span class="visually-hidden">Acciones</span></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <th scope="row" class="studio-table__primary">
+          {{ item.nombre }}
+          {% if item.nombre_corto %}<span class="studio-table__sub">{{ item.nombre_corto }}</span>{% endif %}
+        </th>
+        <td data-label="Red / Superior" class="studio-table__muted">
+          {% if item.red %}{{ item.red.nombre }}{% elif item.superior %}{{ item.superior.nombre }}{% else %}—{% endif %}
+        </td>
+        <td data-label="Estado">
+          {% if item.estado == "aprobado" %}<span class="studio-badge studio-badge--success">Aprobado</span>
+          {% elif item.estado == "pendiente" %}<span class="studio-badge studio-badge--warning">Pendiente</span>
+          {% elif item.estado == "rechazado" %}<span class="studio-badge studio-badge--danger">Rechazado</span>
+          {% else %}<span class="studio-badge studio-badge--muted">Retirado</span>{% endif %}
+        </td>
+        <td class="studio-table__num" data-label="Videos">{{ item.total_videos|miles }}</td>
+        {% if can_change or can_delete %}
+        <td class="studio-table__actions">
+          {% if can_change %}<a class="button button--ghost button--sm" href="{% url 'studio_studio_edit' item.pk %}">{% studio_icon "edit" %}Editar</a>{% endif %}
+          {% if can_delete %}<a class="button button--ghost button--sm studio-danger-link" href="{% url 'studio_studio_delete' item.pk %}">{% studio_icon "trash" %}Eliminar</a>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% include "studio/partials/pagination.html" with label="Paginación de estudios" %}
+  {% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <h3 class="empty-state__title">{% if query or estado != "todos" %}Sin resultados{% else %}Aún no hay estudios{% endif %}</h3>
+    <p>{% if query or estado != "todos" %}Prueba con otra búsqueda o filtro.{% elif can_add %}Crea el primer estudio para asignarlo a tus videos.{% else %}Cuando se agreguen aparecerán aquí.{% endif %}</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

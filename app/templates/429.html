@@ -1,6 +1,7 @@
 {% extends "error_base.html" %}
+{% load i18n %}
 
-{% block page_title %}Demasiadas solicitudes{% endblock %}
+{% block page_title %}{% translate "Too many requests" %}{% endblock %}
 {% block error_code %}429{% endblock %}
-{% block error_title %}Demasiadas solicitudes{% endblock %}
-{% block error_description %}Inténtalo más tarde.{% endblock %}
+{% block error_title %}{% translate "Too many requests" %}{% endblock %}
+{% block error_description %}{% translate "Try again later." %}{% endblock %}

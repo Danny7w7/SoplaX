@@ -1,6 +1,7 @@
 {% extends "error_base.html" %}
+{% load i18n %}
 
-{% block page_title %}Página no encontrada{% endblock %}
+{% block page_title %}{% translate "Page not found" %}{% endblock %}
 {% block error_code %}404{% endblock %}
-{% block error_title %}No encontramos esta página{% endblock %}
-{% block error_description %}Es posible que el enlace haya cambiado o que el video ya no esté disponible.{% endblock %}
+{% block error_title %}{% translate "We couldn't find this page" %}{% endblock %}
+{% block error_description %}{% translate "The link may have changed, or the video may no longer be available." %}{% endblock %}

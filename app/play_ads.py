@@ -1,10 +1,12 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
+
+from .sfw import ads_allowed
 
 
 @dataclass(frozen=True)
@@ -32,13 +34,27 @@ class AdSlot:
 
 
 @dataclass(frozen=True)
+class FeedBreak:
+    after: int
+    slots: tuple[AdSlot, ...]
+
+
+@dataclass(frozen=True)
 class AdLayout:
     top_slots: tuple[AdSlot, ...] = ()
-    feed_after: int | None = None
-    feed_slots: tuple[AdSlot, ...] = ()
+    feed_breaks: tuple[FeedBreak, ...] = ()
     watch_banner: AdSlot | None = None
     watch_sidebar: AdSlot | None = None
     bottom_slots: tuple[AdSlot, ...] = ()
+    side_slots: tuple[AdSlot, ...] = ()
+
+    @property
+    def feed_after(self):
+        return self.feed_breaks[0].after if self.feed_breaks else None
+
+    @property
+    def feed_slots(self):
+        return tuple(slot for item in self.feed_breaks for slot in item.slots)
 
     # The home page shows the mobile top banner inside the catalog, after the first video.
     @property
@@ -51,7 +67,9 @@ class AdLayout:
 
     @property
     def origins(self):
-        slots = (*self.top_slots, *self.feed_slots, self.watch_banner, self.watch_sidebar, *self.bottom_slots)
+        slots = (
+            *self.top_slots, *self.feed_slots, self.watch_banner, self.watch_sidebar, *self.bottom_slots, *self.side_slots,
+        )
         return tuple(sorted({slot.origin for slot in slots if slot and slot.origin}))
 
 
@@ -60,9 +78,23 @@ HOME_TOP = (
     Placement("HOME_TOP_BANNER", "desktop", ("728x90",)),
     Placement("HOME_TOP_BANNER", "mobile", RECTANGLE),
 )
-HOME_FEED = (
-    Placement("HOME_FEED_AD", "desktop", ("native", *RECTANGLE)),
-    Placement("HOME_FEED_AD", "mobile", RECTANGLE),
+# One native card per desktop row starting on row 2, staggered across columns 3, 4 and 2.
+HOME_FEED_BREAKS = (
+    (6, 6, (
+        Placement("HOME_FEED_AD", "desktop", ("native", *RECTANGLE)),
+        Placement("HOME_FEED_AD", "mobile", RECTANGLE),
+    )),
+    (10, 10, (
+        Placement("HOME_FEED_AD_2", "desktop", ("native", *RECTANGLE)),
+    )),
+    (11, 12, (
+        Placement("HOME_FEED_AD_3", "desktop", ("native", *RECTANGLE)),
+    )),
+)
+# Skyscrapers beside the catalog grid; CSS shows them only where they fit outside the container.
+CATALOG_SIDES = (
+    Placement("HOME_SIDE_LEFT", "desktop", ("160x600",)),
+    Placement("HOME_SIDE_RIGHT", "desktop", ("160x600",)),
 )
 # These configuration keys keep the existing ExoClick zones when moving them.
 WATCH_BANNER = Placement("PLAY_TOP_BANNER", "desktop", ("728x90", "970x90"))
@@ -112,13 +144,13 @@ def embed_origin(url):
 def _build_layout(
     configuration,
     video_count,
-    feed,
+    feed_specs,
     *,
-    feed_after,
     top=(),
     watch_banner=None,
     watch_sidebar=None,
     bottom=(),
+    side=(),
     allow_live_preview=False,
 ):
     preview = settings.DEVELOPMENT and settings.DEBUG and settings.PLAY_AD_PREVIEW
@@ -143,31 +175,59 @@ def _build_layout(
             return AdSlot(placement.position, placement.device, ad_format)
         return None
 
-    feed_slots = ()
-    if video_count >= feed_after:
-        feed_slots = tuple(slot for placement in feed if (slot := get_slot(placement)))
+    feed_breaks = []
+    for after, min_videos, placements in feed_specs:
+        if video_count < min_videos:
+            continue
+        slots = tuple(slot for placement in placements if (slot := get_slot(placement)))
+        if slots:
+            feed_breaks.append(FeedBreak(after=after, slots=slots))
     return AdLayout(
         top_slots=tuple(slot for placement in top if (slot := get_slot(placement))),
-        feed_after=feed_after if feed_slots else None,
-        feed_slots=feed_slots,
+        feed_breaks=tuple(feed_breaks),
         watch_banner=get_slot(watch_banner) if watch_banner else None,
         watch_sidebar=get_slot(watch_sidebar) if watch_sidebar else None,
         bottom_slots=tuple(slot for placement in bottom if (slot := get_slot(placement))),
+        side_slots=tuple(slot for placement in side if (slot := get_slot(placement))),
     )
 
 
-def get_home_ad_layout(video_count):
-    if not video_count:
+def get_home_ad_layout(video_count, *, request=None):
+    if not ads_allowed(request) or not video_count:
         return AdLayout()
-    return _build_layout(settings.HOME_ADS, video_count, HOME_FEED, feed_after=6, top=HOME_TOP, allow_live_preview=True)
+    layout = _build_layout(
+        settings.HOME_ADS, video_count, HOME_FEED_BREAKS, top=HOME_TOP, side=CATALOG_SIDES, allow_live_preview=True,
+    )
+    return replace(layout, bottom_slots=_catalog_bottom_slots())
 
 
-def get_play_ad_layout(recommendation_count):
+def home_feed_desktop_cards(*, request=None):
+    """Grid cells that feed ads take on a full catalog page on desktop."""
+    full_page = max(min_videos for _after, min_videos, _placements in HOME_FEED_BREAKS)
+    layout = get_home_ad_layout(full_page, request=request)
+    return sum(any(slot.device == "desktop" for slot in item.slots) for item in layout.feed_breaks)
+
+
+def _catalog_bottom_slots():
+    """The rectangles under the play page's recommendations, repeated under catalog grids."""
+    return _build_layout(settings.PLAY_ADS, 0, (), bottom=PLAY_BOTTOM).bottom_slots
+
+
+def get_catalog_ad_layout(video_count, *, request=None):
+    """The side skyscrapers and bottom rectangles, for listings such as Popular and Latest."""
+    if not ads_allowed(request) or not video_count:
+        return AdLayout()
+    layout = _build_layout(settings.HOME_ADS, video_count, (), side=CATALOG_SIDES, allow_live_preview=True)
+    return replace(layout, bottom_slots=_catalog_bottom_slots())
+
+
+def get_play_ad_layout(recommendation_count, *, request=None):
+    if not ads_allowed(request):
+        return AdLayout()
     return _build_layout(
         settings.PLAY_ADS,
         recommendation_count,
-        PLAY_FEED,
-        feed_after=3,
+        ((3, 3, PLAY_FEED),),
         top=WATCH_MOBILE_BANNER,
         watch_banner=WATCH_BANNER,
         watch_sidebar=WATCH_SIDEBAR,

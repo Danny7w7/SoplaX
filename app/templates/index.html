@@ -1,54 +1,63 @@
 {% extends "base.html" %}
-{% load static soplax %}
+{% load i18n static soplax %}
 
 {% block title %}{% if query %}{{ query }} · {% endif %}SoplaX{% endblock %}
 {% block canonical %}
 {% if canonical_url %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
-{% if query %}<meta name="robots" content="noindex, follow">{% endif %}
+{% if searching %}<meta name="robots" content="noindex, follow">{% endif %}
+{% endblock %}
+{% block resource_hints %}
+{% if featured_thumbnail %}
+<link rel="preload" as="image" href="{{ featured_thumbnail }}" fetchpriority="high">
+{% endif %}
 {% endblock %}
 {% block styles %}
-{% if ads.top_slots or ads.feed_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
+{% if ads.top_slots or ads.feed_slots or ads.side_slots or ads.bottom_slots %}<link rel="stylesheet" href="{% static 'css/components/ad-slots.css' %}">{% endif %}
 <link rel="stylesheet" href="{% static 'css/pages/home.css' %}">
+{% if video_slider %}<link rel="stylesheet" href="{% static 'css/components/video-slider.css' %}">{% endif %}
+{% if searching %}<link rel="stylesheet" href="{% static 'css/pages/search.css' %}">{% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if ads.top_slots or ads.feed_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
+{% if ads.top_slots or ads.feed_slots or ads.side_slots or ads.bottom_slots %}<script src="{% static 'js/ad-slots.js' %}" defer></script>{% endif %}
 {% if popunder %}<script type="module" src="{% static 'js/popunder.js' %}"></script>{% endif %}
+{% if video_slider %}<script src="{% static 'js/video-slider.js' %}" defer></script>{% endif %}
 {% endblock %}
 
 {% block content %}
-{% if not query %}
-<h1 class="visually-hidden">Catálogo de SoplaX</h1>
+{% if not searching %}
+<h1 class="visually-hidden">{% translate "SoplaX — Premium Porn Videos Completely Free in HD" %}</h1>
 {% endif %}
+{% if video_slider %}{% include "partials/video_slider.html" with config=video_slider only %}{% endif %}
 
-{% if not query and page.number == 1 and videos %}
-{% if videos.0.miniatura %}{% firstof videos.0.miniatura.url as featured_thumbnail %}{% endif %}
+{% if not searching and page.number == 1 and videos %}
 {% with featured=videos.0 %}
 <section class="hero" aria-labelledby="hero-title">
   <div class="container hero__inner">
     <div class="hero__content">
-      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>Destacado</p>
+      {% if christmas_mode %}<p class="christmas-countdown">{% include "partials/christmas_countdown.html" %}</p>{% endif %}
+      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{% translate "Featured" %}</p>
       <h2 class="hero__title" id="hero-title">{{ featured.nombre }}</h2>
       {% if featured.descripcion %}
       <p class="hero__description">{{ featured.descripcion }}</p>
       {% endif %}
       {% if popunder %}
-      <p class="hero__ad-note" data-popunder-notice hidden>Publicidad: al reproducir puede abrirse una pestaña del anunciante.</p>
+      <p class="hero__ad-note" data-popunder-notice hidden><span data-nosnippet>{% translate "Advertisement: playing the video may open an advertiser's tab." %}</span></p>
       {% endif %}
       <div class="hero__actions">
         <a class="button button--primary button--lg" href="{{ featured.get_absolute_url }}"{% if popunder %} data-popunder-trigger{% endif %}>
-          <span class="icon-play" aria-hidden="true"></span>Reproducir
+          <span class="icon-play" aria-hidden="true"></span>{% translate "Play" %}
         </a>
-        <span class="hero__meta">{{ featured.visitas|vistas }}</span>
+        <span class="hero__meta">{{ featured|vistas_publicas }}</span>
       </div>
     </div>
     <a class="hero__poster{% if not featured_thumbnail %} hero__poster--placeholder{% endif %}"
-       href="{{ featured.get_absolute_url }}" aria-label="Reproducir {{ featured.nombre }}"
+       href="{{ featured.get_absolute_url }}" aria-label="{% blocktranslate with title=featured.nombre %}Play {{ title }}{% endblocktranslate %}"
        {% if popunder %}data-popunder-trigger{% endif %}
        {% if featured.duracion_segundos %}aria-describedby="featured-video-duration-{{ featured.pk }}"{% endif %}
-       {% if featured.preview %}data-preview-src="{{ featured.preview.url }}"{% endif %}>
+       {% if featured.preview and not sfw_active %}data-preview-src="{{ featured.preview.url }}"{% endif %}>
       {% if featured_thumbnail %}
-      <img src="{{ featured_thumbnail }}" alt="" width="1280" height="720" fetchpriority="high" decoding="async">
+      <img src="{{ featured_thumbnail }}" alt="{{ featured.nombre }}" width="1280" height="720" fetchpriority="high" decoding="async">
       {% else %}
       <span class="icon-play" aria-hidden="true"></span>
       {% endif %}
@@ -63,47 +72,88 @@
 {% endif %}
 
 {% if ads.top_desktop_slots %}
-<section class="container home-top-ads ad-device--desktop" aria-label="Publicidad superior">
+<section class="container home-top-ads ad-device--desktop" aria-label="{% translate "Top advertisements" %}">
   {% for slot in ads.top_desktop_slots %}
     {% include "partials/ad_slot.html" with slot=slot only %}
   {% endfor %}
 </section>
 {% endif %}
 
-<section class="catalog container{% if query %} catalog--results{% endif %}" aria-labelledby="catalog-title"
+<section class="catalog container{% if searching %} catalog--results{% endif %}{% if ads.side_slots %} has-side-ads{% endif %}" aria-labelledby="catalog-title"
          {% if popunder %}data-popunder-zone="{{ popunder.zone_id }}" data-popunder-period="{{ popunder.period_minutes }}" data-popunder-class="{{ popunder.trigger_class }}"{% endif %}>
   <header class="catalog__head">
     {% if query %}
-    <h1 class="catalog__title" id="catalog-title">Resultados para <span class="catalog__query">«{{ query }}»</span></h1>
+    <h1 class="catalog__title" id="catalog-title">{% blocktranslate %}Results for <span class="catalog__query">“{{ query }}”</span>{% endblocktranslate %}</h1>
+    {% elif searching %}
+    <h1 class="catalog__title" id="catalog-title">{% translate "Filtered videos" %}</h1>
     {% else %}
-    <h2 class="catalog__title" id="catalog-title">Explorar</h2>
+    <h2 class="catalog__title" id="catalog-title">{% translate "Explore" %}</h2>
     {% endif %}
-    <p class="catalog__count">{{ page.paginator.count }} video{{ page.paginator.count|pluralize }}</p>
+    <p class="catalog__count">{% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}</p>
   </header>
+
+  {% if searching %}{% include "partials/search_tools.html" %}{% endif %}
 
   {% if videos %}
   <ul class="video-grid" role="list">
     {% for video in videos %}
-      <li>{% include "partials/video_card.html" with popunder_trigger=popunder %}</li>
+      <li>{% include "partials/video_card.html" with popunder_trigger=popunder query=searching %}</li>
       {% if forloop.first and ads.top_mobile_slots %}
         {% include "partials/feed_ad.html" with slots=ads.top_mobile_slots card=True only %}
       {% endif %}
-      {% if forloop.counter == ads.feed_after %}
-        {% include "partials/feed_ad.html" with slots=ads.feed_slots card=True only %}
-      {% endif %}
+      {% for feed_break in ads.feed_breaks %}
+        {% if forloop.parentloop.counter == feed_break.after %}
+          {% include "partials/feed_ad.html" with slots=feed_break.slots card=True only %}
+        {% endif %}
+      {% endfor %}
     {% endfor %}
   </ul>
   {% else %}
   <div class="empty-state">
     <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
-    <p class="empty-state__title">No se encontraron videos.</p>
-    {% if query %}
-    <p>Prueba con otra palabra o con una parte del título.</p>
-    <a class="button" href="{% url 'home' %}">Ver todo el catálogo</a>
+    <p class="empty-state__title">{% translate "No videos found." %}</p>
+    {% if searching %}
+    <p>{% translate "Try fewer or shorter words, check the spelling or remove a filter." %}</p>
+    {% if search_popular.performers %}
+    <div class="search-discover">
+      <p class="search-discover__label">{% translate "Popular performers" %}</p>
+      <ul class="chips" role="list">
+        {% for item in search_popular.performers %}<li class="chip"><a class="chip__link" href="{{ item.url }}">{{ item.nombre }}</a></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if search_popular.categories %}
+    <div class="search-discover">
+      <p class="search-discover__label">{% translate "Popular categories" %}</p>
+      <ul class="chips" role="list">
+        {% for item in search_popular.categories %}<li class="chip"><a class="chip__link" href="{{ item.url }}">{{ item.nombre }}</a></li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    <a class="button" href="{% url 'home' %}">{% translate "View the full catalog" %}</a>
     {% endif %}
   </div>
   {% endif %}
 
   {% include "partials/pagination.html" %}
+  {% if ads.bottom_slots %}{% include "partials/bottom_ads.html" with slots=ads.bottom_slots only %}{% endif %}
+  {% if ads.side_slots %}{% include "partials/side_ads.html" with slots=ads.side_slots only %}{% endif %}
 </section>
+
+{% if not searching and page.number == 1 %}
+{% url 'categories_index' as categories_url %}
+{% url 'actors_index' as actors_url %}
+{% url 'studios_index' as studios_url %}
+{% url 'popular_videos' as popular_url %}
+{% url 'latest_videos' as latest_url %}
+<section class="home-intro container" aria-labelledby="home-intro-title">
+  <div class="home-intro__panel">
+    <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>SoplaX</p>
+    <h2 class="home-intro__title" id="home-intro-title">{% translate "Premium porn videos, completely free in HD" %}</h2>
+    <p class="home-intro__text">
+      {% blocktranslate %}Watch full-length premium porn videos completely free on SoplaX with fast HD streaming and no signup required. Explore daily updates across <a href="{{ categories_url }}">categories</a>, <a href="{{ actors_url }}">verified pornstars</a>, and <a href="{{ studios_url }}">top studios</a>, or jump into <a href="{{ popular_url }}">popular</a> and <a href="{{ latest_url }}">latest</a> scenes.{% endblocktranslate %}
+    </p>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

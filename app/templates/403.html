@@ -1,6 +1,7 @@
 {% extends "error_base.html" %}
+{% load i18n %}
 
-{% block page_title %}Acceso restringido{% endblock %}
+{% block page_title %}{% translate "Access restricted" %}{% endblock %}
 {% block error_code %}403{% endblock %}
-{% block error_title %}Acceso restringido{% endblock %}
-{% block error_description %}Tu cuenta no tiene permiso para acceder a esta página.{% endblock %}
+{% block error_title %}{% translate "Access restricted" %}{% endblock %}
+{% block error_description %}{% translate "Your account does not have permission to access this page." %}{% endblock %}

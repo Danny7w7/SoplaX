@@ -1,6 +1,7 @@
 {% extends "error_base.html" %}
+{% load i18n %}
 
-{% block page_title %}No se pudo enviar el formulario{% endblock %}
+{% block page_title %}{% translate "The form could not be submitted" %}{% endblock %}
 {% block error_code %}403{% endblock %}
-{% block error_title %}No se pudo enviar el formulario{% endblock %}
-{% block error_description %}Vuelve a cargar la página del formulario e inténtalo de nuevo.{% endblock %}
+{% block error_title %}{% translate "The form could not be submitted" %}{% endblock %}
+{% block error_description %}{% translate "Reload the form page and try again." %}{% endblock %}

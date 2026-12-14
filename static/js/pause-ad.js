@@ -3,7 +3,7 @@ const player = video?.closest("[data-pause-ad-frame]");
 
 if (player) {
   const surface = video.parentElement;
-  let played = false;
+  let played = !video.paused || video.currentTime > 0 || Boolean(video.played?.length);
   let frame;
   let ready = false;
   let timeout;
@@ -25,13 +25,19 @@ if (player) {
     if (restoreFocus) player.querySelector("[data-player-play]")?.focus({ preventScroll: true });
   }
 
-  video.addEventListener("playing", () => { played = true; });
+  video.addEventListener("playing", () => {
+    if (!player.hasAttribute("data-preroll-active")) played = true;
+  });
+  video.addEventListener("timeupdate", () => {
+    if (!player.hasAttribute("data-preroll-active") && !video.paused && video.currentTime > 0) played = true;
+  });
   video.addEventListener("pause", () => {
     if (frame || !canShow() || surface.clientHeight < 128) return;
     frame = document.createElement("iframe");
     frame.className = "player__pause-ad";
-    frame.title = "Publicidad durante la pausa";
-    frame.hidden = true;
+    frame.title = player.dataset.pauseAdTitle || "Advertisement during pause";
+    // Keep a layout box while loading so mobile browsers do not abort image decoding inside the frame.
+    frame.inert = true;
     frame.src = player.dataset.pauseAdFrame;
     surface.append(frame);
     timeout = window.setTimeout(removeAd, 8000);
@@ -39,7 +45,7 @@ if (player) {
 
   window.addEventListener("message", (event) => {
     if (!frame || event.origin !== location.origin || event.source !== frame.contentWindow) return;
-    if (event.data?.type === "soplax:pause-ad:done") {
+    if (event.data?.type === "soplax:pause-ad:done" && !ready) {
       removeAd();
     } else if (event.data?.type === "soplax:pause-ad:ready" && !ready) {
       if (!canShow()) {
@@ -48,7 +54,8 @@ if (player) {
       }
       window.clearTimeout(timeout);
       ready = true;
-      frame.hidden = false;
+      frame.inert = false;
+      frame.dataset.ready = "true";
       frame.contentWindow.postMessage({ type: "soplax:pause-ad:shown" }, location.origin);
     }
   });

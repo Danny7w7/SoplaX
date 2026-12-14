@@ -1,0 +1,61 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}API de carga{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <p class="eyebrow">Equipo y sistema</p>
+    <h1 class="studio-head__title">API de carga</h1>
+    <p class="studio-head__lead">Credenciales para automatizaciones externas. Los tokens se almacenan cifrados como huella y nunca vuelven a mostrarse.</p>
+  </div>
+  <div class="studio-head__actions">
+    <a class="button button--primary" href="{% url 'studio_api_credential_add' %}">{% studio_icon "plus" %}Nueva credencial</a>
+  </div>
+</header>
+
+{% if credentials %}
+<table class="studio-table">
+  <thead>
+    <tr>
+      <th scope="col">Credencial</th>
+      <th scope="col">Cuenta</th>
+      <th scope="col">Estado</th>
+      <th scope="col">Creada</th>
+      <th scope="col" class="studio-table__actions"><span class="visually-hidden">Acciones</span></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for cred in credentials %}
+    <tr>
+      <th scope="row" class="studio-table__primary">{{ cred.nombre }}</th>
+      <td data-label="Cuenta" class="studio-table__muted">{{ cred.usuario.email|default:cred.usuario.username }}</td>
+      <td data-label="Estado">
+        {% if cred.activa %}<span class="studio-badge studio-badge--success">Activa</span>
+        {% else %}<span class="studio-badge studio-badge--muted">Desactivada</span>{% endif %}
+      </td>
+      <td data-label="Creada" class="studio-table__muted">
+        <time datetime="{{ cred.creada_en|date:'c' }}">{{ cred.creada_en|date:"d/m/Y" }}</time>
+      </td>
+      <td class="studio-table__actions">
+        <form class="studio-inline-action" method="post" action="{% url 'studio_api_credential_toggle' cred.pk %}">
+          {% csrf_token %}
+          <button class="button button--ghost button--sm" type="submit">{% if cred.activa %}Desactivar{% else %}Activar{% endif %}</button>
+        </form>
+        <a class="button button--ghost button--sm" href="{% url 'studio_api_credential_edit' cred.pk %}">{% studio_icon "edit" %}Editar</a>
+        <a class="button button--ghost button--sm studio-danger-link" href="{% url 'studio_api_credential_delete' cred.pk %}">{% studio_icon "trash" %}Eliminar</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty-state">
+  <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+  <h3 class="empty-state__title">Sin credenciales de API</h3>
+  <p>Crea una credencial si quieres subir videos o fotos mediante scripts externos.</p>
+  <a class="button button--primary" href="{% url 'studio_api_credential_add' %}">{% studio_icon "plus" %}Crear credencial</a>
+</div>
+{% endif %}
+{% endblock %}

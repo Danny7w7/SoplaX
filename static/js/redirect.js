@@ -5,6 +5,7 @@ const countdownValue = document.getElementById("countdownValue");
 const linkStatus = document.getElementById("linkStatus");
 const urlInput = document.getElementById("copiableInput");
 const copyButton = document.getElementById("copyButton");
+const labels = linkStatus.dataset;
 
 startButton.addEventListener("click", () => {
     let seconds = 5;
@@ -12,7 +13,7 @@ startButton.addEventListener("click", () => {
     startButton.hidden = true;
     countdown.hidden = false;
     countdown.focus();
-    linkStatus.textContent = `El enlace aparecerá en ${seconds} segundos.`;
+    linkStatus.textContent = labels.countdownTemplate.replace("{seconds}", seconds);
 
     const timer = setInterval(() => {
         seconds -= 1;
@@ -26,7 +27,7 @@ startButton.addEventListener("click", () => {
                 urlInput.focus();
                 urlInput.select();
             }
-            linkStatus.textContent = "Enlace listo.";
+            linkStatus.textContent = labels.ready;
         }
     }, 1000);
 });
@@ -49,5 +50,5 @@ copyButton.addEventListener("click", async () => {
         }
     }
 
-    linkStatus.textContent = copied ? "Enlace copiado." : "El enlace está seleccionado. Cópialo manualmente.";
+    linkStatus.textContent = copied ? labels.copied : labels.copyFallback;
 });

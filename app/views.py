@@ -8,57 +8,142 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.views import PasswordResetConfirmView
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import InvalidPage, Paginator
 from django.db import DatabaseError, IntegrityError, router, transaction
-from django.db.models import Count, F, Q, Sum, Value
-from django.db.models.functions import Replace
-from django.http import FileResponse, Http404, HttpResponsePermanentRedirect
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, Sum
+from django.http import FileResponse, Http404, HttpResponsePermanentRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
+from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_safe
 from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
 
+from . import search
 from .account_mail import queue_account_email, send_password_reset_email, send_registration_email, token_digest
 from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
 from .middleware import auth_service_unavailable
-from .models import RegistroPendiente, Usuario, Videos
-from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout
+from .models import (
+    Actor, DerechosVideo, EstadoRevision, RecursoMetadato, RegistroPendiente, ReproduccionesDiarias, Usuario, Videos,
+)
+from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout, home_feed_desktop_cards
 from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
 from .popunder import popunder_configuration
+from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, token_reproduccion
 from .video_previews import queue_video_preview
+from .video_markers import editor_marcadores, guardar_marcadores
+from .seo.metadata import SEOContext, resolve as resolve_seo
+from .seo.rules import PageType, summarize_meta_description
+from .seo.structured_data import actor_structured_data, home_structured_data, video_structured_data
+from .video_slider import video_slider_configuration
 from .video_uploads import (
-    VideoManagementForm, VideoUploadForm, store_video_uploads, thumbnail_webp_content,
+    VideoManagementForm, VideoUploadForm, guardar_video_cargado, iniciar_revision_derechos, store_video_uploads, thumbnail_webp_content,
     upload_error_response, upload_success_response, wants_upload_json,
 )
 
 
 logger = logging.getLogger(__name__)
 REGISTRATION_SESSION_KEY = "_registration_token_hash"
-TITLE_SEARCH_REPLACEMENTS = {
-    **dict(zip("áéíóúüñÁÉÍÓÚÜÑ", "aeiouunaeiouun", strict=True)),
-    "\N{COMBINING ACUTE ACCENT}": "",
-    "\N{COMBINING TILDE}": "",
-    "\N{COMBINING DIAERESIS}": "",
-}
-TITLE_SEARCH_TRANSLATION = str.maketrans(TITLE_SEARCH_REPLACEMENTS)
 CATALOG_PAGE_SIZE = 24
+# Most columns .video-grid reaches inside the container (cards.css, tokens.css).
+CATALOG_GRID_COLUMNS = 4
 
 
-def _catalog_url(page_number=1, query=""):
-    params = {}
+def home_page_size(request):
+    """Add videos until the feed ad cards and videos fill the last desktop row."""
+    cards = home_feed_desktop_cards(request=request)
+    return CATALOG_PAGE_SIZE + (-(CATALOG_PAGE_SIZE + cards) % CATALOG_GRID_COLUMNS)
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+def legacy_home(request):
+    if request.method == "POST":
+        return index(request)
+    return HttpResponsePermanentRedirect(reverse("home", query=request.GET))
+
+
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def legacy_account(request, destination, **kwargs):
+    target = reverse(destination, kwargs=kwargs, query=request.GET)
+    return redirect(target, preserve_request=request.method == "POST")
+
+
+def _catalog_url(page_number=1, query="", params=None):
+    """URL del catálogo; «params» conserva los filtros y el orden de una búsqueda."""
+    values = {}
     if query:
-        params["search"] = query
+        values["search"] = query
+    values.update({key: value for key, value in (params or {}).items() if value})
     if page_number != 1:
-        params["page"] = page_number
+        values["page"] = page_number
     path = reverse("home")
-    return f"{path}?{urlencode(params)}" if params else path
+    return f"{path}?{urlencode(values)}" if values else path
+
+
+def _search_context(request, query, result, page):
+    """Filtros, facetas, correcciones y entidad destacada de una página de resultados."""
+    filters = result.filtros
+    params = {**filters.parametros(), "sort": result.orden if result.orden != search.orden_valido("", con_texto=bool(result.efectiva)) else ""}
+    sort_options = [
+        (value, label) for value, label in (
+            ("relevance", _("Relevance")), ("newest", _("Newest")),
+            ("popular", _("Most viewed")), ("longest", _("Longest")),
+        )
+        if value != "relevance" or result.efectiva
+    ]
+    duration_options = [("short", _("Under 10 min")), ("medium", _("10–20 min")), ("long", _("Over 20 min"))]
+    selected = search.etiquetas_filtros(filters)
+    selected_labels = {
+        "studio": _("Studio"), "performer": _("Performer"), "category": _("Category"), "duration": _("Duration"),
+    }
+    if filters.duration:
+        selected["duration"] = dict(duration_options)[filters.duration]
+    active_filters = [
+        {
+            "label": selected_labels[key], "value": value,
+            "remove_url": _catalog_url(query=query, params={k: v for k, v in params.items() if k != key}),
+        }
+        for key, value in selected.items()
+    ]
+    entity = None
+    if page.number == 1 and result.efectiva and not filters:
+        entity = search.entidad_destacada(result.efectiva, result.huella)
+        if entity:
+            entity["image"] = search.imagenes_entidades([entity], sfw=request.sfw_active).get((entity["tipo"], entity["id"]), "")
+    corrected = result.corregida.original if result.corregida else ""
+    suggested = result.sugerida.original if result.sugerida else ""
+    popular = {}
+    if not page.object_list:
+        catalog = search.entidades(result.huella)
+        popular = {
+            "performers": [search.con_url("performer", item) for item in catalog["actores"][:8]],
+            "categories": [search.con_url("category", item) for item in catalog["categorias"][:8]],
+        }
+    return {
+        "search_params": params,
+        "search_facets": search.facetas(result, selected),
+        "search_selected": {key: str(value) for key, value in filters.parametros().items()},
+        "search_sort": result.orden,
+        "sort_options": sort_options,
+        "duration_options": duration_options,
+        "active_filters": active_filters,
+        "clear_filters_url": _catalog_url(query=query) if len(active_filters) > 1 else "",
+        "search_entity": entity,
+        "search_corrected": corrected,
+        "search_corrected_url": _catalog_url(query=corrected) if corrected else "",
+        "search_suggested": suggested,
+        "search_suggested_url": _catalog_url(query=suggested, params=params) if suggested else "",
+        "search_approximate": result.aproximada,
+        "search_popular": popular,
+    }
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -67,40 +152,86 @@ def index(request):
         query = request.POST.get("search", "").strip()[:100]
         return redirect(_catalog_url(query=query))
     query = request.GET.get("search", "").strip()[:100]
-    results = Videos.objects.order_by("pk")
-    if query:
-        searchable_title = F("nombre")
-        for char, replacement in TITLE_SEARCH_REPLACEMENTS.items():
-            searchable_title = Replace(searchable_title, Value(char), Value(replacement))
-        results = results.alias(searchable_title=searchable_title)
-        for term in query.split():
-            normalized_term = term.translate(TITLE_SEARCH_TRANSLATION) or term
-            results = results.filter(searchable_title__icontains=normalized_term)
+    filters = search.Filtros.desde(request.GET)
+    searching = bool(query or filters)
+    result = None
+    if searching:
+        result = search.buscar(query, filters, request.GET.get("sort", ""))
+        results = result.videos
+    else:
+        results = ordenar_catalogo_inicio(con_reproducciones(Videos.objects.publicos()))
 
     try:
-        page = Paginator(results, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))
+        page_size = CATALOG_PAGE_SIZE if searching else home_page_size(request)
+        page = Paginator(results, page_size).page(request.GET.get("page", 1))
     except InvalidPage as exc:
-        raise Http404("Esta página del catálogo no existe.") from exc
+        raise Http404(_("This catalog page does not exist.")) from exc
 
     videos = page.object_list
-    ads = AdLayout() if query else get_home_ad_layout(len(videos))
+    # Sign once so the head preload, poster, backdrop and card reuse one download.
+    featured_thumbnail = ""
+    if not searching and page.number == 1 and videos and videos[0].miniatura:
+        featured_thumbnail = videos[0].miniatura.url
+    ads = AdLayout() if searching else get_home_ad_layout(len(videos), request=request)
     request.ad_frame_origins = ads.origins
-    popunder = popunder_configuration(request, has_videos=bool(videos), search=query)
+    popunder = popunder_configuration(request, has_videos=bool(videos), search=searching)
     request.popunder_enabled = bool(popunder)
+    video_slider = video_slider_configuration(request, has_videos=bool(videos), search=searching)
+    request.video_slider_enabled = bool(video_slider)
+    canonical_url = "" if searching else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}"
+    seo = resolve_seo(SEOContext(
+        PageType.CATALOG if searching else PageType.PAGINATED if page.number > 1 else PageType.HOME,
+        # Search terms can contain private input. They are not SEO variables.
+        title=_("Search results") if searching else (_("Catalog · Page %(page)s") % {"page": page.number} if page.number > 1 else ""),
+        page_name=_("Catalog"), page_number=page.number, canonical=canonical_url, public_url=canonical_url,
+        robots="noindex, follow" if searching else "", page_key="home" if not searching and page.number == 1 else "",
+        language=request.LANGUAGE_CODE,
+    ))
+    params = {}
+    context = {}
+    if searching:
+        context = _search_context(request, query, result, page)
+        params = context["search_params"]
     return render(
         request,
         "index.html",
         {
             "videos": videos,
+            "featured_thumbnail": featured_thumbnail,
             "page": page,
             "query": query,
-            "canonical_url": "" if query else f"{settings.PUBLIC_BASE_URL}{_catalog_url(page.number)}",
-            "previous_page_url": _catalog_url(page.previous_page_number(), query) if page.has_previous() else "",
-            "next_page_url": _catalog_url(page.next_page_number(), query) if page.has_next() else "",
+            "searching": searching,
+            "canonical_url": canonical_url,
+            "seo": seo,
+            "structured_data": home_structured_data(seo, language=request.LANGUAGE_CODE) if not searching and page.number == 1 else (),
+            "previous_page_url": _catalog_url(page.previous_page_number(), query, params) if page.has_previous() else "",
+            "next_page_url": _catalog_url(page.next_page_number(), query, params) if page.has_next() else "",
             "ads": ads,
             "popunder": popunder,
+            "video_slider": video_slider,
+            **context,
         },
     )
+
+
+@require_safe
+def search_suggest(request):
+    """Sugerencias del buscador de la cabecera, en JSON."""
+    query = request.GET.get("q", "").strip()[:100]
+    payload = {"query": query, "searchUrl": _catalog_url(query=query) if query else ""}
+    if len(query) >= 2:
+        try:
+            limited = is_ratelimited(request, group="search_suggest", key="ip", rate="120/m", increment=True)
+        except RedisError:
+            return JsonResponse({"error": "unavailable"}, status=503, headers={"Cache-Control": "no-store"})
+        if limited:
+            return JsonResponse({"error": "rate_limited"}, status=429, headers={"Cache-Control": "no-store"})
+    payload.update(search.sugerencias(query, sfw=request.sfw_active, idioma=request.LANGUAGE_CODE))
+    response = JsonResponse(payload)
+    response["Cache-Control"] = "private, max-age=60"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    patch_vary_headers(response, ("Cookie", "Accept-Language"))
+    return response
 
 
 def video_permission(action):
@@ -167,7 +298,26 @@ def delete_unreferenced_video_assets(assets, *, using=None):
 @video_permission("view")
 def video_manager(request):
     query = request.GET.get("q", "").strip()[:100]
-    videos = Videos.objects.select_related("idioma").prefetch_related("categorias").order_by("-pk")
+    active_filter = request.GET.get("filtro", "todos")
+    video_filters = (
+        ("todos", "Todos"),
+        ("publicados", "Publicados"),
+        ("pendientes", "Fuera del catálogo"),
+        ("sin_categoria", "Sin categoría"),
+    )
+    if active_filter not in {key for key, _ in video_filters}:
+        active_filter = "todos"
+    base = Videos.objects.select_related("idioma", "estudio").prefetch_related("categorias").order_by("-pk")
+    videos = con_reproducciones(base.annotate(
+        es_publico=Exists(Videos.objects.publicos().exclude(video="").filter(pk=OuterRef("pk"))),
+        total_categorias=Count("categorias", distinct=True),
+    ))
+    if active_filter == "publicados":
+        videos = videos.filter(es_publico=True)
+    elif active_filter == "pendientes":
+        videos = videos.filter(es_publico=False)
+    elif active_filter == "sin_categoria":
+        videos = videos.filter(total_categorias=0)
     if query:
         videos = videos.filter(
             Q(nombre__icontains=query)
@@ -175,11 +325,18 @@ def video_manager(request):
             | Q(categorias__nombre__icontains=query)
             | Q(actores__nombre__icontains=query)
             | Q(idioma__nombre__icontains=query)
+            | Q(estudio__nombre__icontains=query)
             | Q(posturas__nombre__icontains=query)
         ).distinct()
 
     page = Paginator(videos, 20).get_page(request.GET.get("page"))
     totals = Videos.objects.aggregate(total=Count("pk"), visits=Sum("visitas"))
+    can_review_rights = (
+        request.user.is_superuser
+        or request.user.has_perm("app.view_derechosvideo")
+        or request.user.has_perm("app.change_derechosvideo")
+        or request.user.has_perm("app.add_derechosvideo")
+    )
     return render(
         request,
         "video_manager_list.html",
@@ -187,11 +344,15 @@ def video_manager(request):
             "videos": page.object_list,
             "page": page,
             "query": query,
+            "filters": video_filters,
+            "active_filter": active_filter,
             "total_videos": totals["total"],
-            "total_visits": totals["visits"] or 0,
+            "total_aperturas": totals["visits"] or 0,
+            "total_reproducciones": ReproduccionesDiarias.objects.aggregate(total=Sum("total"))["total"] or 0,
             "can_add": request.user.is_superuser or request.user.has_perm("app.add_videos"),
             "can_change": request.user.is_superuser or request.user.has_perm("app.change_videos"),
             "can_delete": request.user.is_superuser or request.user.has_perm("app.delete_videos"),
+            "can_review_rights": can_review_rights,
         },
     )
 
@@ -201,16 +362,14 @@ def video_manager(request):
 @video_permission("add")
 def video_manager_add(request):
     form = VideoUploadForm(request.POST or None, request.FILES or None)
-    if request.method == "POST" and form.is_valid():
+    valid = request.method == "POST" and form.is_valid()
+    markers = editor_marcadores(request, form.instance)
+    if valid and (markers is None or not markers.is_bound or markers.is_valid()):
         video = form.save(commit=False)
-        video.visitas = 0
         using = router.db_for_write(Videos)
         try:
-            with store_video_uploads(video):
-                with transaction.atomic(using=using):
-                    video.save(using=using)
-                    form.save_m2m()
-                    queue_video_preview(video, using=using)
+            with store_video_uploads(video), transaction.atomic(using=using):
+                guardar_video_cargado(form, markers, using=using)
         except (DatabaseError, OSError, BotoCoreError, ClientError):
             logger.exception("No se pudo crear un video desde el panel propio.")
             form.add_error(None, "No se pudo guardar el video. Vuelve a seleccionar los archivos.")
@@ -220,13 +379,14 @@ def video_manager_add(request):
             return upload_success_response(response.url) if wants_upload_json(request) else response
 
     if request.method == "POST" and wants_upload_json(request):
-        return upload_error_response(form)
+        return upload_error_response(form, markers=markers)
 
     return render(
         request,
         "video_manager_form.html",
         {
             "form": form,
+            "markers": markers,
             "managed_video": None,
             "is_editing": False,
             "can_view_videos": can_view_video_manager(request.user),
@@ -240,6 +400,17 @@ def video_manager_add(request):
 def video_manager_edit(request, video_id):
     using = router.db_for_write(Videos)
     video = get_object_or_404(Videos.objects.using(using), pk=video_id)
+    from .models import SEOOverride
+    from .seo.forms import OverrideForm
+    from .seo.operations import save_record
+    can_edit_seo = request.user.has_perm("app.view_seo") and request.user.has_perm("app.personalize_seo")
+    seo_submitted = request.method == "POST" and any(key.startswith("seo-") for key in request.POST)
+    if seo_submitted and not can_edit_seo:
+        raise PermissionDenied
+    seo_form = None
+    if can_edit_seo:
+        override = SEOOverride.objects.filter(video=video).first() or SEOOverride(video=video)
+        seo_form = OverrideForm(request.POST if seo_submitted else None, instance=override, prefix="seo")
     current_assets = {
         field_name: (getattr(video, field_name).storage, getattr(video, field_name).name)
         for field_name in ("video", "miniatura")
@@ -248,7 +419,9 @@ def video_manager_edit(request, video_id):
     current_preview = (video.preview.storage, video.preview.name) if video.preview else None
     original_premium = video.es_premium
     form = VideoManagementForm(request.POST or None, request.FILES or None, instance=video)
-    if request.method == "POST" and form.is_valid():
+    valid = request.method == "POST" and form.is_valid()
+    markers = editor_marcadores(request, form.instance)
+    if valid and (markers is None or not markers.is_bound or markers.is_valid()) and (not seo_submitted or seo_form.is_valid()):
         uploaded_fields = list(
             field_name
             for field_name in ("video", "miniatura")
@@ -275,8 +448,15 @@ def video_manager_edit(request, video_id):
                 with transaction.atomic(using=using):
                     video.save(using=using, update_fields=form.video_update_fields() | set(uploaded_fields))
                     form.save_m2m()
+                    guardar_marcadores(markers, video)
+                    if seo_submitted:
+                        save_record(seo_form.instance, seo_form.cleaned_data, actor=request.user,
+                                    expected_revision=seo_form.cleaned_data["revision"], source="video-editor")
                     if "video" in uploaded_fields:
+                        iniciar_revision_derechos(video, using=using)
                         queue_video_preview(video, using=using)
+        except ValidationError as error:
+            form.add_error(None, " ".join(error.messages))
         except (DatabaseError, OSError, BotoCoreError, ClientError, ValueError):
             logger.exception("No se pudo actualizar el video %s desde el panel propio.", video_id)
             form.add_error(
@@ -296,15 +476,26 @@ def video_manager_edit(request, video_id):
             return upload_success_response(response.url) if wants_upload_json(request) else response
 
     if request.method == "POST" and wants_upload_json(request):
-        return upload_error_response(form)
+        return upload_error_response(form, additional_forms=(seo_form,) if seo_submitted else (), markers=markers)
 
+    managed_video = get_object_or_404(Videos.objects.using(using), pk=video_id)
+    rights = DerechosVideo.objects.using(using).filter(video_id=video_id).first()
+    rights_url = ""
+    if rights and (request.user.is_superuser or request.user.has_perm("app.view_derechosvideo") or request.user.has_perm("app.change_derechosvideo")):
+        rights_url = reverse("studio_rights_edit", args=[video_id])
+    elif not rights and (request.user.is_superuser or request.user.has_perm("app.add_derechosvideo")):
+        rights_url = reverse("studio_rights_edit", args=[video_id])
     return render(
         request,
         "video_manager_form.html",
         {
             "form": form,
-            "managed_video": get_object_or_404(Videos.objects.using(using), pk=video_id),
+            "markers": markers,
+            "managed_video": managed_video,
+            "es_publico": Videos.objects.using(using).publicos().exclude(video="").filter(pk=video_id).exists(),
+            "rights_url": rights_url,
             "is_editing": True,
+            "seo_form": seo_form,
             "can_view_videos": can_view_video_manager(request.user),
         },
     )
@@ -392,8 +583,8 @@ def register(request):
     return account_email_request(
         request,
         task=send_registration_email,
-        title="Crear cuenta",
-        instruction="Ingresa tu correo. Recibirás un enlace para completar el registro.",
+        title=_("Create an account"),
+        instruction=_("Enter your email address. We'll send you a link to complete your registration."),
     )
 
 
@@ -403,8 +594,8 @@ def recover_password(request):
     return account_email_request(
         request,
         task=send_password_reset_email,
-        title="Recuperar contraseña",
-        instruction="Ingresa el correo asociado a tu cuenta.",
+        title=_("Reset your password"),
+        instruction=_("Enter the email address associated with your account."),
     )
 
 
@@ -484,7 +675,7 @@ class AccountPasswordResetConfirmView(PasswordResetConfirmView):
 
 def video_recommendations(video):
     limit = 12
-    candidates = Videos.objects.exclude(pk=video.pk).exclude(video="").order_by("-visitas", "pk")
+    candidates = con_reproducciones(Videos.objects.publicos().exclude(pk=video.pk).exclude(video="").order_by("-visitas", "pk"))
     recommendations = list(
         candidates.filter(categorias__in=video.categorias.all())
         .alias(shared_categories=Count("categorias"))
@@ -497,36 +688,166 @@ def video_recommendations(video):
     return recommendations
 
 
+def video_fallback_description(video):
+    title = " ".join((video.titulo or "").split()) or "SoplaX"
+    performers = [actor.nombre for actor in video.actores.all() if actor.nombre][:3]
+    studio = video.estudio.nombre if video.estudio_id and video.estudio.estado == EstadoRevision.APROBADO else ""
+    categories = [cat.nombre for cat in video.categorias.all() if cat.nombre][:3]
+
+    if performers and studio:
+        summary = _("Watch %(title)s starring %(performers)s from %(studio)s completely free in HD on SoplaX.") % {
+            "title": title,
+            "performers": ", ".join(performers),
+            "studio": studio,
+        }
+    elif performers:
+        summary = _("Watch %(title)s starring %(performers)s completely free in HD on SoplaX.") % {
+            "title": title,
+            "performers": ", ".join(performers),
+        }
+    elif studio:
+        summary = _("Watch %(title)s from %(studio)s completely free in HD on SoplaX.") % {
+            "title": title,
+            "studio": studio,
+        }
+    else:
+        summary = _("Watch %(title)s completely free in HD on SoplaX.") % {"title": title}
+
+    if categories:
+        summary = f"{summary} " + _("Full scene in %(categories)s.") % {"categories": ", ".join(categories)}
+    return summary
+
+
 @require_safe
 def play_(request, id, slug=None):
-    video = get_object_or_404(Videos.objects.exclude(video=""), pk=id)
+    cast = Actor.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO))
+    videos = Videos.objects.publicos().exclude(video="").select_related("seo_override", "estudio__red").prefetch_related(
+        Prefetch("actores", queryset=cast),
+        "categorias",
+    )
+    video = get_object_or_404(con_reproducciones(videos), pk=id)
     canonical_path = video.get_absolute_url()
     if slug is None or request.path != canonical_path:
         query = request.GET.urlencode()
         target = f"{canonical_path}?{query}" if query else canonical_path
         return HttpResponsePermanentRedirect(target)
 
-    if request.method == "GET":
-        Videos.objects.filter(pk=video.pk).update(visitas=F("visitas") + 1)
     recommended_videos = video_recommendations(video)
-    ads = get_play_ad_layout(len(recommended_videos))
+    ads = get_play_ad_layout(len(recommended_videos), request=request)
     request.ad_frame_origins = ads.origins
-    request.preroll_enabled = preroll_enabled()
-    request.pause_ad_enabled = pause_ad_enabled()
+    request.preroll_enabled = preroll_enabled(request)
+    request.pause_ad_enabled = pause_ad_enabled(request)
+    canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
+    video_summary = "" if (video.texto or "").strip() else video_fallback_description(video)
+    meta_description = summarize_meta_description(video.texto) if (video.texto or "").strip() else video_summary
+    seo = resolve_seo(
+        SEOContext(
+            PageType.VIDEO, video.titulo, meta_description, video.titulo,
+            canonical=canonical_url, public_url=canonical_url,
+            language=request.LANGUAGE_CODE, og_type="video.other",
+        ),
+        video=video,
+    )
+    first_category = next(iter(video.categorias.all()), None)
+    watch_breadcrumbs = [(_("Home"), reverse("home"))]
+    if first_category is not None:
+        watch_breadcrumbs.append((_("Categories"), reverse("categories_index")))
+        watch_breadcrumbs.append((first_category.nombre, first_category.get_absolute_url()))
+    watch_breadcrumbs.append((video.titulo, canonical_path))
     return render(
         request,
         "play.html",
         {
             "video": video,
-            "canonical_url": f"{settings.PUBLIC_BASE_URL}{canonical_path}",
+            "video_summary": video_summary,
+            "canonical_url": canonical_url,
+            "seo": seo,
+            "structured_data": video_structured_data(
+                video, seo, canonical_url=canonical_url, language=request.LANGUAGE_CODE,
+            ),
+            "breadcrumbs": watch_breadcrumbs,
             "recommended_videos": recommended_videos,
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,
             "pause_ad_enabled": request.pause_ad_enabled,
+            "reproduccion_token": token_reproduccion(video.pk),
         },
     )
 
 
 @require_safe
+def actor_detail(request, id, slug):
+    actor = get_object_or_404(Actor, pk=id, estado=EstadoRevision.APROBADO)
+    path = actor.get_absolute_url()
+    if request.path != path:
+        query = request.GET.urlencode()
+        return HttpResponsePermanentRedirect(f"{path}?{query}" if query else path)
+
+    videos = con_reproducciones(actor.videos.publicos().exclude(video="").order_by("pk"))
+    try:
+        page = Paginator(videos, CATALOG_PAGE_SIZE).page(request.GET.get("page", 1))
+    except InvalidPage as exc:
+        raise Http404(_("This profile page does not exist.")) from exc
+
+    previous_url = ""
+    if page.has_previous():
+        previous = page.previous_page_number()
+        previous_url = f"{path}?page={previous}" if previous > 1 else path
+    canonical_path = f"{path}?page={page.number}" if page.number > 1 else path
+    canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
+    actor_description = (
+        summarize_meta_description(actor.biografia)
+        if (actor.biografia or "").strip()
+        else _("Watch free HD porn videos featuring %(name)s on SoplaX. Stream full-length scenes updated daily.") % {"name": actor.nombre}
+    )
+    seo = resolve_seo(
+        SEOContext(
+            PageType.ACTOR,
+            title=actor.nombre,
+            description=actor_description,
+            page_name=actor.nombre,
+            page_number=page.number,
+            canonical=canonical_url,
+            public_url=canonical_url,
+            language=request.LANGUAGE_CODE,
+            og_type="profile",
+        )
+    )
+    aliases = ()
+    if page.number == 1:
+        aliases = tuple(
+            actor.alias_profesionales.filter(estado=EstadoRevision.APROBADO).values_list("nombre", flat=True)
+        )
+    portrait, gallery = None, []
+    if not request.sfw_active:
+        assets = actor.recursos_metadatos.filter(
+            estado=EstadoRevision.APROBADO, tipo__in=("retrato", "galeria"),
+        ).exclude(archivo="").exclude(autorizacion="")
+        for asset in assets:
+            if asset.tipo == RecursoMetadato.Tipo.RETRATO and portrait is None:
+                portrait = asset.archivo
+            elif asset.tipo == RecursoMetadato.Tipo.GALERIA:
+                gallery.append(asset.archivo)
+    return render(request, "actor_detail.html", {
+        "actor": actor,
+        "portrait": portrait,
+        "gallery": gallery,
+        "page": page,
+        "canonical_url": canonical_url,
+        "seo": seo,
+        "structured_data": actor_structured_data(
+            actor, seo, canonical_url=canonical_url, aliases=aliases,
+        ) if page.number == 1 else (),
+        "breadcrumbs": [
+            (_("Home"), reverse("home")),
+            (_("Performers"), reverse("actors_index")),
+            (actor.nombre, path),
+        ],
+        "previous_page_url": previous_url,
+        "next_page_url": f"{path}?page={page.next_page_number()}" if page.has_next() else "",
+    })
+
+
+@require_safe
 def redirect_(request):
-    return render(request, "redirect.html", {"public_base_url": settings.PUBLIC_BASE_URL})
+    return render(request, "redirect.html", {"public_home_url": settings.PUBLIC_BASE_URL + reverse("home")})

@@ -1,0 +1,23 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}Token generado{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <a class="back-link" href="{% url 'studio_api_credentials' %}"><span aria-hidden="true">←</span> API de carga</a>
+    <h1 class="studio-head__title">Credencial «{{ credential.nombre }}» creada</h1>
+    <p class="studio-head__lead">Guarda este token ahora en tu gestor de secretos. Por seguridad no se volverá a mostrar.</p>
+  </div>
+</header>
+
+<section class="studio-card studio-form">
+  <h2 class="studio-card__title">Token de acceso</h2>
+  <p class="studio-token-box"><code>{{ token }}</code></p>
+  <p class="field__help">Envíalo en el encabezado <code>Authorization: Bearer &lt;token&gt;</code>. Si lo pierdes, desactiva esta credencial y crea una nueva.</p>
+  <div class="studio-form__actions">
+    <a class="button button--primary" href="{% url 'studio_api_credentials' %}">Listo, volver a credenciales</a>
+  </div>
+</section>
+{% endblock %}

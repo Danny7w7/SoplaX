@@ -1,0 +1,22 @@
+{% extends "studio/base.html" %}
+{% load static %}
+{% block studio_title %}SEO y metadatos{% endblock %}
+{% block studio_styles %}<link rel="stylesheet" href="{% static 'css/pages/seo.css' %}">{% endblock %}
+{% block scripts %}<script src="{% static 'js/seo-preview.js' %}" defer></script>{% endblock %}
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <p class="eyebrow">Publicación</p>
+    <h1 class="studio-head__title">{% block seo_heading %}SEO y metadatos{% endblock %}</h1>
+    <p class="studio-head__lead">Configuración central, herencia por campo y trazabilidad de los cambios.</p>
+  </div>
+</header>
+<nav class="seo-tabs" aria-label="SEO y metadatos">
+  <a class="seo-tabs__link" href="{% url 'studio_seo_dashboard' %}"{% if seo_tab == "dashboard" %} aria-current="page"{% endif %}>Resumen</a>
+  <a class="seo-tabs__link" href="{% url 'studio_seo_settings' %}"{% if seo_tab == "settings" %} aria-current="page"{% endif %}>Configuración</a>
+  <a class="seo-tabs__link" href="{% url 'studio_seo_templates' %}"{% if seo_tab == "templates" %} aria-current="page"{% endif %}>Plantillas</a>
+  <a class="seo-tabs__link" href="{% url 'studio_seo_records' %}"{% if seo_tab == "records" %} aria-current="page"{% endif %}>Metadatos individuales</a>
+  {% if can_history %}<a class="seo-tabs__link" href="{% url 'studio_seo_history' %}"{% if seo_tab == "history" %} aria-current="page"{% endif %}>Historial</a>{% endif %}
+</nav>
+<div class="seo-module">{% block seo_content %}{% endblock %}</div>
+{% endblock %}

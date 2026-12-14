@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% load i18n static %}
+
+{% block styles %}<link rel="stylesheet" href="{% static 'css/pages/hub.css' %}">{% endblock %}
+
+{% block content %}
+<div class="container hub-page">
+  {% include "partials/breadcrumbs.html" %}
+
+  <header class="hub-header">
+    <div class="hub-header__copy">
+      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{{ eyebrow }}</p>
+      <h1 class="hub-header__title">{{ heading }}</h1>
+      {% if lead %}<p class="hub-header__lead">{{ lead }}</p>{% endif %}
+    </div>
+    <p class="hub-header__count">
+      {% blocktranslate count total=page.paginator.count %}{{ total }} item available{% plural %}{{ total }} items available{% endblocktranslate %}
+    </p>
+  </header>
+
+  {% if gender_tabs or sort_options or searchable %}
+  <div class="hub-controls">
+  {% if gender_tabs or sort_options %}
+  <div class="hub-toolbar">
+    {% if gender_tabs %}
+    <nav class="segmented" aria-label="{% translate "Show performers" %}">
+      {% for tab in gender_tabs %}<a class="segmented__item" href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    {% if sort_options %}
+    <nav class="hub-toolbar__sort" aria-labelledby="hub-sort-label">
+      <span class="hub-toolbar__label" id="hub-sort-label">{% translate "Sort by" %}</span>
+      <span class="segmented segmented--quiet">
+        {% for option in sort_options %}<a class="segmented__item" href="{{ option.url }}"{% if option.current %} aria-current="true"{% endif %}>{{ option.label }}</a>{% endfor %}
+      </span>
+    </nav>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if searchable %}
+  <form class="hub-search" method="get" action="{{ search_action }}" role="search">
+    {% for name, value in view_params.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <label class="visually-hidden" for="hub-search-input">{{ search_placeholder }}</label>
+    <input class="input hub-search__input" id="hub-search-input" type="search" name="q" value="{{ search_query }}"
+           placeholder="{{ search_placeholder }}" maxlength="100" autocomplete="off">
+    <button class="button button--primary button--sm" type="submit">{% translate "Filter" %}</button>
+    {% if search_query %}<a class="button button--ghost button--sm" href="{{ search_clear_url|default:search_action }}">{% translate "Clear" %}</a>{% endif %}
+  </form>
+  {% endif %}
+  </div>
+  {% endif %}
+
+  {% if items %}
+  <ul class="hub-grid{% if hub_kind == 'actors' %} hub-grid--actors{% elif hub_kind == 'categories' %} hub-grid--categories{% elif hub_kind == 'studios' %} hub-grid--studios{% endif %}" role="list">
+    {% for item in items %}
+      <li>
+        <a class="hub-card{% if hub_kind == 'actors' %} hub-card--actor{% elif hub_kind == 'categories' %} hub-card--category{% elif hub_kind == 'studios' %} hub-card--studio{% endif %}" href="{{ item.get_absolute_url }}">
+          {% if hub_kind == 'categories' %}
+            <span class="hub-card__cover" aria-hidden="true">
+              {% if item.cover_url %}
+                <img src="{{ item.cover_url }}" alt="" width="640" height="360" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
+              {% else %}
+                <span class="x-glyph x-glyph--lg"></span>
+              {% endif %}
+            </span>
+          {% endif %}
+          {% if hub_kind == 'actors' %}
+            <span class="hub-card__cover hub-card__cover--portrait" aria-hidden="true">
+              {% if item.public_portrait %}
+                <img src="{{ item.public_portrait.url }}" alt="" width="360" height="450" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
+              {% else %}
+                <span class="hub-card__initial">{{ item.nombre|slice:":1"|upper }}</span>
+              {% endif %}
+            </span>
+          {% endif %}
+          {% if hub_kind == 'studios' %}
+            <span class="hub-card__cover hub-card__cover--logo" aria-hidden="true">
+              {% if item.public_logo %}
+                <img src="{{ item.public_logo.url }}" alt="" width="640" height="360" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
+              {% else %}
+                <span class="hub-card__initial">{{ item.nombre|slice:":1"|upper }}</span>
+              {% endif %}
+            </span>
+          {% endif %}
+          <span class="hub-card__body">
+            <span class="hub-card__title">{{ item.nombre }}</span>
+            {% if item.descripcion %}
+              <span class="hub-card__excerpt">{{ item.descripcion|truncatechars:96 }}</span>
+            {% endif %}
+            <span class="hub-card__meta">
+              {% blocktranslate count total=item.video_count %}{{ total }} video{% plural %}{{ total }} videos{% endblocktranslate %}{% if hub_kind == 'studios' and item.site_count > 1 %} · {% blocktranslate count total=item.site_count %}{{ total }} site{% plural %}{{ total }} sites{% endblocktranslate %}{% endif %}
+            </span>
+          </span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <p class="empty-state__title">{{ empty_message }}</p>
+    <a class="button" href="{% url 'home' %}">{% translate "View the full catalog" %}</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

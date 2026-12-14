@@ -1,0 +1,50 @@
+{% extends "studio/base.html" %}
+{% load studio %}
+
+{% block studio_title %}{% if item %}Editar {{ item.nombre }}{% else %}Nuevo estudio{% endif %}{% endblock %}
+
+{% block studio_content %}
+<header class="studio-head">
+  <div class="studio-head__copy">
+    <a class="back-link" href="{% url 'studio_studios' %}"><span aria-hidden="true">←</span> Estudios</a>
+    <h1 class="studio-head__title">{% if item %}{{ item.nombre }}{% else %}Nuevo estudio{% endif %}</h1>
+    <p class="studio-head__lead">{% if item %}Vinculado a {{ total_videos|miles }} video{{ total_videos|pluralize }}.{% else %}Registra una productora, sitio o red para clasificar tus videos.{% endif %}</p>
+  </div>
+  {% if can_delete %}
+  <div class="studio-head__actions">
+    <a class="button button--ghost studio-danger-link" href="{% url 'studio_studio_delete' item.pk %}">{% studio_icon "trash" %}Eliminar</a>
+  </div>
+  {% endif %}
+</header>
+
+<form class="studio-form form" method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+  <div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+  {% endif %}
+  <div class="studio-form__grid">
+    <section class="studio-card" aria-labelledby="studio-basic-title">
+      <h2 class="studio-card__title" id="studio-basic-title">Información general</h2>
+      {% include "studio/partials/field.html" with field=form.nombre only %}
+      <div class="studio-form__pair">
+        {% include "studio/partials/field.html" with field=form.nombre_corto only %}
+        {% include "studio/partials/field.html" with field=form.estado only %}
+      </div>
+      {% include "studio/partials/field.html" with field=form.url only %}
+      {% include "studio/partials/field.html" with field=form.descripcion only %}
+    </section>
+
+    <section class="studio-card" aria-labelledby="studio-hierarchy-title">
+      <h2 class="studio-card__title" id="studio-hierarchy-title">Jerarquía (opcional)</h2>
+      <p class="field__help">Si este sitio pertenece a una red o productora más grande, indícalo aquí.</p>
+      {% include "studio/partials/field.html" with field=form.red only %}
+      {% include "studio/partials/field.html" with field=form.superior only %}
+    </section>
+  </div>
+
+  <div class="studio-form__actions">
+    <a class="button button--ghost" href="{% url 'studio_studios' %}">Cancelar</a>
+    <button class="button button--primary" type="submit">{% if item %}Guardar cambios{% else %}Crear estudio{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

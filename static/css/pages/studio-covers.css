@@ -1,0 +1,223 @@
+/* SoplaX Studio — Portadas de categorías: alertas, selector con vista previa y sugerencias. */
+@layer pages {
+  /* ---------- Alertas del listado ---------- */
+  .studio-cover-alerts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .studio-cover-alert {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    text-decoration: none;
+    transition: border-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .studio-cover-alert strong {
+    color: var(--color-text);
+  }
+
+  .studio-cover-alert--warning .studio-icon {
+    color: var(--color-warning);
+  }
+
+  .studio-cover-alert--danger .studio-icon {
+    color: var(--color-danger);
+  }
+
+  .studio-cover-alert:hover,
+  .studio-cover-alert[aria-current="true"] {
+    border-color: var(--color-accent);
+    color: var(--color-text);
+  }
+
+  /* ---------- Galería ---------- */
+  .studio-covers__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .studio-covers__approve {
+    color: var(--color-success);
+  }
+
+  /* ---------- Selector ---------- */
+  .studio-covers__tipo {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+
+  .studio-covers__option {
+    gap: var(--space-2);
+    cursor: pointer;
+  }
+
+  .studio-covers__option:has(:checked) {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .studio-covers__option input {
+    accent-color: var(--color-primary);
+  }
+
+  .studio-covers__suggest {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .studio-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    max-height: 12rem;
+    padding: 0;
+    margin: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .studio-chip {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    max-width: 100%;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-sunken);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-xs);
+    text-align: start;
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-standard);
+  }
+
+  .studio-chip:hover {
+    border-color: var(--color-accent);
+  }
+
+  .studio-chip:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .studio-chip--match {
+    border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-border));
+  }
+
+  .studio-chip__meta {
+    overflow: hidden;
+    max-width: 14rem;
+    color: var(--color-text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------- Vista previa ---------- */
+  .studio-covers__preview {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .studio-covers__preview[hidden] {
+    display: none;
+  }
+
+  .studio-covers__stage {
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+  }
+
+  .studio-covers__stage video,
+  .studio-covers__stage img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .studio-covers__stage [hidden] {
+    display: none;
+  }
+
+  .studio-covers__scrub {
+    width: 100%;
+    height: var(--space-6);
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+  }
+
+  .studio-covers__scrub::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--color-border);
+  }
+
+  .studio-covers__scrub::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--color-border);
+  }
+
+  .studio-covers__scrub::-webkit-slider-thumb {
+    width: var(--space-4);
+    height: var(--space-4);
+    margin-top: -6px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-primary);
+    appearance: none;
+  }
+
+  .studio-covers__scrub::-moz-range-thumb {
+    width: var(--space-4);
+    height: var(--space-4);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-primary);
+  }
+
+  .studio-covers__scrub:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .studio-covers__scrub[hidden] {
+    display: none;
+  }
+
+  .studio-covers__status {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* El modo seguro difumina también la vista previa. */
+  .sfw-on .studio-covers__stage video,
+  .sfw-on .studio-covers__stage img {
+    filter: blur(32px);
+    pointer-events: none;
+    user-select: none;
+  }
+}

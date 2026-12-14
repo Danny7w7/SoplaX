@@ -1,0 +1,6 @@
+<form method="post" action="{% url 'studio_category_cover_action' cover.pk %}">
+  {% csrf_token %}
+  <input type="hidden" name="categoria" value="{{ category.pk }}">
+  <input type="hidden" name="accion" value="{{ accion }}">
+  <button class="button button--ghost button--sm{% if accion == 'aprobar' %} studio-covers__approve{% endif %}" type="submit">{{ label }}</button>
+</form>

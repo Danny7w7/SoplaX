@@ -82,7 +82,8 @@
 
   .ad-slot--native .ad-slot__media {
     aspect-ratio: auto;
-    background: transparent;
+    border-radius: 0;
+    background: var(--color-background);
   }
 
   .ad-slot--native .ad-slot__creative {
@@ -91,7 +92,7 @@
     inline-size: 100%;
     block-size: var(--native-height, 240px);
     border-radius: 0;
-    background: transparent;
+    background: var(--color-background);
     transform: none;
   }
 
@@ -109,8 +110,12 @@
     block-size: 100%;
     border: 0;
     border-radius: inherit;
-    color-scheme: normal;
+    color-scheme: light;
     background: transparent;
+  }
+
+  .ad-slot--native .ad-slot__frame {
+    background: var(--color-background);
   }
 
   .ad-slot--970x90 {
@@ -141,6 +146,67 @@
   .ad-slot--300x600 {
     --ad-width: 300px;
     --ad-height: 600px;
+  }
+
+  .ad-slot--160x600 {
+    --ad-width: 160px;
+    --ad-height: 600px;
+  }
+
+  /* Rectangles in a centred row below a grid of videos. */
+  .bottom-ads {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .bottom-ads > .ad-slot {
+    margin-inline: 0;
+  }
+
+  .catalog > .bottom-ads,
+  .hub-page .bottom-ads {
+    margin-block-start: var(--space-10);
+  }
+
+  /* Skyscrapers sit outside the container and follow the reader while the grid scrolls. */
+  .has-side-ads {
+    position: relative;
+  }
+
+  .side-ads {
+    display: none;
+  }
+
+  /* 80rem container + 2 × (160px + gap) with margin to spare. */
+  @media (width >= 105rem) {
+    .side-ads {
+      position: absolute;
+      inset-block: 0;
+      display: block;
+      inline-size: 160px;
+    }
+
+    .side-ads--start {
+      inset-inline-end: calc(100% + var(--space-4));
+    }
+
+    .side-ads--end {
+      inset-inline-start: calc(100% + var(--space-4));
+    }
+
+    /* The sticky box fills the viewport below the header and centres the ad in it, whatever its size;
+       "safe" keeps the top edge visible when the window is shorter than the ad. */
+    .side-ads__sticky {
+      position: sticky;
+      inset-block-start: var(--header-height);
+      display: flex;
+      flex-direction: column;
+      justify-content: safe center;
+      block-size: calc(100dvh - var(--header-height));
+    }
   }
 }
 

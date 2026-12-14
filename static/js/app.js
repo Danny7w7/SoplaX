@@ -92,6 +92,7 @@ document.querySelectorAll("[data-skeleton] img").forEach((image) => {
   let suppressedClick = null;
 
   const previewAllowed = () =>
+    document.documentElement.dataset.sfw !== "true" &&
     !accessBlocked && document.documentElement.dataset.accessBlocked !== "true" &&
     !document.hidden && !reducedMotion.matches && !navigator.connection?.saveData;
 
@@ -301,22 +302,22 @@ window.addEventListener("pageshow", (event) => {
 // Contraseñas: botón para mostrar u ocultar el texto.
 document.querySelectorAll('.field__control input[type="password"]').forEach((input) => {
   const control = input.parentElement;
+  const labels = control.dataset;
   const toggle = document.createElement("button");
-  const label = document.createElement("span");
-  const context = document.createElement("span");
 
   toggle.type = "button";
   toggle.className = "field__toggle";
   toggle.setAttribute("aria-controls", input.id);
-  label.textContent = "Mostrar";
-  context.className = "visually-hidden";
-  context.textContent = " contraseña";
-  toggle.append(label, context);
+  function setLabel(reveal) {
+    toggle.textContent = reveal ? labels.hide || "Hide" : labels.show || "Show";
+    toggle.setAttribute("aria-label", reveal ? labels.hidePassword || "Hide password" : labels.showPassword || "Show password");
+  }
+  setLabel(false);
 
   toggle.addEventListener("click", () => {
     const reveal = input.type === "password";
     input.type = reveal ? "text" : "password";
-    label.textContent = reveal ? "Ocultar" : "Mostrar";
+    setLabel(reveal);
   });
 
   control.classList.add("field__control--password");
@@ -327,3 +328,67 @@ document.querySelectorAll('.field__control input[type="password"]').forEach((inp
 document.querySelectorAll("[data-dismiss-toast]").forEach((button) => {
   button.addEventListener("click", () => button.closest(".toast")?.remove());
 });
+
+// Listas extensas de etiquetas: colapsa tras las primeras y expande bajo demanda.
+document.querySelectorAll("[data-chips-collapse]").forEach((list) => {
+  const toggleItem = list.querySelector("[data-chips-toggle-item]");
+  const toggle = list.querySelector("[data-chips-toggle]");
+  if (!toggleItem || !toggle) {
+    return;
+  }
+  const showMore = toggle.textContent.trim();
+  const showLess = toggle.dataset.showLess || "Show less";
+  list.classList.add("is-collapsed");
+  toggleItem.hidden = false;
+
+  toggle.addEventListener("click", () => {
+    const expanded = !list.classList.toggle("is-collapsed");
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? showLess : showMore;
+  });
+});
+
+// Pestaña en segundo plano: intercala el título con frases que invitan a volver, una distinta en cada vuelta.
+const awayTitles = (document.documentElement.dataset.awayTitles || "").split("|").filter(Boolean);
+if (awayTitles.length) {
+  const AWAY_BLINK_MS = 1000;
+  const reducedMotionTitle = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let pageTitle = document.title;
+  let blinkTimer = null;
+  let awayIndex = 0;
+  let showingPhrase = false;
+
+  const restoreTitle = () => {
+    window.clearInterval(blinkTimer);
+    blinkTimer = null;
+    document.title = pageTitle;
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      restoreTitle();
+      return;
+    }
+    if (blinkTimer !== null) {
+      return;
+    }
+    pageTitle = document.title;
+    awayIndex = 0;
+    showingPhrase = true;
+    document.title = awayTitles[awayIndex];
+    if (reducedMotionTitle.matches) {
+      blinkTimer = 0;
+      return;
+    }
+    blinkTimer = window.setInterval(() => {
+      if (showingPhrase) {
+        document.title = pageTitle;
+      } else {
+        awayIndex = (awayIndex + 1) % awayTitles.length;
+        document.title = awayTitles[awayIndex];
+      }
+      showingPhrase = !showingPhrase;
+    }, AWAY_BLINK_MS);
+  });
+  window.addEventListener("pagehide", restoreTitle);
+}
