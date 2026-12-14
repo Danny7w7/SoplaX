@@ -26,6 +26,7 @@ from ..video_previews import (
     preview_problems,
 )
 from ..video_timeline import TrackTimeline, VideoTimeline, VideoTimelineError, read_local_timeline
+from ..video_durations import VideoProbe
 
 
 MP4_HEADER = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isommp42"
@@ -251,7 +252,7 @@ class PreviewSchedulingTests(PreviewStorageTestCase):
 
     def setUp(self):
         super().setUp()
-        self.enterContext(patch("app.video_uploads.read_uploaded_video_duration", return_value=487))
+        self.enterContext(patch("app.video_uploads.read_uploaded_video_probe", return_value=VideoProbe(487, False)))
         self.generate = self.enterContext(patch("app.video_previews.generate_video_preview"))
         self.client.force_login(self.publisher)
 

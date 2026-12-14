@@ -13,11 +13,12 @@ from ..video_durations import (
     VideoDurationError,
     read_stored_video_duration,
     read_uploaded_video_duration,
+    read_uploaded_video_probe,
 )
 
 
-def probe_result(duration, *, video_stream=True):
-    streams = [{"codec_type": "video"}] if video_stream else []
+def probe_result(duration, *, video_stream=True, **stream):
+    streams = [{"codec_type": "video", **stream}] if video_stream else []
     return subprocess.CompletedProcess(
         args=[], returncode=0,
         stdout=json.dumps({"format": {"duration": duration}, "streams": streams}).encode(),
@@ -94,3 +95,25 @@ class VideoDurationTests(SimpleTestCase):
         self.assertEqual(storage.url.call_args.args, ("sample.mp4",))
         self.assertEqual(storage.url.call_args.kwargs["http_method"], "GET")
         storage.open.assert_not_called()
+
+
+class VideoOrientationTests(SimpleTestCase):
+    def probe(self, **stream):
+        with patch("app.video_durations.subprocess.run", return_value=probe_result("60", **stream)):
+            return read_uploaded_video_probe(SimpleUploadedFile("sample.mp4", b"sample contents"))
+
+    def test_reads_the_orientation_as_played(self):
+        cases = (
+            ({"width": 1080, "height": 1920}, True),
+            ({"width": 1920, "height": 1080}, False),
+            ({"width": 1080, "height": 1080}, False),
+            ({"width": 1920, "height": 1080, "tags": {"rotate": "90"}}, True),
+            ({"width": 1920, "height": 1080, "side_data_list": [{"rotation": -90}]}, True),
+            ({"width": 1080, "height": 1920, "side_data_list": [{"rotation": 180}]}, True),
+            ({"width": 1080, "height": 1920, "tags": {"rotate": "270"}}, False),
+            ({}, False),
+            ({"width": "N/A", "height": 1920}, False),
+        )
+        for stream, vertical in cases:
+            with self.subTest(stream=stream):
+                self.assertEqual(self.probe(**stream), (60, vertical))

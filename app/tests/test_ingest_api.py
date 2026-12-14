@@ -15,6 +15,7 @@ from PIL import Image
 
 from ..ingest_models import huella_token_ingesta
 from ..models import Actor, CargaIngesta, Categoria, CredencialIngesta, EstadoRevision, Estudio, RecursoMetadato, ReferenciaMetadatos, Usuario, Videos
+from ..video_durations import VideoProbe
 
 
 TOKEN = "a1b2c3d4" * 8
@@ -32,7 +33,7 @@ class IngestaAPITests(TestCase):
     def setUp(self):
         self.dir = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(override_settings(MEDIA_ROOT=self.dir))
-        self.probe = self.enterContext(patch("app.video_uploads.read_uploaded_video_duration", return_value=60))
+        self.probe = self.enterContext(patch("app.video_uploads.read_uploaded_video_probe", return_value=VideoProbe(60, False)))
         self.user = Usuario.objects.create_user("ingesta", is_staff=True)
         self.user.user_permissions.add(*Permission.objects.filter(codename__in=(
             "add_videos", "view_videos", "add_marcadorvideo", "view_marcadorvideo", "change_actor", "add_recursometadato",

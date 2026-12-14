@@ -9,7 +9,8 @@ from django.http import JsonResponse
 from PIL import Image, ImageOps
 
 from .models import DerechosVideo, EstadoRevision, Videos
-from .video_durations import VideoDurationError, read_uploaded_video_duration
+from .verticales import marcar_vertical
+from .video_durations import VideoDurationError, read_uploaded_video_probe
 from .video_markers import guardar_marcadores
 from .video_previews import queue_video_preview
 
@@ -73,6 +74,8 @@ def guardar_video_cargado(form, marcadores, *, using):
     video.visitas = 0
     video.save(using=using)
     form.save_m2m()
+    if form.video_vertical:
+        marcar_vertical(video, using=using)
     guardar_marcadores(marcadores, video)
     iniciar_revision_derechos(video, using=using)
     queue_video_preview(video, using=using)
@@ -89,6 +92,9 @@ def upload_widget(accept, limit_mib):
 
 
 class VideoFileForm(forms.ModelForm):
+    # Orientación del MP4 recién cargado: vertical si se reproduce más alto que ancho.
+    video_vertical = False
+
     class Meta:
         model = Videos
         fields = "__all__"
@@ -106,9 +112,10 @@ class VideoFileForm(forms.ModelForm):
         if isinstance(video, UploadedFile):
             video = validate_video_upload(video)
             try:
-                self.instance.duracion_segundos = read_uploaded_video_duration(video)
+                probe = read_uploaded_video_probe(video)
             except VideoDurationError as error:
                 raise forms.ValidationError(str(error), code="video_duration") from error
+            self.instance.duracion_segundos, self.video_vertical = probe
             # La vista previa del MP4 anterior deja de servir; el trabajo en segundo plano crea la nueva.
             self.replaced_preview_name = self.instance.preview.name or ""
             self.instance.preview = ""

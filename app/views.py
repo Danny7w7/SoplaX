@@ -37,6 +37,7 @@ from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
 from .popunder import popunder_configuration
 from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, token_reproduccion
+from .verticales import con_orientacion, marcar_vertical, primer_video_horizontal
 from .video_previews import queue_video_preview
 from .video_markers import editor_marcadores, guardar_marcadores
 from .seo.metadata import SEOContext, resolve as resolve_seo
@@ -159,7 +160,7 @@ def index(request):
         result = search.buscar(query, filters, request.GET.get("sort", ""))
         results = result.videos
     else:
-        results = ordenar_catalogo_inicio(con_reproducciones(Videos.objects.publicos()))
+        results = con_orientacion(ordenar_catalogo_inicio(con_reproducciones(Videos.objects.publicos())))
 
     try:
         page_size = CATALOG_PAGE_SIZE if searching else home_page_size(request)
@@ -168,10 +169,10 @@ def index(request):
         raise Http404(_("This catalog page does not exist.")) from exc
 
     videos = page.object_list
+    # Vertical videos stay in the grid but never fill the 16:9 featured poster.
+    featured = primer_video_horizontal(videos) if not searching and page.number == 1 else None
     # Sign once so the head preload, poster, backdrop and card reuse one download.
-    featured_thumbnail = ""
-    if not searching and page.number == 1 and videos and videos[0].miniatura:
-        featured_thumbnail = videos[0].miniatura.url
+    featured_thumbnail = featured.miniatura.url if featured and featured.miniatura else ""
     ads = AdLayout() if searching else get_home_ad_layout(len(videos), request=request)
     request.ad_frame_origins = ads.origins
     popunder = popunder_configuration(request, has_videos=bool(videos), search=searching)
@@ -197,6 +198,7 @@ def index(request):
         "index.html",
         {
             "videos": videos,
+            "featured": featured,
             "featured_thumbnail": featured_thumbnail,
             "page": page,
             "query": query,
@@ -453,6 +455,8 @@ def video_manager_edit(request, video_id):
                         save_record(seo_form.instance, seo_form.cleaned_data, actor=request.user,
                                     expected_revision=seo_form.cleaned_data["revision"], source="video-editor")
                     if "video" in uploaded_fields:
+                        if form.video_vertical:
+                            marcar_vertical(video, using=using)
                         iniciar_revision_derechos(video, using=using)
                         queue_video_preview(video, using=using)
         except ValidationError as error:

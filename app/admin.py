@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 from .ingest_models import huella_token_ingesta
 from .models import Categoria, CredencialIngesta, Idioma, Postura, Usuario, Videos
 from .sfw import sfw_active
+from .verticales import marcar_vertical
 from .video_markers import editor_marcadores, guardar_marcadores
 from .video_previews import discard_preview_file, queue_video_preview
 from .video_uploads import (
@@ -151,6 +152,12 @@ class VideosAdmin(admin.ModelAdmin):
             if change and replaced_preview:
                 transaction.on_commit(lambda: discard_preview_file(replaced_preview, using=using), using=using)
         request._soplax_video_saved = True
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # The form's categories are saved here, so the vertical tag goes after them.
+        if getattr(form, "video_vertical", False):
+            marcar_vertical(form.instance, using=router.db_for_write(self.model))
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
         response = super().change_view(request, object_id, form_url, extra_context)

@@ -14,7 +14,7 @@ from django.urls import reverse
 from PIL import Image
 
 from ..models import Actor, Categoria, EstadoRevision, Idioma, MarcadorVideo, Postura, Usuario, Videos
-from ..video_durations import VideoDurationError
+from ..video_durations import VideoDurationError, VideoProbe
 from ..video_uploads import VideoManagementForm, validate_thumbnail_upload
 
 
@@ -44,7 +44,7 @@ class VideoUploadTests(TestCase):
         self.storage = storages["default"]
         self.upload_url = reverse("admin:app_videos_add")
         self.probe_duration = self.enterContext(patch(
-            "app.video_uploads.read_uploaded_video_duration", return_value=487,
+            "app.video_uploads.read_uploaded_video_probe", return_value=VideoProbe(487, False),
         ))
 
     def upload_data(self, **overrides):
@@ -188,9 +188,44 @@ class VideoUploadTests(TestCase):
         self.assertRedirects(response, reverse("video_manager"))
         self.assertEqual(Videos.objects.get().duracion_segundos, 487)
 
+    def test_vertical_uploads_join_the_vertical_category_in_admin_and_studio(self):
+        self.client.force_login(self.publisher)
+        self.probe_duration.return_value = VideoProbe(487, True)
+        category = Categoria.objects.create(nombre="Categoría de prueba")
+        for url in (self.upload_url, reverse("video_manager_add")):
+            with self.subTest(url=url):
+                self.client.post(url, self.upload_data(categorias=[category.pk]))
+                video = Videos.objects.latest("pk")
+                self.assertCountEqual(video.categorias.values_list("slug", flat=True), ["categoria-de-prueba", "vertical"])
+        self.assertEqual(Categoria.objects.filter(slug="vertical").count(), 1)
+
+    def test_replacing_with_a_vertical_video_adds_the_category_in_both_editors(self):
+        self.client.force_login(self.publisher)
+        self.probe_duration.return_value = VideoProbe(60, True)
+        for route in ("video_manager_edit", "admin:app_videos_change"):
+            with self.subTest(route=route):
+                video = Videos.objects.create(
+                    nombre="Video existente", descripcion="Descripción del video",
+                    miniatura="upload/Miniaturas/Premium/test.webp",
+                    video=self.storage.save("upload/videos/old.mp4", ContentFile(MP4_HEADER)), visitas=0,
+                )
+                self.client.post(reverse(route, args=[video.pk]), {
+                    "nombre": video.nombre, "descripcion": video.descripcion, "es_premium": "on",
+                    "video": SimpleUploadedFile("replacement.mp4", MP4_HEADER, content_type="video/mp4"),
+                    "visitas": video.visitas, "_save": "Guardar",
+                })
+                self.assertEqual(list(video.categorias.values_list("slug", flat=True)), ["vertical"])
+
+    def test_horizontal_uploads_stay_out_of_the_vertical_category(self):
+        self.client.force_login(self.publisher)
+        self.client.post(reverse("video_manager_add"), self.upload_data())
+
+        self.assertFalse(Videos.objects.get().categorias.exists())
+        self.assertFalse(Categoria.objects.filter(slug="vertical").exists())
+
     def test_replacing_a_video_updates_its_duration_in_both_editors(self):
         self.client.force_login(self.publisher)
-        self.probe_duration.return_value = 3725
+        self.probe_duration.return_value = VideoProbe(3725, False)
         for route, redirect in (
             ("video_manager_edit", "video_manager"),
             ("admin:app_videos_change", "admin:app_videos_changelist"),

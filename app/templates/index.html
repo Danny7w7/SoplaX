@@ -30,8 +30,7 @@
 {% endif %}
 {% if video_slider %}{% include "partials/video_slider.html" with config=video_slider only %}{% endif %}
 
-{% if not searching and page.number == 1 and videos %}
-{% with featured=videos.0 %}
+{% if featured %}
 <section class="hero" aria-labelledby="hero-title">
   <div class="container hero__inner">
     <div class="hero__content">
@@ -68,7 +67,6 @@
   <div class="hero__backdrop" aria-hidden="true"><img src="{{ featured_thumbnail }}" alt="" decoding="async"></div>
   {% endif %}
 </section>
-{% endwith %}
 {% endif %}
 
 {% if ads.top_slots %}
