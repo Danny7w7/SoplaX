@@ -172,6 +172,18 @@
     height: 0.75rem;
   }
 
+  /* Distintivo del lote más reciente. Superficie clara con chispa violeta:
+     se distingue al instante de Trending, respeta el 75-20-5 en la primera fila
+     y supera WCAG AAA en texto (17.8:1) y AA en icono decorativo (3.9:1). */
+  .video-badge--new {
+    background: var(--color-text);
+    color: var(--color-on-primary);
+  }
+
+  .video-badge--new .video-badge__icon {
+    color: var(--color-primary);
+  }
+
   /* Vista previa al pasar el cursor (la inserta app.js en [data-preview-src]) */
   .thumb-preview {
     position: absolute;

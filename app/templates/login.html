@@ -13,8 +13,9 @@
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <button class="button button--primary button--block button--lg" type="submit">{% translate "Sign in to SoplaX" %}</button>
   </form>
+  {% include "partials/member_benefits.html" with compact=True only %}
   <nav class="panel__links" aria-label="{% translate "Account options" %}">
     <a href="{% url 'recover' %}">{% translate "Forgot your password?" %}</a>
-    <a href="{% url 'register' %}">{% translate "Create an account" %}</a>
+    <a href="{% url 'register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">{% translate "Create an account" %}</a>
   </nav>
 {% endblock %}

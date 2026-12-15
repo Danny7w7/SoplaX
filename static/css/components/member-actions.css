@@ -1,0 +1,256 @@
+/* SoplaX — Acciones de miembro, barra de progreso en tarjetas, beneficios y modal contextual. */
+@layer components {
+  .action-icon {
+    flex: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .action-button.is-active,
+  .follow-button.is-active {
+    --button-bg: var(--color-primary-subtle);
+    --button-bg-hover: color-mix(in oklab, var(--color-primary) 28%, transparent);
+    --button-fg: var(--color-accent);
+    --button-border: var(--color-primary);
+  }
+
+  .action-button.is-active .action-icon {
+    fill: currentColor;
+  }
+
+  .action-count {
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .action-button.is-active .action-count,
+  .follow-button.is-active .action-count {
+    color: var(--color-accent);
+  }
+
+  .follow-control {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* Barra de progreso «Continuar viendo» sobre la miniatura (sin estilos inline) */
+  .video-card__progress {
+    appearance: none;
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 2;
+    display: block;
+    width: 100%;
+    height: var(--space-1);
+    border: 0;
+    background: var(--color-scrim);
+    accent-color: var(--color-primary);
+    pointer-events: none;
+  }
+
+  .video-card__progress::-webkit-progress-bar {
+    background: var(--color-scrim);
+  }
+
+  .video-card__progress::-webkit-progress-value {
+    background: var(--color-primary);
+  }
+
+  .video-card__progress::-moz-progress-bar {
+    background: var(--color-primary);
+  }
+
+  /* Barra de porcentaje de aprobación en la ficha del video */
+  .rating-bar {
+    appearance: none;
+    display: block;
+    width: 4.5rem;
+    height: var(--space-1);
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--color-border);
+    accent-color: var(--color-primary);
+  }
+
+  .rating-bar::-webkit-progress-bar {
+    border-radius: var(--radius-sm);
+    background: var(--color-border);
+  }
+
+  .rating-bar::-webkit-progress-value {
+    border-radius: var(--radius-sm);
+    background: var(--color-primary);
+  }
+
+  .rating-bar::-moz-progress-bar {
+    border-radius: var(--radius-sm);
+    background: var(--color-primary);
+  }
+
+  /* Bloque reutilizable de beneficios de cuenta gratis */
+  .member-benefits {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-sunken);
+    text-align: start;
+  }
+
+  .member-benefits--compact {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .member-benefits__title {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .member-benefits__list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .member-benefits__item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
+  .member-benefits__icon {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-block-start: 0.15rem;
+    fill: none;
+    stroke: var(--color-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Modal contextual <dialog> para invitados */
+  .member-modal {
+    width: min(100% - var(--space-8), var(--container-narrow));
+    max-height: calc(100dvh - var(--space-8));
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  .member-modal[open] {
+    animation: member-modal-in var(--duration-base) var(--ease-standard);
+  }
+
+  .member-modal::backdrop {
+    background: var(--color-scrim);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
+  .member-modal__panel {
+    position: relative;
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-6);
+  }
+
+  .member-modal__close {
+    position: absolute;
+    inset-block-start: var(--space-4);
+    inset-inline-end: var(--space-4);
+    display: inline-grid;
+    place-items: center;
+    width: var(--control-height-sm);
+    height: var(--control-height-sm);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+
+  .member-modal__close:hover {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+
+  .member-modal__close svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  .member-modal__title {
+    margin: 0;
+    padding-inline-end: var(--space-8);
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-black);
+    letter-spacing: var(--tracking-display);
+  }
+
+  .member-modal__lead {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .member-modal__actions {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .member-shelf {
+    padding-block-start: var(--space-8);
+  }
+
+  .member-shelf__more {
+    color: var(--color-accent);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  .member-shelf__more:hover {
+    color: var(--color-primary-hover);
+  }
+
+  @keyframes member-modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--space-2)) scale(0.98);
+    }
+  }
+}

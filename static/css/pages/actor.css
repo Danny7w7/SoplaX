@@ -50,6 +50,14 @@
     overflow-wrap: anywhere;
   }
 
+  .actor-hero__top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
   .actor-hero__details h1 {
     margin: 0;
     font-size: clamp(var(--text-2xl), 5vw, var(--text-3xl));

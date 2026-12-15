@@ -30,9 +30,15 @@
         {% if lead %}<p class="hub-header__lead">{{ lead }}</p>{% endif %}
       </div>
     </div>
-    <p class="hub-header__count">
-      {% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}
-    </p>
+    <div class="hub-header__aside">
+      {% if hub_kind == "studio" and studio %}
+        {% url 'studio_follow_toggle' studio.pk as studio_follow_url %}
+        {% include "partials/follow_button.html" with follow_url=studio_follow_url target_name=studio.nombre follow_state=follow_state %}
+      {% endif %}
+      <p class="hub-header__count">
+        {% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}
+      </p>
+    </div>
   </header>
 
   {% if videos %}

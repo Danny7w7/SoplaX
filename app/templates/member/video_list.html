@@ -1,0 +1,29 @@
+{% extends "member/base.html" %}
+{% load i18n %}
+
+{% block member_content %}
+{% if videos %}
+  <ul class="video-grid" role="list">
+    {% for video in videos %}
+      <li class="member-video-item">
+        {% include "partials/video_card.html" with video=video lazy_thumbnail=forloop.counter0 sfw_active=sfw_active only %}
+        {% if section_kind == "saved" %}
+        <form class="member-video-item__action" method="post" action="{% url 'video_save_toggle' video.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="button button--ghost button--sm" type="submit">{% translate "Remove from saved" %}</button>
+        </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+{% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <p class="empty-state__title">{{ empty_title }}</p>
+    <p>{{ empty_copy }}</p>
+    <a class="button button--primary" href="{% url 'home' %}">{% translate "Explore catalog" %}</a>
+  </div>
+{% endif %}
+{% endblock %}

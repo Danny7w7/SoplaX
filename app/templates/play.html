@@ -47,7 +47,8 @@
     {% else %}
     <div class="player" tabindex="-1"
          {% if preroll_enabled %}data-preroll-frame="{% url 'preroll_ad' %}" data-preroll-title="{% translate 'Advertisement before the video' %}"{% endif %}
-         {% if pause_ad_enabled %}data-pause-ad-frame="{% url 'pause_ad' %}" data-pause-ad-title="{% translate 'Advertisement during pause' %}"{% endif %}>
+         {% if pause_ad_enabled %}data-pause-ad-frame="{% url 'pause_ad' %}" data-pause-ad-title="{% translate 'Advertisement during pause' %}"{% endif %}
+         {% if request.user.is_authenticated %}data-progress-url="{% url 'video_progress' video.pk %}"{% if member_state.resume_seconds %} data-resume-seconds="{{ member_state.resume_seconds }}"{% endif %}{% if member_state.history_paused %} data-history-paused="true"{% endif %}{% endif %}>
       <div class="player__frame">
         <form hidden data-reproduccion action="{% url 'registrar_reproduccion' video.pk %}" data-apertura-url="{% url 'registrar_apertura' video.pk %}" method="post">
           {% csrf_token %}
@@ -140,6 +141,12 @@
     </div>
 
     {% endif %}
+    {% if request.user.is_authenticated and member_state.resume_seconds %}
+    <div class="watch__resume" data-resume-banner hidden>
+      <span>{% blocktranslate with time=member_state.resume_seconds|duracion_video %}Resumed from {{ time }}{% endblocktranslate %}</span>
+      <button class="button button--ghost button--sm" type="button" data-resume-restart>{% translate "Start from 0:00" %}</button>
+    </div>
+    {% endif %}
     <header class="watch__header">
       <h1 class="watch__title" id="video-title">{{ video.titulo }}</h1>
       <div class="watch__details">
@@ -152,6 +159,95 @@
         <a class="button button--sm" href="{% url 'home' %}">
           <span aria-hidden="true">←</span> {% translate "Back to catalog" %}
         </a>
+      </div>
+      <div class="watch__actions" data-watch-actions>
+        {% if request.user.is_authenticated %}
+        <form class="reaction-group" method="post" action="{% url 'video_reaction' video.pk %}" data-reaction-form
+              data-status-liked="{% translate 'Added to your liked videos.' %}"
+              data-status-disliked="{% translate 'Feedback saved. We will show fewer videos like this.' %}"
+              data-status-cleared="{% translate 'Rating removed.' %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="button button--sm action-button{% if member_state.reaction == 1 %} is-active{% endif %}"
+                  type="submit" name="valor" value="1"
+                  aria-pressed="{% if member_state.reaction == 1 %}true{% else %}false{% endif %}"
+                  data-reaction-btn="1">
+            <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88z"/></svg>
+            <span>{% translate "Like" %}</span>
+            <span class="action-count" data-likes-count{% if not member_state.likes %} hidden{% endif %}>{{ member_state.likes }}</span>
+          </button>
+          <button class="button button--sm action-button{% if member_state.reaction == -1 %} is-active{% endif %}"
+                  type="submit" name="valor" value="-1"
+                  aria-pressed="{% if member_state.reaction == -1 %}true{% else %}false{% endif %}"
+                  aria-label="{% translate 'Dislike' %}"
+                  data-reaction-btn="-1">
+            <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88z"/></svg>
+            <span>{% translate "Dislike" %}</span>
+          </button>
+        </form>
+        <div class="watch__approval" data-approval-box{% if not member_state.total_votes %} hidden{% endif %}>
+          <progress class="rating-bar" value="{{ member_state.approval_percent|default:0 }}" max="100" aria-hidden="true" data-approval-bar></progress>
+          <span class="watch__approval-text" data-approval-text>{% if member_state.total_votes %}{{ member_state.approval_percent }}%{% endif %}</span>
+        </div>
+        <form class="save-control" method="post" action="{% url 'video_save_toggle' video.pk %}" data-save-form
+              data-label-save="{% translate 'Save' %}"
+              data-label-saved="{% translate 'Saved' %}"
+              data-status-saved="{% translate 'Saved to your list.' %}"
+              data-status-removed="{% translate 'Removed from your saved videos.' %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="button button--sm action-button{% if member_state.saved %} is-active{% endif %}"
+                  type="submit"
+                  aria-pressed="{% if member_state.saved %}true{% else %}false{% endif %}"
+                  data-save-btn>
+            <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            <span data-save-label>{% if member_state.saved %}{% translate "Saved" %}{% else %}{% translate "Save" %}{% endif %}</span>
+          </button>
+        </form>
+        <span class="visually-hidden" role="status" aria-live="polite" data-action-status></span>
+        {% else %}
+        {% url 'register' as register_url %}
+        {% url 'login' as login_url %}
+        <div class="reaction-group">
+          <a class="button button--sm action-button"
+             href="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+             data-member-prompt
+             data-prompt-title="{% translate 'Like this video' %}"
+             data-prompt-lead="{% translate 'Create a free account to rate videos, build your likes list and get personalized recommendations.' %}"
+             data-register-url="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+             data-login-url="{{ login_url }}?next={{ request.get_full_path|urlencode }}">
+            <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88z"/></svg>
+            <span>{% translate "Like" %}</span>
+            {% if member_state.likes %}<span class="action-count">{{ member_state.likes }}</span>{% endif %}
+          </a>
+          <a class="button button--sm action-button"
+             href="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+             data-member-prompt
+             data-prompt-title="{% translate 'Tune your recommendations' %}"
+             data-prompt-lead="{% translate 'Create a free account to hide videos you dislike and personalize your For you feed.' %}"
+             data-register-url="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+             data-login-url="{{ login_url }}?next={{ request.get_full_path|urlencode }}">
+            <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88z"/></svg>
+            <span>{% translate "Dislike" %}</span>
+          </a>
+        </div>
+        {% if member_state.total_votes %}
+        <div class="watch__approval">
+          <progress class="rating-bar" value="{{ member_state.approval_percent }}" max="100" aria-hidden="true"></progress>
+          <span class="watch__approval-text">{{ member_state.approval_percent }}%</span>
+        </div>
+        {% endif %}
+        <a class="button button--sm action-button"
+           href="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+           data-member-prompt
+           data-prompt-title="{% translate 'Save this video for later' %}"
+           data-prompt-lead="{% translate 'Create a free account to keep your private list of favorites even when browsing in incognito.' %}"
+           data-register-url="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+           data-login-url="{{ login_url }}?next={{ request.get_full_path|urlencode }}">
+          <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span>{% translate "Save" %}</span>
+        </a>
+        {% endif %}
       </div>
     </header>
 

@@ -1,0 +1,16 @@
+{% load i18n %}
+<dialog class="member-modal" id="member-modal" aria-labelledby="member-modal-title" aria-describedby="member-modal-lead" data-nosnippet>
+  <div class="member-modal__panel">
+    <button class="member-modal__close" type="button" data-member-modal-close aria-label="{% translate 'Close' %}">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 7 10 10M17 7 7 17"/></svg>
+    </button>
+    <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{% translate "Free account" %}</p>
+    <h2 class="member-modal__title" id="member-modal-title" data-member-modal-title>{% translate "Create your free SoplaX account" %}</h2>
+    <p class="member-modal__lead" id="member-modal-lead" data-member-modal-lead>{% translate "No real name required. Just your email and a password." %}</p>
+    {% include "partials/member_benefits.html" with compact=True only %}
+    <div class="member-modal__actions">
+      <a class="button button--primary button--lg button--block" href="{% url 'register' %}" data-member-modal-register>{% translate "Create free account" %}</a>
+      <a class="button button--ghost button--block" href="{% url 'login' %}" data-member-modal-login>{% translate "Already have an account? Sign in" %}</a>
+    </div>
+  </div>
+</dialog>

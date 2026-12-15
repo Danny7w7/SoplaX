@@ -41,7 +41,7 @@
       <p class="hero__description">{{ featured.descripcion }}</p>
       {% endif %}
       {% if popunder %}
-      <p class="hero__ad-note" data-popunder-notice hidden><span data-nosnippet>{% translate "Advertisement: playing the video may open an advertiser's tab." %}</span></p>
+      <p class="hero__ad-note" data-popunder-notice hidden><span data-nosnippet>{% translate "Advertisement: playing the video may open an advertiser's tab." %} <a class="hero__ad-link" href="{% url 'register' %}?next={{ request.get_full_path|urlencode }}">{% translate "Create a free account to browse without popunders." %}</a></span></p>
       {% endif %}
       <div class="hero__actions">
         <a class="button button--primary button--lg" href="{{ featured.get_absolute_url }}"{% if popunder %} data-popunder-trigger{% endif %}>
@@ -74,6 +74,34 @@
   {% for slot in ads.top_slots %}
     {% include "partials/ad_slot.html" with slot=slot only %}
   {% endfor %}
+</section>
+{% endif %}
+
+{% if continue_watching %}
+<section class="member-shelf container" aria-labelledby="continue-watching-title">
+  <header class="catalog__head">
+    <h2 class="catalog__title" id="continue-watching-title">{% translate "Continue watching" %}</h2>
+    <a class="member-shelf__more" href="{% url 'member_history' %}">{% translate "Watch history" %} <span aria-hidden="true">→</span></a>
+  </header>
+  <ul class="video-grid" role="list">
+    {% for entry in continue_watching %}
+      <li>{% include "partials/video_card.html" with video=entry.video progress_percent=entry.progreso_porcentaje lazy_thumbnail=True sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if for_you_preview %}
+<section class="member-shelf container" aria-labelledby="for-you-title">
+  <header class="catalog__head">
+    <h2 class="catalog__title" id="for-you-title">{% translate "For you" %}</h2>
+    <a class="member-shelf__more" href="{% url 'member_for_you' %}">{% translate "See all" %} <span aria-hidden="true">→</span></a>
+  </header>
+  <ul class="video-grid" role="list">
+    {% for video in for_you_preview %}
+      <li>{% include "partials/video_card.html" with video=video lazy_thumbnail=True sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
 </section>
 {% endif %}
 

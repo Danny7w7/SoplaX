@@ -1,0 +1,87 @@
+{% extends "member/base.html" %}
+{% load i18n %}
+
+{% block member_content %}
+{% if followed_actors or followed_studios %}
+<section class="member-followed" aria-labelledby="followed-profiles-title">
+  <h2 class="member-followed__title" id="followed-profiles-title">{% translate "Profiles you follow" %}</h2>
+  <ul class="followed-list" role="list">
+    {% for actor in followed_actors %}
+    <li class="followed-chip">
+      <a class="followed-chip__link" href="{{ actor.get_absolute_url }}">
+        <span class="followed-chip__avatar" aria-hidden="true">
+          {% if actor.public_portrait %}
+            <img src="{{ actor.public_portrait.url }}" alt="" width="40" height="40" loading="lazy" decoding="async">
+          {% else %}
+            {{ actor.nombre|slice:":1" }}
+          {% endif %}
+        </span>
+        <span class="followed-chip__copy">
+          <span class="followed-chip__name">{{ actor.nombre }}</span>
+          <span class="followed-chip__type">{% translate "Performer" %}</span>
+        </span>
+      </a>
+      <form method="post" action="{% url 'actor_follow_toggle' actor.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="button button--ghost button--sm" type="submit" aria-label="{% blocktranslate with name=actor.nombre %}Unfollow {{ name }}{% endblocktranslate %}">{% translate "Unfollow" %}</button>
+      </form>
+    </li>
+    {% endfor %}
+
+    {% for studio in followed_studios %}
+    <li class="followed-chip">
+      <a class="followed-chip__link" href="{{ studio.get_absolute_url }}">
+        <span class="followed-chip__avatar followed-chip__avatar--logo" aria-hidden="true">
+          {% if studio.public_logo %}
+            <img src="{{ studio.public_logo.url }}" alt="" width="40" height="40" loading="lazy" decoding="async">
+          {% else %}
+            {{ studio.nombre|slice:":1" }}
+          {% endif %}
+        </span>
+        <span class="followed-chip__copy">
+          <span class="followed-chip__name">{{ studio.nombre }}</span>
+          <span class="followed-chip__type">{% translate "Studio" %}</span>
+        </span>
+      </a>
+      <form method="post" action="{% url 'studio_follow_toggle' studio.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="button button--ghost button--sm" type="submit" aria-label="{% blocktranslate with name=studio.nombre %}Unfollow {{ name }}{% endblocktranslate %}">{% translate "Unfollow" %}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="member-section" aria-labelledby="followed-videos-title">
+  <header class="catalog__head">
+    <h2 class="catalog__title" id="followed-videos-title">{% translate "Latest from your follows" %}</h2>
+  </header>
+  {% if videos %}
+  <ul class="video-grid" role="list">
+    {% for video in videos %}
+      <li>{% include "partials/video_card.html" with video=video lazy_thumbnail=forloop.counter0 sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+  {% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <p class="empty-state__title">{% translate "No videos from followed profiles yet." %}</p>
+    <a class="button" href="{% url 'home' %}">{% translate "Explore catalog" %}</a>
+  </div>
+  {% endif %}
+</section>
+{% else %}
+<div class="empty-state">
+  <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+  <p class="empty-state__title">{% translate "You aren't following anyone yet." %}</p>
+  <p>{% translate "Follow your favorite performers and studios to get a dedicated feed of their latest releases." %}</p>
+  <div class="member-empty-actions">
+    <a class="button button--primary" href="{% url 'actors_index' %}">{% translate "Browse performers" %}</a>
+    <a class="button" href="{% url 'studios_index' %}">{% translate "Browse studios" %}</a>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

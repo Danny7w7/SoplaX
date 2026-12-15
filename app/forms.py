@@ -47,19 +47,53 @@ class EmailLoginForm(AccountEmailForm):
 
 
 class RegistrationForm(UserCreationForm):
-    first_name = forms.CharField(label=_("First name"), max_length=150)
-    last_name = forms.CharField(label=_("Last name"), max_length=150)
+    first_name = forms.CharField(
+        label=_("Display name (optional)"),
+        max_length=50,
+        required=False,
+        help_text=_("Shown only in your account menu. Leave blank for privacy."),
+    )
 
     class Meta:
         model = Usuario
-        fields = ("first_name", "last_name")
+        fields = ("first_name",)
 
     def __init__(self, *args, email, **kwargs):
         super().__init__(*args, **kwargs)
         self.instance.email = email
         self.instance.username = uuid4().hex
+        self.fields["first_name"].widget.attrs.update({
+            "autocomplete": "nickname",
+            "placeholder": _("Optional alias"),
+        })
         for name in ("password1", "password2"):
             self.fields[name].validators.append(MaxLengthValidator(4096))
+
+    def clean_first_name(self):
+        return (self.cleaned_data.get("first_name") or "").strip()
+
+
+class MemberProfileForm(forms.ModelForm):
+    first_name = forms.CharField(
+        label=_("Display name (optional)"),
+        max_length=50,
+        required=False,
+        help_text=_("Shown only in your account menu. Leave blank to use your email alias."),
+    )
+
+    class Meta:
+        model = Usuario
+        fields = ("first_name",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["first_name"].widget.attrs.update({
+            "autocomplete": "nickname",
+            "placeholder": _("Optional alias"),
+        })
+
+    def clean_first_name(self):
+        return (self.cleaned_data.get("first_name") or "").strip()
 
 
 class AccountSetPasswordForm(SetPasswordForm):

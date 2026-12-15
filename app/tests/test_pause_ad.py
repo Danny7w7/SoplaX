@@ -1,7 +1,7 @@
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from ..models import Videos
+from ..models import Usuario, Videos
 
 
 VAST_URL = "https://s.magsrv.com/v1/vast.php?idz=6116484"
@@ -47,3 +47,11 @@ class PauseAdTests(TestCase):
             with self.subTest(url=url), override_settings(PAUSE_AD_VAST_URL=url):
                 self.assertEqual(self.client.get(reverse("pause_ad")).status_code, 404)
                 self.assertNotContains(self.client.get(self.video.get_absolute_url()), "data-pause-ad-frame")
+
+    def test_authenticated_members_do_not_receive_pause_ad(self):
+        member = Usuario.objects.create_user(username="pause-member", email="pause-member@example.com")
+        self.client.force_login(member)
+        page = self.client.get(self.video.get_absolute_url())
+        self.assertNotContains(page, "data-pause-ad-frame")
+        self.assertNotContains(page, "js/pause-ad.js")
+        self.assertEqual(self.client.get(reverse("pause_ad")).status_code, 404)

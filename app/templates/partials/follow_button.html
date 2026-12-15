@@ -1,0 +1,39 @@
+{% load i18n %}
+{% if request.user.is_authenticated %}
+<form class="follow-control" method="post" action="{{ follow_url }}" data-follow-form
+      data-label-follow="{% translate 'Follow' %}"
+      data-label-following="{% translate 'Following' %}"
+      data-status-followed="{% blocktranslate with name=target_name %}Now following {{ name }}.{% endblocktranslate %}"
+      data-status-unfollowed="{% blocktranslate with name=target_name %}Unfollowed {{ name }}.{% endblocktranslate %}">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button class="button button--sm follow-button{% if follow_state.following %} is-active{% endif %}"
+          type="submit"
+          aria-pressed="{% if follow_state.following %}true{% else %}false{% endif %}"
+          data-follow-btn>
+    <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path data-icon="add" d="M12 5v14M5 12h14"{% if follow_state.following %} hidden{% endif %}/>
+      <path data-icon="check" d="m5 12 5 5 9-9"{% if not follow_state.following %} hidden{% endif %}/>
+    </svg>
+    <span data-follow-label>{% if follow_state.following %}{% translate "Following" %}{% else %}{% translate "Follow" %}{% endif %}</span>
+    {% if follow_state.followers_count %}<span class="action-count" data-follow-count>{{ follow_state.followers_count }}</span>{% else %}<span class="action-count" data-follow-count hidden>0</span>{% endif %}
+  </button>
+  <span class="visually-hidden" role="status" aria-live="polite" data-action-status></span>
+</form>
+{% else %}
+{% url 'register' as register_url %}
+{% url 'login' as login_url %}
+<div class="follow-control">
+  <a class="button button--sm follow-button"
+     href="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+     data-member-prompt
+     data-prompt-title="{% blocktranslate with name=target_name %}Follow {{ name }}{% endblocktranslate %}"
+     data-prompt-lead="{% translate 'Create a free account to follow your favorite performers and studios and see their latest videos in one place.' %}"
+     data-register-url="{{ register_url }}?next={{ request.get_full_path|urlencode }}"
+     data-login-url="{{ login_url }}?next={{ request.get_full_path|urlencode }}">
+    <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+    <span>{% translate "Follow" %}</span>
+    {% if follow_state.followers_count %}<span class="action-count">{{ follow_state.followers_count }}</span>{% endif %}
+  </a>
+</div>
+{% endif %}

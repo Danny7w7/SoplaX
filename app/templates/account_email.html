@@ -10,10 +10,14 @@
   </header>
   <form class="form" method="post" data-loading>
     {% csrf_token %}
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
     {% include "partials/form_fields.html" %}
     <button class="button button--primary button--block button--lg" type="submit">{% translate "Send" %}</button>
   </form>
+  {% if show_benefits %}
+  {% include "partials/member_benefits.html" only %}
+  {% endif %}
   <div class="panel__links">
-    <a href="{% url 'login' %}">{% translate "Back to sign in" %}</a>
+    <a href="{% url 'login' %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}">{% translate "Back to sign in" %}</a>
   </div>
 {% endblock %}

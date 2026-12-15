@@ -1,0 +1,115 @@
+{% extends "member/base.html" %}
+{% load i18n %}
+
+{% block member_content %}
+<section class="member-stats" aria-label="{% translate 'Library summary' %}">
+  <a class="member-stat" href="{% url 'member_saved' %}">
+    <span class="member-stat__value">{{ counts.saved }}</span>
+    <span class="member-stat__label">{% translate "Saved videos" %}</span>
+  </a>
+  <a class="member-stat" href="{% url 'member_likes' %}">
+    <span class="member-stat__value">{{ counts.likes }}</span>
+    <span class="member-stat__label">{% translate "Liked videos" %}</span>
+  </a>
+  <a class="member-stat" href="{% url 'member_history' %}">
+    <span class="member-stat__value">{{ counts.history }}</span>
+    <span class="member-stat__label">{% translate "Watched" %}</span>
+  </a>
+  <a class="member-stat" href="{% url 'member_following' %}">
+    <span class="member-stat__value">{{ counts.following }}</span>
+    <span class="member-stat__label">{% translate "Following" %}</span>
+  </a>
+</section>
+
+{% if continue_entries %}
+<section class="member-section" aria-labelledby="lib-continue-title">
+  <header class="catalog__head">
+    <h2 class="catalog__title" id="lib-continue-title">{% translate "Continue watching" %}</h2>
+    <a class="member-shelf__more" href="{% url 'member_history' %}">{% translate "Manage history" %} <span aria-hidden="true">→</span></a>
+  </header>
+  <ul class="video-grid" role="list">
+    {% for entry in continue_entries %}
+      <li>{% include "partials/video_card.html" with video=entry.video progress_percent=entry.progreso_porcentaje lazy_thumbnail=True sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if saved_videos %}
+<section class="member-section" aria-labelledby="lib-saved-title">
+  <header class="catalog__head">
+    <h2 class="catalog__title" id="lib-saved-title">{% translate "Recently saved" %}</h2>
+    <a class="member-shelf__more" href="{% url 'member_saved' %}">{% translate "See all" %} <span aria-hidden="true">→</span></a>
+  </header>
+  <ul class="video-grid" role="list">
+    {% for video in saved_videos %}
+      <li>{% include "partials/video_card.html" with video=video lazy_thumbnail=True sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if liked_videos %}
+<section class="member-section" aria-labelledby="lib-likes-title">
+  <header class="catalog__head">
+    <h2 class="catalog__title" id="lib-likes-title">{% translate "Liked videos" %}</h2>
+    <a class="member-shelf__more" href="{% url 'member_likes' %}">{% translate "See all" %} <span aria-hidden="true">→</span></a>
+  </header>
+  <ul class="video-grid" role="list">
+    {% for video in liked_videos %}
+      <li>{% include "partials/video_card.html" with video=video lazy_thumbnail=True sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if recent_history and not continue_entries %}
+<section class="member-section" aria-labelledby="lib-history-title">
+  <header class="catalog__head">
+    <h2 class="catalog__title" id="lib-history-title">{% translate "Recent watch history" %}</h2>
+    <a class="member-shelf__more" href="{% url 'member_history' %}">{% translate "See all" %} <span aria-hidden="true">→</span></a>
+  </header>
+  <ul class="video-grid" role="list">
+    {% for entry in recent_history %}
+      <li>{% include "partials/video_card.html" with video=entry.video progress_percent=entry.progreso_porcentaje lazy_thumbnail=True sfw_active=sfw_active only %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="member-settings" aria-labelledby="lib-settings-title">
+  <h2 class="member-settings__title" id="lib-settings-title">{% translate "Account & privacy" %}</h2>
+  <div class="member-settings__grid">
+    <form class="form member-card" method="post" action="{% url 'member_profile_update' %}" data-loading>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <h3 class="member-card__title">{% translate "Display name" %}</h3>
+      {% with form=profile_form %}{% include "partials/form_fields.html" %}{% endwith %}
+      <div class="member-card__actions">
+        <button class="button button--primary button--sm" type="submit">{% translate "Save changes" %}</button>
+      </div>
+    </form>
+
+    <div class="member-card">
+      <h3 class="member-card__title">{% translate "Watch history privacy" %}</h3>
+      <p class="member-card__text">
+        {% if user.historial_pausado %}
+          {% translate "Watch history is currently paused. Videos you play will not be saved." %}
+        {% else %}
+          {% translate "Watch history is active so you can resume videos across sessions. You can pause or clear it anytime." %}
+        {% endif %}
+      </p>
+      <div class="member-card__actions">
+        <form method="post" action="{% url 'member_history_pause' %}">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="button button--secondary button--sm" type="submit">
+            {% if user.historial_pausado %}{% translate "Resume watch history" %}{% else %}{% translate "Pause watch history" %}{% endif %}
+          </button>
+        </form>
+        <a class="button button--ghost button--sm" href="{% url 'member_history' %}">{% translate "Manage history" %}</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load i18n static %}
+
+{% block title %}{{ page_heading }} · SoplaX{% endblock %}
+{% block robots %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{% static 'css/pages/member.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="container member-page">
+  <header class="member-head">
+    <div class="member-head__copy">
+      <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>{% translate "Your account" %}</p>
+      <h1 class="member-head__title">{{ page_heading }}</h1>
+      {% if page_lead %}<p class="member-head__lead">{{ page_lead }}</p>{% endif %}
+    </div>
+    <p class="member-perk" aria-label="{% translate 'Active account perks' %}">
+      <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>{% translate "Cleaner browsing active: no popunders, floating slider or pause ads" %}</span>
+    </p>
+  </header>
+
+  <nav class="member-tabs" aria-label="{% translate 'Library sections' %}">
+    <ul class="member-tabs__list" role="list">
+      {% for tab in tabs %}
+      <li>
+        <a class="member-tabs__link" href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+
+  {% block member_content %}{% endblock %}
+</div>
+{% endblock %}

@@ -19,7 +19,11 @@
       {% endif %}
     </div>
     <div class="actor-hero__details">
-      <h1 id="actor-name">{{ actor.nombre }}</h1>
+      <div class="actor-hero__top">
+        <h1 id="actor-name">{{ actor.nombre }}</h1>
+        {% url 'actor_follow_toggle' actor.pk as actor_follow_url %}
+        {% include "partials/follow_button.html" with follow_url=actor_follow_url target_name=actor.nombre follow_state=follow_state %}
+      </div>
       <p class="actor-hero__count">{% blocktranslate count total=page.paginator.count %}{{ total }} video available{% plural %}{{ total }} videos available{% endblocktranslate %}</p>
       {% if actor.inicio_carrera or actor.fin_carrera %}
       <dl class="actor-hero__career">

@@ -5,6 +5,17 @@
     font-size: var(--text-sm);
   }
 
+  .hero__ad-link {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+
+  .hero__ad-link:hover {
+    color: var(--color-primary-hover);
+  }
+
   .hero {
     position: relative;
     isolation: isolate;

@@ -39,6 +39,7 @@
   {% endif %}
   <script src="{% static 'js/app.js' %}" defer></script>
   <script src="{% static 'js/search.js' %}" defer></script>
+  <script src="{% static 'js/members.js' %}" defer></script>
   {% if sfw_available %}<script src="{% static 'js/sfw.js' %}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </head>
@@ -50,6 +51,7 @@
     {% block content %}{% endblock %}
   </main>
   {% block footer %}{% include "partials/footer.html" %}{% endblock %}
+  {% if not request.user.is_authenticated %}{% include "partials/member_prompt_modal.html" %}{% endif %}
   {% block age_gate %}{% include "partials/age_gate.html" %}{% endblock %}
   {% if cookie_consent_ui %}{% include "partials/cookie_consent.html" %}{% endif %}
   {% if browser_access_guard %}

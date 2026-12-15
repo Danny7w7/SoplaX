@@ -45,12 +45,11 @@ class AccountTests(TestCase):
     def email_link(self, message=-1):
         return next(line for line in mail.outbox[message].body.splitlines() if line.startswith("http"))
 
-    def submit_registration(self, client, password=NEW_PASSWORD):
+    def submit_registration(self, client, password=NEW_PASSWORD, first_name="Gabriela"):
         return client.post(
             reverse("register_confirm"),
             {
-                "first_name": "Gabriela",
-                "last_name": "Díaz",
+                "first_name": first_name,
                 "password1": password,
                 "password2": password,
             },

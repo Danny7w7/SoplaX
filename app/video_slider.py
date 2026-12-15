@@ -13,13 +13,13 @@ from django.urls import reverse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_safe
 
-from .sfw import ads_allowed
+from .sfw import intrusive_ads_allowed
 
 PERIOD_MINUTES = 30
 
 
 def video_slider_enabled(request=None):
-    return ads_allowed(request) and settings.VIDEO_SLIDER_ZONE_ID > 0 and not settings.PLAY_AD_PREVIEW
+    return intrusive_ads_allowed(request) and settings.VIDEO_SLIDER_ZONE_ID > 0 and not settings.PLAY_AD_PREVIEW
 
 
 def video_slider_configuration(request, *, has_videos, search=False):

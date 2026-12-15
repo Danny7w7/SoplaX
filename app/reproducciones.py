@@ -6,9 +6,12 @@ from uuid import UUID, uuid4, uuid5
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
-from django.db.models import BigIntegerField, BooleanField, Case, ExpressionWrapper, F, IntegerField, OuterRef, Q, Subquery, Sum, Value, When, Window
-from django.db.models.functions import Coalesce, Least, Mod, RowNumber
-from django.db.models.lookups import LessThan
+from django.db.models import (
+    BigIntegerField, BooleanField, Case, CharField, ExpressionWrapper, F, IntegerField, OuterRef, Q, Subquery, Sum,
+    Value, When, Window,
+)
+from django.db.models.functions import Coalesce, FirstValue, Least, Mod, RowNumber, TruncDate
+from django.db.models.lookups import Exact, LessThan
 from django.http import HttpResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -27,6 +30,8 @@ VIEWS_SEED_MULT = 1103515245
 VIEWS_SEED_ADD = 12345
 VIEWS_SEED_MOD = 1000003
 FEATURED_NEW_SLOTS = 4
+FRESH_BATCH_MAX = 8
+JUST_ADDED_DAYS = 1
 
 
 def token_reproduccion(video_id):
@@ -156,8 +161,50 @@ def ordenar_por_popularidad(videos):
     return videos.order_by(*orden)
 
 
+def _inicio_ventana_recien_subido(hoy=None):
+    """Medianoche local desde la cual el lote reciente se anuncia como «Just added»."""
+    fecha = (hoy or timezone.localdate()) - timedelta(days=JUST_ADDED_DAYS)
+    return timezone.make_aware(datetime.combine(fecha, time.min))
+
+
+def _anotar_lote_reciente(videos, *, recency_order, excluir=None, hoy=None):
+    """Anota `fresh_badge` sobre el lote del último día con subidas (mínimo 4, máximo 8).
+
+    Si hoy no hubo subidas, el lote cae al último día con videos publicados (ayer o
+    incluso hace una semana), así la etiqueta siempre aparece. Cuando el video se
+    publicó hoy o ayer muestra «Just added»; si es anterior o no tiene fecha, pasa a
+    «New» para mantener la credibilidad sin perder el gancho de novedad.
+    """
+    upload_day = TruncDate("fecha_publicacion")
+    latest_day = Window(expression=FirstValue(upload_day), order_by=recency_order)
+    fresh_cond = Q(new_pos__lte=FEATURED_NEW_SLOTS) | (
+        Q(new_pos__lte=FRESH_BATCH_MAX) & Exact(F("_upload_day"), F("_latest_day"))
+    )
+    fresh_label = Case(
+        When(fecha_publicacion__gte=_inicio_ventana_recien_subido(hoy), then=Value("just_added")),
+        default=Value("new"),
+        output_field=CharField(),
+    )
+    branches = []
+    if excluir is not None:
+        branches.append(When(excluir, then=Value("")))
+    branches.append(When(fresh_cond, then=fresh_label))
+    return (
+        videos
+        .alias(_upload_day=upload_day, _latest_day=latest_day)
+        .annotate(fresh_badge=Case(*branches, default=Value(""), output_field=CharField()))
+    )
+
+
 def ordenar_mas_recientes(videos):
     return videos.order_by("-pk")
+
+
+def ordenar_recientes_destacados(videos):
+    """Ordena de más nuevo a más antiguo y etiqueta el último lote publicado."""
+    recency_order = [F("pk").desc()]
+    videos = videos.alias(new_pos=Window(expression=RowNumber(), order_by=recency_order))
+    return _anotar_lote_reciente(videos, recency_order=recency_order).order_by("-pk")
 
 
 def ordenar_catalogo_inicio(videos):
@@ -181,19 +228,19 @@ def ordenar_catalogo_inicio(videos):
         output_field=BigIntegerField(),
     )
     # Marks the videos that popularity, not recency, brought to their spot.
+    popular_cond = Q(new_pos__gt=FEATURED_NEW_SLOTS) & LessThan(F("pop_pos") * Value(5), F("new_pos") * Value(2))
     popular_pick = Case(
-        When(
-            Q(new_pos__gt=FEATURED_NEW_SLOTS) & LessThan(F("pop_pos") * Value(5), F("new_pos") * Value(2)),
-            then=Value(True),
-        ),
+        When(popular_cond, then=Value(True)),
         default=Value(False),
         output_field=BooleanField(),
     )
-    return (
+    videos = (
         videos
         .annotate(new_pos=new_pos, pop_pos=pop_pos)
         .annotate(mix_tier=mix_tier, mix_score=mix_score, popular_pick=popular_pick)
-        .order_by("mix_tier", "mix_score", "new_pos", "-pk")
+    )
+    return _anotar_lote_reciente(videos, recency_order=recency_order, excluir=popular_cond).order_by(
+        "mix_tier", "mix_score", "new_pos", "-pk",
     )
 
 

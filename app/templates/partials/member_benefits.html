@@ -1,0 +1,24 @@
+{% load i18n %}
+<section class="member-benefits{% if compact %} member-benefits--compact{% endif %}" aria-label="{% translate 'Free account benefits' %}">
+  {% if not compact %}
+  <h2 class="member-benefits__title">{% translate "What you get with a free account" %}</h2>
+  {% endif %}
+  <ul class="member-benefits__list" role="list">
+    <li class="member-benefits__item">
+      <svg class="member-benefits__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>{% translate "No popunders, floating video sliders or pause ads" %}</span>
+    </li>
+    <li class="member-benefits__item">
+      <svg class="member-benefits__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      <span>{% translate "Save videos to your private list and like your favorites" %}</span>
+    </li>
+    <li class="member-benefits__item">
+      <svg class="member-benefits__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>{% translate "Continue watching with private history you can pause or clear anytime" %}</span>
+    </li>
+    <li class="member-benefits__item">
+      <svg class="member-benefits__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+      <span>{% translate "Follow performers and studios plus a personalized For you feed" %}</span>
+    </li>
+  </ul>
+</section>

@@ -30,6 +30,16 @@ def ads_allowed(request=None):
     return settings.ADS_ENABLED and (request is None or not sfw_active(request))
 
 
+def is_member(request=None):
+    user = getattr(request, "user", None)
+    return bool(user and user.is_authenticated and user.is_active)
+
+
+def intrusive_ads_allowed(request=None):
+    """Popunder, Video Slider and Pause Ad stay off for signed-in active accounts."""
+    return ads_allowed(request) and not is_member(request)
+
+
 class SfwMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response

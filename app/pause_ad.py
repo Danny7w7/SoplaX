@@ -5,11 +5,11 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_safe
 
 from .play_ads import embed_origin
-from .sfw import ads_allowed
+from .sfw import intrusive_ads_allowed
 
 
 def pause_ad_enabled(request=None):
-    return ads_allowed(request) and bool(embed_origin(settings.PAUSE_AD_VAST_URL)) and not settings.PLAY_AD_PREVIEW
+    return intrusive_ads_allowed(request) and bool(embed_origin(settings.PAUSE_AD_VAST_URL)) and not settings.PLAY_AD_PREVIEW
 
 
 @require_safe

@@ -34,13 +34,20 @@ class PopunderTests(TestCase):
         Videos.objects.all().delete()
         self.assertNotContains(self.client.get(reverse("home")), "data-popunder-zone")
 
-    def test_disabled_preview_and_staff_do_not_load_popunders(self):
+    def test_disabled_preview_and_authenticated_users_do_not_load_popunders(self):
         for settings in ({"POPUNDER_ENABLED": False}, {"POPUNDER_PREVIEW": True}):
             with override_settings(**settings):
                 self.assertNotContains(self.client.get(reverse("home")), "js/popunder.js")
-        user = Usuario.objects.create_user(username="popunder-staff", email="popunder-staff@example.com", is_staff=True)
-        self.client.force_login(user)
-        self.assertNotContains(self.client.get(reverse("home")), "js/popunder.js")
+        for username, is_staff in (("popunder-member", False), ("popunder-staff", True)):
+            with self.subTest(is_staff=is_staff):
+                user = Usuario.objects.create_user(
+                    username=username, email=f"{username}@example.com", is_staff=is_staff,
+                )
+                self.client.force_login(user)
+                response = self.client.get(reverse("home"))
+                self.assertNotContains(response, "js/popunder.js")
+                self.assertNotIn("s.pemsrv.com", response["Content-Security-Policy"])
+                self.client.logout()
 
     @override_settings(PLAY_AD_PREVIEW=True, POPUNDER_PREVIEW=False)
     def test_popunder_can_run_locally_without_changing_the_play_preview(self):

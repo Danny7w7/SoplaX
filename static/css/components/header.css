@@ -407,6 +407,23 @@
     min-width: 0;
   }
 
+  .account__guest {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  @media (max-width: 27.99rem) {
+    .account__guest {
+      gap: var(--space-1);
+    }
+
+    .account__guest .button--sm {
+      padding-inline: var(--space-2);
+      font-size: var(--text-xs);
+    }
+  }
+
   .account__trigger {
     display: inline-flex;
     align-items: center;
@@ -518,6 +535,12 @@
   .menu__list {
     display: grid;
     gap: var(--space-1);
+  }
+
+  .menu__divider {
+    margin-block-start: var(--space-1);
+    padding-block-start: var(--space-1);
+    border-top: 1px solid var(--color-border);
   }
 
   .menu__item {

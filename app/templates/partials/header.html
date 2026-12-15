@@ -42,7 +42,7 @@
     {% include "partials/sfw_toggle.html" %}
     <div class="account">
       {% if request.user.is_authenticated %}
-      {% with display_name=user.get_short_name|default:user.username %}
+      {% with display_name=user.nombre_visible %}
       <button class="account__trigger" type="button" popovertarget="account-menu">
         <span class="avatar" aria-hidden="true">{{ display_name|first|upper }}</span>
         <span class="account__name">{{ display_name }}</span>
@@ -54,10 +54,15 @@
           {% if user.email %}<span class="menu__email">{{ user.email }}</span>{% endif %}
         </div>
         <ul class="menu__list" role="list">
+          <li><a class="menu__item" href="{% url 'member_library' %}">{% translate "My library" %}</a></li>
+          <li><a class="menu__item" href="{% url 'member_for_you' %}">{% translate "For you" %}</a></li>
+          <li><a class="menu__item" href="{% url 'member_saved' %}">{% translate "Saved videos" %}</a></li>
+          <li><a class="menu__item" href="{% url 'member_history' %}">{% translate "Watch history" %}</a></li>
+          <li><a class="menu__item" href="{% url 'member_following' %}">{% translate "Following" %}</a></li>
           {% if user.is_staff %}
-          <li><a class="menu__item" href="{% url 'studio_dashboard' %}">{% translate "Admin dashboard" %}</a></li>
+          <li class="menu__divider"><a class="menu__item" href="{% url 'studio_dashboard' %}">{% translate "Admin dashboard" %}</a></li>
           {% endif %}
-          <li>
+          <li class="menu__divider">
             <form method="post" action="{% url 'logout' %}">
               {% csrf_token %}
               <button class="menu__item" type="submit">{% translate "Log out" %}</button>
@@ -67,7 +72,10 @@
       </div>
       {% endwith %}
       {% else %}
-      <a class="button button--primary button--sm" href="{% url 'login' %}">{% translate "Sign in" %}</a>
+      <div class="account__guest">
+        <a class="button button--ghost button--sm" href="{% url 'login' %}">{% translate "Sign in" %}</a>
+        <a class="button button--primary button--sm" href="{% url 'register' %}">{% translate "Create account" %}</a>
+      </div>
       {% endif %}
     </div>
     </div>
@@ -82,6 +90,11 @@
         <li><a class="site-nav__link" href="{% url 'categories_index' %}"{% if current_route == 'categories_index' or current_route == 'category_detail' %} aria-current="page"{% endif %}>{% translate "Categories" %}</a></li>
         <li><a class="site-nav__link" href="{% url 'actors_index' %}"{% if current_route == 'actors_index' or current_route == 'actor_detail' %} aria-current="page"{% endif %}>{% translate "Performers" %}</a></li>
         <li><a class="site-nav__link" href="{% url 'studios_index' %}"{% if current_route == 'studios_index' or current_route == 'studio_detail' %} aria-current="page"{% endif %}>{% translate "Studios" %}</a></li>
+        {% if request.user.is_authenticated %}
+        <li><a class="site-nav__link" href="{% url 'member_for_you' %}"{% if current_route == 'member_for_you' %} aria-current="page"{% endif %}>{% translate "For you" %}</a></li>
+        <li><a class="site-nav__link" href="{% url 'member_following' %}"{% if current_route == 'member_following' %} aria-current="page"{% endif %}>{% translate "Following" %}</a></li>
+        <li><a class="site-nav__link" href="{% url 'member_library' %}"{% if current_route == 'member_library' or current_route == 'member_saved' or current_route == 'member_likes' or current_route == 'member_history' %} aria-current="page"{% endif %}>{% translate "My library" %}</a></li>
+        {% endif %}
       </ul>
     </div>
   </nav>

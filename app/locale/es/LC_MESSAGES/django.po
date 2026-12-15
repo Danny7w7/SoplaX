@@ -1342,6 +1342,14 @@ msgstr "Más de 20 min"
 msgid "Trending"
 msgstr "En tendencia"
 
+#: app/templates/partials/video_card.html
+msgid "Just added"
+msgstr "Recién subido"
+
+#: app/templates/partials/video_card.html
+msgid "New"
+msgstr "Nuevo"
+
 msgid "Actresses"
 msgstr "Actrices"
 
@@ -1360,3 +1368,366 @@ msgstr "A–Z"
 
 msgid "Show performers"
 msgstr "Mostrar actores"
+
+msgid "my-library/"
+msgstr "mi-biblioteca/"
+
+msgid "my-library/saved/"
+msgstr "mi-biblioteca/guardados/"
+
+msgid "my-library/likes/"
+msgstr "mi-biblioteca/me-gusta/"
+
+msgid "my-library/history/"
+msgstr "mi-biblioteca/historial/"
+
+msgid "my-library/following/"
+msgstr "mi-biblioteca/siguiendo/"
+
+msgid "for-you/"
+msgstr "para-ti/"
+
+msgid "Display name (optional)"
+msgstr "Alias (opcional)"
+
+msgid "Shown only in your account menu. Leave blank for privacy."
+msgstr "Solo se muestra en el menú de tu cuenta. Déjalo vacío para mayor privacidad."
+
+msgid "Optional alias"
+msgstr "Alias opcional"
+
+msgid "Shown only in your account menu. Leave blank to use your email alias."
+msgstr "Solo se muestra en el menú de tu cuenta. Déjalo vacío para usar el alias de tu correo."
+
+msgid "Enter your email address. We'll send you a link to complete your free account."
+msgstr "Ingresa tu correo. Recibirás un enlace para completar tu cuenta gratis."
+
+msgid "This library page does not exist."
+msgstr "Esta página de tu biblioteca no existe."
+
+msgid "Overview"
+msgstr "Resumen"
+
+msgid "For you"
+msgstr "Para ti"
+
+msgctxt "library tab"
+msgid "Saved"
+msgstr "Guardados"
+
+msgid "Saved"
+msgstr "Guardado"
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Likes"
+msgstr "Me gusta"
+
+msgid "History"
+msgstr "Historial"
+
+msgid "Following"
+msgstr "Siguiendo"
+
+msgid "Watch history is now paused."
+msgstr "El historial de reproducción está pausado."
+
+msgid "Watch history is active again."
+msgstr "El historial de reproducción está activo de nuevo."
+
+msgid "Video removed from your watch history."
+msgstr "Video eliminado de tu historial."
+
+msgid "Your watch history has been cleared."
+msgstr "Se vació tu historial de reproducción."
+
+msgid "Your display name has been updated."
+msgstr "Se actualizó tu alias."
+
+msgid "Could not update your display name. Check the value and try again."
+msgstr "No se pudo actualizar tu alias. Revisa el texto e inténtalo de nuevo."
+
+msgid "My library"
+msgstr "Mi biblioteca"
+
+msgid "Your saved videos, watch history, likes and followed profiles in one private place."
+msgstr "Tus videos guardados, historial, me gusta y perfiles seguidos en un espacio privado."
+
+msgid "Saved videos"
+msgstr "Videos guardados"
+
+msgid "Videos you saved to watch later."
+msgstr "Videos que guardaste para ver después."
+
+msgid "No saved videos yet."
+msgstr "Todavía no tienes videos guardados."
+
+msgid "Use the Save button on any video page to build your private list."
+msgstr "Pulsa Guardar en cualquier video para armar tu lista privada."
+
+msgid "Liked videos"
+msgstr "Videos que me gustan"
+
+msgid "Videos you liked. We also use these to improve your For you feed."
+msgstr "Videos a los que diste Me gusta. También los usamos para mejorar tu sección Para ti."
+
+msgid "No liked videos yet."
+msgstr "Todavía no diste Me gusta a ningún video."
+
+msgid "Like videos you enjoy to save them here and tune your recommendations."
+msgstr "Marca con Me gusta los videos que disfrutes para guardarlos aquí y afinar tus recomendaciones."
+
+msgid "Watch history"
+msgstr "Historial"
+
+msgid "Pick up where you left off. You can pause recording or clear your history anytime."
+msgstr "Retoma los videos donde los dejaste. Puedes pausar el registro o vaciar tu historial cuando quieras."
+
+msgid "Latest videos from performers and studios you follow."
+msgstr "Los videos más recientes de los actores y estudios que sigues."
+
+msgid "Personalized picks based on your likes, saved videos, watch history and followed profiles."
+msgstr "Selección personalizada según tus me gusta, guardados, historial y perfiles seguidos."
+
+msgid "Start liking videos or following performers and studios to personalize this feed."
+msgstr "Empieza a dar Me gusta o seguir actores y estudios para personalizar esta sección."
+
+msgid "No recommendations available yet."
+msgstr "Aún no hay recomendaciones disponibles."
+
+msgid "Explore the catalog and like or save videos to shape your feed."
+msgstr "Explora el catálogo y guarda o marca videos con Me gusta para afinar tu feed."
+
+msgid "Create account"
+msgstr "Crear cuenta"
+
+#, python-format
+msgid "%(pct)s%% watched"
+msgstr "%(pct)s%% visto"
+
+msgid "Create a free account to browse without popunders."
+msgstr "Crea una cuenta gratis para navegar sin popunders."
+
+msgid "Continue watching"
+msgstr "Continuar viendo"
+
+msgid "See all"
+msgstr "Ver todo"
+
+#, python-format
+msgid "Resumed from %(time)s"
+msgstr "Reanudado en %(time)s"
+
+msgid "Start from 0:00"
+msgstr "Empezar desde 0:00"
+
+msgid "Added to your liked videos."
+msgstr "Agregado a tus videos que te gustan."
+
+msgid "Feedback saved. We will show fewer videos like this."
+msgstr "Preferencia guardada. Te mostraremos menos videos así."
+
+msgid "Rating removed."
+msgstr "Valoración retirada."
+
+msgid "Like"
+msgstr "Me gusta"
+
+msgid "Dislike"
+msgstr "No me gusta"
+
+msgid "Saved to your list."
+msgstr "Guardado en tu lista."
+
+msgid "Removed from your saved videos."
+msgstr "Quitado de tus videos guardados."
+
+msgid "Like this video"
+msgstr "Marca este video con Me gusta"
+
+msgid "Create a free account to rate videos, build your likes list and get personalized recommendations."
+msgstr "Crea una cuenta gratis para valorar videos, guardar tus me gusta y recibir recomendaciones personalizadas."
+
+msgid "Tune your recommendations"
+msgstr "Afina tus recomendaciones"
+
+msgid "Create a free account to hide videos you dislike and personalize your For you feed."
+msgstr "Crea una cuenta gratis para ocultar los videos que no te gustan y personalizar tu sección Para ti."
+
+msgid "Save this video for later"
+msgstr "Guarda este video para después"
+
+msgid "Create a free account to keep your private list of favorites even when browsing in incognito."
+msgstr "Crea una cuenta gratis para conservar tu lista privada de favoritos incluso si navegas en modo incógnito."
+
+msgid "Free account benefits"
+msgstr "Beneficios de la cuenta gratis"
+
+msgid "What you get with a free account"
+msgstr "Qué obtienes con tu cuenta gratis"
+
+msgid "No popunders, floating video sliders or pause ads"
+msgstr "Sin popunders, video flotante ni anuncios al pausar"
+
+msgid "Save videos to your private list and like your favorites"
+msgstr "Guarda videos en tu lista privada y marca tus favoritos con Me gusta"
+
+msgid "Continue watching with private history you can pause or clear anytime"
+msgstr "Continúa viendo donde lo dejaste con historial privado que puedes pausar o borrar cuando quieras"
+
+msgid "Follow performers and studios plus a personalized For you feed"
+msgstr "Sigue actores y estudios y disfruta recomendaciones «Para ti»"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Free account"
+msgstr "Cuenta gratis"
+
+msgid "Create your free SoplaX account"
+msgstr "Crea tu cuenta gratis en SoplaX"
+
+msgid "No real name required. Just your email and a password."
+msgstr "Sin pedir nombre real. Solo tu correo y una contraseña."
+
+msgid "Create free account"
+msgstr "Crear cuenta gratis"
+
+msgid "Already have an account? Sign in"
+msgstr "¿Ya tienes cuenta? Inicia sesión"
+
+msgid "Follow"
+msgstr "Seguir"
+
+#, python-format
+msgid "Now following %(name)s."
+msgstr "Ahora sigues a %(name)s."
+
+#, python-format
+msgid "Unfollowed %(name)s."
+msgstr "Dejaste de seguir a %(name)s."
+
+#, python-format
+msgid "Follow %(name)s"
+msgstr "Seguir a %(name)s"
+
+msgid "Create a free account to follow your favorite performers and studios and see their latest videos in one place."
+msgstr "Crea una cuenta gratis para seguir a tus actores y estudios favoritos y ver sus nuevos videos en un solo lugar."
+
+msgid "Active account perks"
+msgstr "Beneficios activos de tu cuenta"
+
+msgid "Cleaner browsing active: no popunders, floating slider or pause ads"
+msgstr "Navegación más limpia activa: sin popunders, video flotante ni anuncios en pausa"
+
+msgid "Library sections"
+msgstr "Secciones de tu biblioteca"
+
+msgid "Library summary"
+msgstr "Resumen de tu biblioteca"
+
+msgid "Watched"
+msgstr "Visto"
+
+msgid "Manage history"
+msgstr "Gestionar historial"
+
+msgid "Recently saved"
+msgstr "Guardados recientemente"
+
+msgid "Recent watch history"
+msgstr "Historial reciente"
+
+msgid "Account & privacy"
+msgstr "Cuenta y privacidad"
+
+msgid "Display name"
+msgstr "Alias"
+
+msgid "Save changes"
+msgstr "Guardar cambios"
+
+msgid "Watch history privacy"
+msgstr "Privacidad del historial"
+
+msgid "Watch history is currently paused. Videos you play will not be saved."
+msgstr "Tu historial está pausado. Los videos que reproduzcas no se guardarán."
+
+msgid "Watch history is active so you can resume videos across sessions. You can pause or clear it anytime."
+msgstr "Tu historial está activo para retomar videos entre sesiones. Puedes pausarlo o vaciarlo cuando quieras."
+
+msgid "Resume watch history"
+msgstr "Reanudar historial"
+
+msgid "Pause watch history"
+msgstr "Pausar historial"
+
+msgid "Remove from saved"
+msgstr "Quitar de guardados"
+
+msgid "Explore catalog"
+msgstr "Explorar catálogo"
+
+msgid "History paused"
+msgstr "Historial pausado"
+
+msgid "New plays won't be recorded until you resume."
+msgstr "No se guardarán nuevas reproducciones hasta que lo reanudes."
+
+msgid "Recording active"
+msgstr "Registro activo"
+
+msgid "Your playback position is saved automatically."
+msgstr "Tu minuto de reproducción se guarda automáticamente."
+
+msgid "Clear your entire watch history? This cannot be undone."
+msgstr "¿Vaciar todo tu historial de reproducción? Esta acción no se puede deshacer."
+
+msgid "Clear history"
+msgstr "Vaciar historial"
+
+#, python-format
+msgid "Left off at %(time)s"
+msgstr "Te quedaste en %(time)s"
+
+#, python-format
+msgid "Remove %(title)s from history"
+msgstr "Quitar %(title)s del historial"
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Your watch history is empty."
+msgstr "Tu historial de reproducción está vacío."
+
+msgid "Videos you play will appear here so you can easily pick up where you left off."
+msgstr "Los videos que reproduzcas aparecerán aquí para que puedas retomarlos donde los dejaste."
+
+msgid "Profiles you follow"
+msgstr "Perfiles que sigues"
+
+#, python-format
+msgid "Unfollow %(name)s"
+msgstr "Dejar de seguir a %(name)s"
+
+msgid "Unfollow"
+msgstr "Dejar de seguir"
+
+msgid "Latest from your follows"
+msgstr "Novedades de a quién sigues"
+
+msgid "No videos from followed profiles yet."
+msgstr "Todavía no hay videos de los perfiles que sigues."
+
+msgid "You aren't following anyone yet."
+msgstr "Todavía no sigues a ningún actor ni estudio."
+
+msgid "Follow your favorite performers and studios to get a dedicated feed of their latest releases."
+msgstr "Sigue a tus actores y estudios favoritos para tener un feed con sus últimos estrenos."
+
+msgid "Browse performers"
+msgstr "Explorar actores"
+
+msgid "Browse studios"
+msgstr "Explorar estudios"

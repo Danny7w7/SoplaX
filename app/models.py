@@ -45,6 +45,18 @@ def normalize_account_email(email):
 
 class Usuario(AbstractUser):
     email = models.EmailField("email address", unique=True, blank=True, null=True)
+    historial_pausado = models.BooleanField("historial pausado", default=False)
+
+    @property
+    def nombre_visible(self):
+        alias = (self.first_name or "").strip()
+        if alias:
+            return alias
+        if self.email:
+            local = self.email.partition("@")[0].strip()
+            if local:
+                return local
+        return self.username
 
     def clean(self):
         super().clean()
@@ -58,6 +70,7 @@ class Usuario(AbstractUser):
 class RegistroPendiente(models.Model):
     token_hash = models.CharField(max_length=64, primary_key=True, editable=False)
     email = models.EmailField()
+    next_url = models.CharField(max_length=300, blank=True, default="")
     expires_at = models.DateTimeField(db_index=True)
 
 
@@ -304,3 +317,6 @@ from .metadata_models import (  # noqa: E402,F401
 from .seo_models import SEOChangeLog, SEOOverride, SEOSettings, SEOTemplate  # noqa: E402,F401
 from .ingest_models import CargaIngesta, CredencialIngesta  # noqa: E402,F401
 from .search_models import IndiceBusqueda  # noqa: E402,F401
+from .member_models import (  # noqa: E402,F401
+    FavoritoVideo, HistorialVideo, ReaccionVideo, SeguimientoActor, SeguimientoEstudio,
+)

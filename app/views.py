@@ -18,6 +18,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
@@ -28,6 +29,7 @@ from redis.exceptions import RedisError
 from . import search
 from .account_mail import queue_account_email, send_password_reset_email, send_registration_email, token_digest
 from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
+from .members import actor_follow_context, video_member_context
 from .middleware import auth_service_unavailable
 from .models import (
     Actor, DerechosVideo, EstadoRevision, RecursoMetadato, RegistroPendiente, ReproduccionesDiarias, Usuario, Videos,
@@ -36,7 +38,9 @@ from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout, home_fee
 from .pause_ad import pause_ad_enabled
 from .preroll import preroll_enabled
 from .popunder import popunder_configuration
+from .recommendations import continue_watching_entries, for_you_videos, personalized_play_recommendations
 from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, token_reproduccion
+from .sfw import is_member
 from .verticales import con_orientacion, marcar_vertical, primer_video_horizontal
 from .video_previews import queue_video_preview
 from .video_markers import editor_marcadores, guardar_marcadores
@@ -193,6 +197,16 @@ def index(request):
     if searching:
         context = _search_context(request, query, result, page)
         params = context["search_params"]
+    continue_watching = ()
+    for_you_preview = ()
+    if not searching and page.number == 1 and is_member(request):
+        continue_watching = continue_watching_entries(request.user, limit=4)
+        exclude_for_you = {entry.video_id for entry in continue_watching}
+        if featured is not None:
+            exclude_for_you.add(featured.pk)
+        for_you_qs, signals = for_you_videos(request.user, exclude_ids=exclude_for_you, limit=4)
+        if signals.has_signals:
+            for_you_preview = list(for_you_qs)
     return render(
         request,
         "index.html",
@@ -200,6 +214,8 @@ def index(request):
             "videos": videos,
             "featured": featured,
             "featured_thumbnail": featured_thumbnail,
+            "continue_watching": continue_watching,
+            "for_you_preview": for_you_preview,
             "page": page,
             "query": query,
             "searching": searching,
@@ -559,7 +575,20 @@ def video_manager_delete(request, video_id):
     )
 
 
-def account_email_request(request, *, task, title, instruction):
+def safe_next_url(request, raw):
+    candidate = (raw or "").strip()
+    if not candidate or len(candidate) > 300 or not candidate.startswith("/") or candidate.startswith("//"):
+        return ""
+    if not url_has_allowed_host_and_scheme(
+        candidate, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return ""
+    return candidate
+
+
+def account_email_request(request, *, task, title, instruction, show_benefits=False, preserve_next=False):
+    raw_next = request.POST.get("next", "") if request.method == "POST" else request.GET.get("next", "")
+    next_url = safe_next_url(request, raw_next) if preserve_next else ""
     form = AccountEmailForm(request.POST if request.method == "POST" else None)
     if form.is_valid():
         email = form.cleaned_data["email"]
@@ -573,12 +602,23 @@ def account_email_request(request, *, task, title, instruction):
                 increment=True,
             )
             if not limited:
-                queue_account_email(task, email)
+                extra = {"next_url": next_url} if next_url else {}
+                queue_account_email(task, email, **extra)
         except RedisError:
             logger.warning("El servicio de cuentas no pudo conectar con Redis.")
             return auth_service_unavailable()
         return redirect("account_email_sent")
-    return render(request, "account_email.html", {"form": form, "title": title, "instruction": instruction})
+    return render(
+        request,
+        "account_email.html",
+        {
+            "form": form,
+            "title": title,
+            "instruction": instruction,
+            "show_benefits": show_benefits,
+            "next_url": next_url,
+        },
+    )
 
 
 @never_cache
@@ -588,7 +628,9 @@ def register(request):
         request,
         task=send_registration_email,
         title=_("Create an account"),
-        instruction=_("Enter your email address. We'll send you a link to complete your registration."),
+        instruction=_("Enter your email address. We'll send you a link to complete your free account."),
+        show_benefits=True,
+        preserve_next=True,
     )
 
 
@@ -637,11 +679,13 @@ def register_confirm(request):
         request.POST if request.method == "POST" else None, email=registration.email
     )
     if form.is_valid():
+        destination = ""
         try:
             with transaction.atomic():
                 registration = valid_registrations().select_for_update().filter(pk=digest).first()
                 if registration is None or Usuario.objects.filter(email=registration.email).exists():
                     return render(request, "register_confirm.html")
+                destination = safe_next_url(request, registration.next_url)
                 user = form.save()
                 registration.delete()
         except IntegrityError:
@@ -651,7 +695,7 @@ def register_confirm(request):
             raise
         request.session.pop(REGISTRATION_SESSION_KEY, None)
         login(request, user)
-        return redirect("home")
+        return redirect(destination or reverse("home"))
     return render(request, "register_confirm.html", {"form": form})
 
 
@@ -677,19 +721,8 @@ class AccountPasswordResetConfirmView(PasswordResetConfirmView):
         return None
 
 
-def video_recommendations(video):
-    limit = 12
-    candidates = con_reproducciones(Videos.objects.publicos().exclude(pk=video.pk).exclude(video="").order_by("-visitas", "pk"))
-    recommendations = list(
-        candidates.filter(categorias__in=video.categorias.all())
-        .alias(shared_categories=Count("categorias"))
-        .order_by("-shared_categories", "-visitas", "pk")[:limit]
-    )
-    remaining = limit - len(recommendations)
-    if remaining:
-        recommended_ids = [item.pk for item in recommendations]
-        recommendations.extend(candidates.exclude(pk__in=recommended_ids)[:remaining])
-    return recommendations
+def video_recommendations(video, user=None):
+    return personalized_play_recommendations(video, user)
 
 
 def video_fallback_description(video):
@@ -736,7 +769,8 @@ def play_(request, id, slug=None):
         target = f"{canonical_path}?{query}" if query else canonical_path
         return HttpResponsePermanentRedirect(target)
 
-    recommended_videos = video_recommendations(video)
+    recommended_videos = video_recommendations(video, user=request.user)
+    member_state = video_member_context(request, video)
     ads = get_play_ad_layout(len(recommended_videos), request=request)
     request.ad_frame_origins = ads.origins
     request.preroll_enabled = preroll_enabled(request)
@@ -771,6 +805,7 @@ def play_(request, id, slug=None):
             ),
             "breadcrumbs": watch_breadcrumbs,
             "recommended_videos": recommended_videos,
+            "member_state": member_state,
             "ads": ads,
             "preroll_enabled": request.preroll_enabled,
             "pause_ad_enabled": request.pause_ad_enabled,
@@ -834,6 +869,7 @@ def actor_detail(request, id, slug):
                 gallery.append(asset.archivo)
     return render(request, "actor_detail.html", {
         "actor": actor,
+        "follow_state": actor_follow_context(request, actor),
         "portrait": portrait,
         "gallery": gallery,
         "page": page,

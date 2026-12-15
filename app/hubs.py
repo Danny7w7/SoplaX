@@ -14,7 +14,10 @@ from django.views.decorators.http import require_safe
 from .category_covers import category_cover_urls
 from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, ReproduccionesDiarias, Videos
 from .play_ads import get_catalog_ad_layout
-from .reproducciones import con_reproducciones, ordenar_catalogo_inicio, ordenar_mas_recientes, ordenar_por_popularidad
+from .reproducciones import (
+    con_reproducciones, ordenar_catalogo_inicio, ordenar_mas_recientes, ordenar_por_popularidad,
+    ordenar_recientes_destacados,
+)
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.reports import page_context
 from .seo.rules import PageType, summarize_meta_description
@@ -582,11 +585,15 @@ def studio_detail(request, slug, id):
         if page.number == 1 and total > 0
         else ()
     )
+    from .members import studio_follow_context
+
     return render(
         request,
         "hub_videos.html",
         {
             "hub_kind": "studio",
+            "studio": studio,
+            "follow_state": studio_follow_context(request, studio),
             "eyebrow": _("Studio"),
             "heading": studio.nombre,
             "logo": studio_logos([studio.pk]).get(studio.pk),
@@ -685,5 +692,5 @@ def latest_videos(request):
         eyebrow=_("Fresh releases"),
         heading=_("Latest Free HD Porn Videos"),
         lead=_("Newest full-length premium porn videos added daily completely free in HD on SoplaX."),
-        ordering=ordenar_mas_recientes,
+        ordering=ordenar_recientes_destacados,
     )

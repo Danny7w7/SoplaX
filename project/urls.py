@@ -8,8 +8,8 @@ from django.utils.translation import gettext_lazy as _
 from django.views.generic import RedirectView
 
 from app import (
-    hubs, ingest_api, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops, studio_rendimiento,
-    video_sitemaps, video_slider, views,
+    hubs, ingest_api, members, pause_ad, preroll, privacy, reproducciones, sfw, studio, studio_ops,
+    studio_rendimiento, video_sitemaps, video_slider, views,
 )
 from app.forms import EmailLoginForm
 from app.seo import indexnow
@@ -114,6 +114,15 @@ urlpatterns = [
     path("sitemap-positions-<int:page>.xml", video_sitemaps.sitemap_positions, name="sitemap_positions"),
     path("videos/<int:id>/reproduccion/", reproducciones.registrar_reproduccion, name="registrar_reproduccion"),
     path("videos/<int:id>/apertura/", reproducciones.registrar_apertura, name="registrar_apertura"),
+    path("videos/<int:video_id>/reaccion/", members.video_reaction, name="video_reaction"),
+    path("videos/<int:video_id>/guardar/", members.video_save_toggle, name="video_save_toggle"),
+    path("videos/<int:video_id>/progreso/", members.video_progress, name="video_progress"),
+    path("actores/<int:actor_id>/seguir/", members.actor_follow_toggle, name="actor_follow_toggle"),
+    path("estudios/<int:studio_id>/seguir/", members.studio_follow_toggle, name="studio_follow_toggle"),
+    path("cuenta/historial/pausar/", members.member_history_pause, name="member_history_pause"),
+    path("cuenta/historial/<int:video_id>/eliminar/", members.member_history_delete_item, name="member_history_delete_item"),
+    path("cuenta/historial/vaciar/", members.member_history_clear, name="member_history_clear"),
+    path("cuenta/perfil/", members.member_profile_update, name="member_profile_update"),
     # Send unprefixed and old links to the canonical page in the default language.
     path("watch/<slug:slug>-<int:id>/", views.play_),
     path("watch/<slug:slug>-<int:id>", views.play_),
@@ -142,6 +151,12 @@ urlpatterns += i18n_patterns(
     path(_("positions/"), hubs.positions_index, name="positions_index"),
     path(_("positions/<slug:slug>/"), hubs.position_detail, name="position_detail"),
     path(_("privacy/"), privacy.privacy_policy, name="privacy"),
+    path(_("my-library/"), members.member_library, name="member_library"),
+    path(_("my-library/saved/"), members.member_saved, name="member_saved"),
+    path(_("my-library/likes/"), members.member_likes, name="member_likes"),
+    path(_("my-library/history/"), members.member_history, name="member_history"),
+    path(_("my-library/following/"), members.member_following, name="member_following"),
+    path(_("for-you/"), members.member_for_you, name="member_for_you"),
     path("watch/<slug:slug>-<int:id>/", views.play_, name="video_detail"),
     path("watch/<slug:slug>-<int:id>", views.play_),
     path("videos/<slug:slug>-<int:id>/", views.play_),

@@ -1,0 +1,66 @@
+{% extends "member/base.html" %}
+{% load i18n soplax %}
+
+{% block member_content %}
+<div class="member-toolbar">
+  <div class="member-toolbar__status">
+    {% if history_paused %}
+      <span class="member-pill member-pill--muted">{% translate "History paused" %}</span>
+      <span class="member-toolbar__hint">{% translate "New plays won't be recorded until you resume." %}</span>
+    {% else %}
+      <span class="member-pill">{% translate "Recording active" %}</span>
+      <span class="member-toolbar__hint">{% translate "Your playback position is saved automatically." %}</span>
+    {% endif %}
+  </div>
+  <div class="member-toolbar__actions">
+    <form method="post" action="{% url 'member_history_pause' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="button button--secondary button--sm" type="submit">
+        {% if history_paused %}{% translate "Resume watch history" %}{% else %}{% translate "Pause watch history" %}{% endif %}
+      </button>
+    </form>
+    {% if entries %}
+    <form method="post" action="{% url 'member_history_clear' %}" data-confirm-clear="{% translate 'Clear your entire watch history? This cannot be undone.' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="button button--danger button--sm" type="submit">{% translate "Clear history" %}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if entries %}
+  <ul class="video-grid" role="list">
+    {% for entry in entries %}
+      <li class="member-video-item" data-history-item>
+        {% include "partials/video_card.html" with video=entry.video progress_percent=entry.progreso_porcentaje lazy_thumbnail=forloop.counter0 sfw_active=sfw_active only %}
+        <div class="member-video-item__footer">
+          <span class="member-video-item__meta">
+            {% if entry.completado %}
+              {% translate "Watched" %}
+            {% elif entry.es_reanudable %}
+              {% blocktranslate with time=entry.posicion_segundos|duracion_video %}Left off at {{ time }}{% endblocktranslate %}
+            {% else %}
+              <time datetime="{{ entry.visto_en|date:'c' }}">{{ entry.visto_en|date:"j M Y" }}</time>
+            {% endif %}
+          </span>
+          <form method="post" action="{% url 'member_history_delete_item' entry.video_id %}" data-history-delete-form>
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button class="button button--ghost button--sm" type="submit" aria-label="{% blocktranslate with title=entry.video.titulo %}Remove {{ title }} from history{% endblocktranslate %}">{% translate "Remove" %}</button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/pagination.html" %}
+{% else %}
+  <div class="empty-state">
+    <span class="x-glyph x-glyph--lg" aria-hidden="true"></span>
+    <p class="empty-state__title">{% translate "Your watch history is empty." %}</p>
+    <p>{% translate "Videos you play will appear here so you can easily pick up where you left off." %}</p>
+    <a class="button button--primary" href="{% url 'home' %}">{% translate "Explore catalog" %}</a>
+  </div>
+{% endif %}
+{% endblock %}

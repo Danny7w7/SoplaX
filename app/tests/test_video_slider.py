@@ -1,10 +1,10 @@
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from ..models import Videos
+from ..models import Usuario, Videos
 
 
-@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS={}, VIDEO_SLIDER_ZONE_ID=6131258, PLAY_AD_PREVIEW=False)
+@override_settings(SFW_ENABLED=False, ADS_ENABLED=True, HOME_ADS={}, PLAY_ADS={}, VIDEO_SLIDER_ZONE_ID=6131258, PLAY_AD_PREVIEW=False)
 class VideoSliderTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -63,4 +63,14 @@ class VideoSliderTests(TestCase):
     @override_settings(SFW_ENABLED=True, DEVELOPMENT=True)
     def test_sfw_blocks_the_slider_and_its_frame(self):
         self.assertNotContains(self.client.get(reverse("home")), "data-video-slider")
+        self.assertEqual(self.client.get(reverse("video_slider_ad")).status_code, 404)
+
+    def test_authenticated_members_do_not_receive_video_slider(self):
+        member = Usuario.objects.create_user(username="slider-member", email="slider-member@example.com")
+        self.client.force_login(member)
+        for route in ("home", "popular_videos", "latest_videos"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertNotContains(response, "data-video-slider")
+                self.assertNotIn("frame-src 'self'", self.policy(response))
         self.assertEqual(self.client.get(reverse("video_slider_ad")).status_code, 404)

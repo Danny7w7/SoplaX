@@ -24,9 +24,9 @@ def token_digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def queue_account_email(task, email):
+def queue_account_email(task, email, **extra):
     if settings.DEVELOPMENT:
-        task(email)
+        task(email, **extra)
         return
     import django_rq
 
@@ -35,6 +35,7 @@ def queue_account_email(task, email):
         task,
         email,
         language=get_language(),
+        **extra,
         description=task.__name__,
         ttl=300,
         result_ttl=0,
@@ -56,7 +57,7 @@ def deliver_link(email, subject, explanation, route, *, language=None, **kwargs)
     return True
 
 
-def send_registration_email(email, language=None):
+def send_registration_email(email, language=None, next_url=""):
     if Usuario.objects.filter(email=email).exists():
         return
 
@@ -64,6 +65,7 @@ def send_registration_email(email, language=None):
     registration = RegistroPendiente.objects.create(
         token_hash=token_digest(token),
         email=email,
+        next_url=(next_url or "")[:300],
         expires_at=timezone.now() + timedelta(seconds=settings.REGISTRATION_LINK_TIMEOUT),
     )
     delivered = deliver_link(
