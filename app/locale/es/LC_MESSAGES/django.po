@@ -1340,11 +1340,11 @@ msgstr "Más de 20 min"
 
 #: app/templates/partials/video_card.html
 msgid "Trending"
-msgstr "En tendencia"
+msgstr "Tendencia"
 
 #: app/templates/partials/video_card.html
-msgid "Just added"
-msgstr "Recién subido"
+msgid "Premiere"
+msgstr "Estreno"
 
 #: app/templates/partials/video_card.html
 msgid "New"

@@ -1,5 +1,6 @@
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from ..models import Categoria, Videos
 from ..reproducciones import FEATURED_NEW_SLOTS, con_reproducciones, ordenar_catalogo_inicio
@@ -32,6 +33,26 @@ class HomeTrendingBadgeTests(TestCase):
 
         results = self.client.get(reverse("home"), {"search": "Clásico"}).content.decode()
         self.assertNotIn('class="video-badge"', results)
+
+    def test_fresh_and_trending_badges_use_premiere_new_and_localized_labels(self):
+        Videos.objects.create(
+            nombre="Reciente de hoy",
+            video="upload/videos/example.mp4",
+            visitas=0,
+            fecha_publicacion=timezone.now(),
+        )
+        en_home = self.client.get("/en/").content.decode()
+        self.assertIn("Premiere", en_home)
+        self.assertIn("New", en_home)
+        self.assertIn("Trending", en_home)
+        self.assertNotIn("Just added", en_home)
+
+        es_home = self.client.get("/es/").content.decode()
+        self.assertIn("Estreno", es_home)
+        self.assertIn("Nuevo", es_home)
+        self.assertIn("Tendencia", es_home)
+        self.assertNotIn("Recién subido", es_home)
+        self.assertNotIn("En tendencia", es_home)
 
 
 @override_settings(DISPLAY_VIEWS_BOOST_ENABLED=False, SFW_ENABLED=False, ACCESS_GATE_ENABLED=False)

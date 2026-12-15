@@ -162,7 +162,7 @@ def ordenar_por_popularidad(videos):
 
 
 def _inicio_ventana_recien_subido(hoy=None):
-    """Medianoche local desde la cual el lote reciente se anuncia como «Just added»."""
+    """Medianoche local desde la cual el lote reciente se anuncia como «Premiere» / «Estreno»."""
     fecha = (hoy or timezone.localdate()) - timedelta(days=JUST_ADDED_DAYS)
     return timezone.make_aware(datetime.combine(fecha, time.min))
 
@@ -172,8 +172,8 @@ def _anotar_lote_reciente(videos, *, recency_order, excluir=None, hoy=None):
 
     Si hoy no hubo subidas, el lote cae al último día con videos publicados (ayer o
     incluso hace una semana), así la etiqueta siempre aparece. Cuando el video se
-    publicó hoy o ayer muestra «Just added»; si es anterior o no tiene fecha, pasa a
-    «New» para mantener la credibilidad sin perder el gancho de novedad.
+    publicó hoy o ayer muestra «Premiere» («Estreno»); si es anterior o no tiene fecha, pasa a
+    «New» («Nuevo») para mantener la credibilidad sin perder el gancho de novedad.
     """
     upload_day = TruncDate("fecha_publicacion")
     latest_day = Window(expression=FirstValue(upload_day), order_by=recency_order)
