@@ -44,6 +44,12 @@ class CatalogMetadata(HTMLParser):
             self.links[relation] = attributes["href"]
 
 
+def desktop_grid_cards(html):
+    """Ad cards that take a cell of the desktop grid; mobile-only cards are hidden there."""
+    items = html.split('<li class="ad-grid-item')[1:]
+    return sum("ad-device--desktop" in item.partition("</li>")[0] for item in items)
+
+
 @override_settings(
     SFW_ENABLED=False, ADS_ENABLED=True, PUBLIC_BASE_URL=PUBLIC_ORIGIN, HOME_ADS=HOME_ZONE_FIXTURES, PLAY_AD_PREVIEW=False,
     VIDEO_SLIDER_ZONE_ID=0,
@@ -60,27 +66,33 @@ class CatalogPaginationTests(TestCase):
         feed_marker = 'data-ad-position="HOME_FEED_AD"'
         origins = []
         html = response.content.decode()
+        grid_ads = 0
         if top_banner:
             self.assertContains(response, top_marker, count=2)
             self.assertContains(response, "css/components/ad-slots.css")
             self.assertContains(response, "js/ad-slots.js")
+            desktop_top = html.index(f'{top_marker} data-ad-device="desktop"')
+            mobile_top = html.index(f'{top_marker} data-ad-device="mobile"')
             if 'id="hero-title"' in html:
-                self.assertLess(html.index('id="hero-title"'), html.index(top_marker))
-            self.assertLess(html.index(top_marker), html.index('class="video-card__link"'))
+                self.assertLess(html.index('id="hero-title"'), desktop_top)
+            self.assertLess(desktop_top, html.index('class="video-card__link"'))
+            # On mobile the top banner follows the first video so the catalog starts on the first screen.
+            self.assertEqual(html[:mobile_top].count('class="video-card__link"'), 1)
+            grid_ads += 1
             origins.extend(("https://top-desktop.example", "https://top-mobile.example"))
         else:
             self.assertNotContains(response, top_marker)
 
         if feed_after is None:
             self.assertNotContains(response, feed_marker)
-            self.assertNotContains(response, "ad-grid-item")
         else:
             self.assertContains(response, feed_marker, count=2)
-            self.assertContains(response, '<li class="ad-grid-item', count=1)
+            grid_ads += 1
             before = html.partition(feed_marker)[0]
             self.assertEqual(before.count('class="video-card__link"'), feed_after)
             origins.extend(("https://desktop.example", "https://mobile.example"))
 
+        self.assertEqual(html.count('<li class="ad-grid-item'), grid_ads)
         self.assertNotContains(response, "<iframe")
         frame_sources = " ".join(sorted(origins)) or "'none'"
         self.assertIn(
@@ -209,7 +221,11 @@ class CatalogPaginationTests(TestCase):
             response = self.client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        self.assertContains(response, '<li class="ad-grid-item ad-grid-item--card">', count=3)
+        # Three desktop feed cards, plus the mobile top banner after the first video.
+        self.assertContains(response, '<li class="ad-grid-item ad-grid-item--card">', count=4)
+        self.assertEqual(desktop_grid_cards(html), 3)
+        mobile_top = html.index('data-ad-position="HOME_TOP_BANNER" data-ad-device="mobile"')
+        self.assertEqual(html[:mobile_top].count('class="video-card__link"'), 1)
         for position, zone_id, expected_videos_before in (
             ("HOME_FEED_AD", "6116096", 6),
             ("HOME_FEED_AD_2", "6125386", 10),
@@ -235,7 +251,7 @@ class CatalogPaginationTests(TestCase):
             with self.subTest(label), override_settings(**settings_override):
                 response = self.client.get(home)
                 self.assertEqual(len(response.context["videos"]), page_size)
-                self.assertContains(response, '<li class="ad-grid-item', count=cards)
+                self.assertEqual(desktop_grid_cards(response.content.decode()), cards)
                 self.assertEqual((page_size + cards) % 4, 0)
                 second = self.client.get(home, {"page": 2})
                 self.assertEqual(second.context["videos"][0].pk, response.context["page"].paginator.object_list[page_size].pk)

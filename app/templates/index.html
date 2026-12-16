@@ -69,9 +69,9 @@
 </section>
 {% endif %}
 
-{% if ads.top_slots %}
-<section class="container home-top-ads" aria-label="{% translate "Top advertisements" %}">
-  {% for slot in ads.top_slots %}
+{% if ads.top_desktop_slots %}
+<section class="container home-top-ads ad-device--desktop" aria-label="{% translate "Top advertisements" %}">
+  {% for slot in ads.top_desktop_slots %}
     {% include "partials/ad_slot.html" with slot=slot only %}
   {% endfor %}
 </section>
@@ -124,6 +124,9 @@
   <ul class="video-grid" role="list">
     {% for video in videos %}
       <li>{% include "partials/video_card.html" with popunder_trigger=popunder query=searching %}</li>
+      {% if forloop.first and ads.top_mobile_slots %}
+        {% include "partials/feed_ad.html" with slots=ads.top_mobile_slots card=True only %}
+      {% endif %}
       {% for feed_break in ads.feed_breaks %}
         {% if forloop.parentloop.counter == feed_break.after %}
           {% include "partials/feed_ad.html" with slots=feed_break.slots card=True only %}

@@ -56,6 +56,15 @@ class AdLayout:
     def feed_slots(self):
         return tuple(slot for item in self.feed_breaks for slot in item.slots)
 
+    # The home page shows the mobile top banner inside the catalog, after the first video.
+    @property
+    def top_desktop_slots(self):
+        return tuple(slot for slot in self.top_slots if slot.device == "desktop")
+
+    @property
+    def top_mobile_slots(self):
+        return tuple(slot for slot in self.top_slots if slot.device == "mobile")
+
     @property
     def origins(self):
         slots = (
