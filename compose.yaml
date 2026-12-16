@@ -38,20 +38,16 @@ services:
           with urlopen(request, timeout=4) as response:
               if response.status != 200 or response.read() != b"ok\n":
                   raise SystemExit(1)
-      interval: 30s
+      interval: 120s
       timeout: 5s
-      start_period: 15s
+      start_period: 20s
+      start_interval: 5s
       retries: 3
 
+  # Procesa primero los correos de cuenta y después las vistas previas y portadas con FFmpeg.
   worker:
     <<: *app
-    command: ["python", "manage.py", "rqworker", "account_mail", "--serializer", "rq.serializers.JSONSerializer"]
-    stop_grace_period: 30s
-
-  # Crea con FFmpeg las vistas previas de las miniaturas; separado para no retrasar los correos.
-  preview_worker:
-    <<: *app
-    command: ["python", "manage.py", "rqworker", "video_previews", "--serializer", "rq.serializers.JSONSerializer"]
+    command: ["python", "manage.py", "rqworker", "account_mail", "video_previews", "--serializer", "rq.serializers.JSONSerializer"]
     stop_grace_period: 120s
 
   seed:
@@ -71,14 +67,16 @@ services:
 
   redis:
     image: redis:8.4-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-lru"]
     volumes:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      start_period: 15s
+      start_interval: 5s
+      retries: 5
     restart: unless-stopped
 
   postgres:
@@ -94,10 +92,11 @@ services:
       test:
         - CMD-SHELL
         - 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
-      interval: 5s
+      interval: 60s
       timeout: 4s
       start_period: 30s
-      retries: 20
+      start_interval: 5s
+      retries: 5
     restart: unless-stopped
 
 volumes:

@@ -65,9 +65,13 @@ class PreviewCommandTests(SimpleTestCase):
         self.assertEqual(expected_preview_seconds(8), 8)
 
     def test_command_restricts_inputs_and_writes_a_silent_streamable_mp4(self):
-        command = preview_command("/videos/a.mp4", preview_clips(100), "/tmp/out.mp4")
+        with patch("app.video_previews.shutil.which", return_value="/usr/bin/tool"):
+            command = preview_command("/videos/a.mp4", preview_clips(100), "/tmp/out.mp4")
 
+        self.assertEqual(command[:5], ["nice", "-n", "19", "ionice", "-c"])
         self.assertEqual(command.count("-i"), 5)
+        self.assertEqual(command.count("-threads"), 6)
+        self.assertEqual(command[command.index("-filter_complex_threads") + 1], "1")
         self.assertEqual(command.count("-protocol_whitelist"), 5)
         self.assertEqual(command[command.index("-protocol_whitelist") + 1], "file")
         self.assertIn("concat=n=5:v=1:a=0[preview]", command[command.index("-filter_complex") + 1])
@@ -76,6 +80,8 @@ class PreviewCommandTests(SimpleTestCase):
         self.assertIn("-an", command)
         self.assertEqual(command[command.index("-movflags") + 1], "+faststart")
         self.assertEqual(command[-1], "/tmp/out.mp4")
+        with patch("app.video_previews.shutil.which", return_value=None):
+            self.assertEqual(preview_command("/videos/a.mp4", [(0, 5)], "/tmp/out.mp4")[0], "ffmpeg")
 
     def test_remote_sources_only_allow_https(self):
         command = preview_command("https://bucket.example/a.mp4", [(0, 5)], "/tmp/out.mp4", remote=True)

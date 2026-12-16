@@ -27,7 +27,7 @@ Al ejecutar Django directamente con `DJANGO_ENV=production` en el entorno del pr
 docker compose --env-file .env.production build web
 docker compose --env-file .env.production --profile postgres up -d --wait postgres redis
 docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py migrate --noinput
-docker compose --env-file .env.production --profile postgres up -d --no-build --wait web worker preview_worker
+docker compose --env-file .env.production --profile postgres up -d --no-build --wait web worker
 ```
 
 Si usas PostgreSQL externo, inicia Redis con `docker compose --env-file .env.production up -d --wait redis` y ejecuta la migración y el arranque con los comandos anteriores omitiendo `--profile postgres`. En una base existente, puedes revisar primero el plan con `python manage.py migrate --plan` en el contenedor web. Si el proveedor requiere una CA, monta el certificado en `web` y `worker`. Móntalo también en `seed` cuando importes el catálogo. Apunta `DB_SSL_CA` a la ruta dentro de los contenedores. Django usa esa CA para verificar el certificado y el nombre indicado en `DB_HOST`.
@@ -111,7 +111,7 @@ Comparte la salida para revisar el plan antes de indicar la aplicación. Tambié
 
 ### Copia y verificación después de revisar el plan
 
-El modo `--aplicar` debe ejecutarse solo después de revisar el inventario. Detén nuevas cargas, reemplazos, borrados y generación de previews durante la copia final y el cambio de proveedor. Pausa también los trabajos del `preview_worker` y las tareas programadas que modifiquen medios; la navegación de lectura puede continuar. No cambies todavía `SOPLAX_MEDIA_STORAGE`.
+El modo `--aplicar` debe ejecutarse solo después de revisar el inventario. Detén nuevas cargas, reemplazos, borrados y generación de previews durante la copia final y el cambio de proveedor. Pausa también los trabajos del `worker` y las tareas programadas que modifiquen medios; la navegación de lectura puede continuar. No cambies todavía `SOPLAX_MEDIA_STORAGE`.
 
 La copia usa un archivo temporal por objeto: la VPS necesita espacio libre para el archivo más grande. Conserva nombres, bytes, metadatos y encabezados HTTP de contenido. Calcula SHA-256 del origen y relee R2 para comparar el contenido completo. Los videos grandes se envían por partes. Las escrituras condicionales evitan sobrescribir una clave creada por otro proceso. Si falla un multipart se intenta cancelar únicamente esa carga incompleta.
 
@@ -128,7 +128,7 @@ docker compose --env-file .env.production run --rm --no-deps web python manage.p
 Mantén detenidas las escrituras mientras se revisa la verificación final. Solo entonces cambia `SOPLAX_MEDIA_STORAGE=r2` en el archivo privado y revisa el plan de recreación de los tres servicios con la nueva configuración:
 
 ```sh
-docker compose --env-file .env.production --dry-run up -d --no-build --no-deps --wait web worker preview_worker
+docker compose --env-file .env.production --dry-run up -d --no-build --no-deps --wait web worker
 ```
 
 Comparte ese plan antes de recrearlos. Verifica después catálogo, miniaturas, previews, reproducción y salto de posición del video, además de una carga sintética y la generación de su preview. Las URLs deben usar el host R2, incluir una firma que vence en una hora y devolver 403 al retirar la firma. No publiques URLs firmadas en los logs compartidos.
@@ -220,7 +220,7 @@ Cuando estén publicados los nombres en S3, abre PowerShell desde el proyecto lo
 
 Al dejar el cursor un segundo sobre una miniatura, el catálogo reproduce en bucle una vista previa sin sonido. Es un MP4 de unos 10 s a 360p, guardado en `upload/previews/` y armado con FFmpeg a partir de cinco fragmentos de 2 s tomados del 10 %, 30 %, 50 %, 70 % y 90 % del video. Los videos de menos de 12 s usan un solo fragmento.
 
-Cada carga o reemplazo de un MP4, desde el panel o desde Django Admin, encola la vista previa en la cola `video_previews`. El servicio `preview_worker` la procesa aparte del de correo. Al reemplazar el MP4, la vista previa anterior se retira y la nueva aparece cuando termina el trabajo. Mientras tanto, la tarjeta muestra solo la miniatura.
+Cada carga o reemplazo de un MP4, desde el panel o desde Django Admin, encola la vista previa en la cola `video_previews`. El servicio `worker` procesa `account_mail` con prioridad y después `video_previews`. Al reemplazar el MP4, la vista previa anterior se retira y la nueva aparece cuando termina el trabajo. Mientras tanto, la tarjeta muestra solo la miniatura.
 
 Para crear las vistas previas del catálogo existente, aplica la migración, levanta el worker y simula el plan. `--dry-run` solo lee la duración de cada MP4; no crea archivos ni escribe en la base.
 
@@ -228,7 +228,7 @@ Para crear las vistas previas del catálogo existente, aplica la migración, lev
 docker compose --env-file .env.production build web
 docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py migrate --plan
 docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py migrate --noinput
-docker compose --env-file .env.production --profile postgres up -d --no-build --wait web worker preview_worker
+docker compose --env-file .env.production --profile postgres up -d --no-build --wait web worker
 docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py generar_previews_videos --dry-run
 ```
 
@@ -248,9 +248,9 @@ Cada tarjeta de `/categories/` muestra una portada que rota cada día sin repeti
 2. **Fotogramas automáticos por verificar.** Salen de los marcadores aprobados cuyo título coincide con la categoría o con sus *marcadores asociados* de Studio. Se usan mientras la categoría no tenga portadas aprobadas.
 3. **Miniatura de respaldo.** Sin ninguna de las anteriores, se usa la miniatura de uno de sus videos públicos.
 
-Se extraen tres fotogramas por marcador, repartidos en su tramo. Se guardan como WebP de 540 px de alto en `upload/portadas-categorias/`, con el mismo almacenamiento público de las miniaturas. FFmpeg extrae un fotograma a la vez, con un solo hilo y con prioridad mínima de CPU y disco (`nice` e `ionice`). Así el sitio conserva sus recursos mientras corre el comando o el `preview_worker`.
+Se extraen tres fotogramas por marcador, repartidos en su tramo. Se guardan como WebP de 540 px de alto en `upload/portadas-categorias/`, con el mismo almacenamiento público de las miniaturas. FFmpeg extrae un fotograma a la vez, con un solo hilo y con prioridad mínima de CPU y disco (`nice` e `ionice`). Así el sitio conserva sus recursos mientras corre el comando o el `worker`.
 
-Aprobar un marcador encola sus fotogramas en `video_previews`, y el `preview_worker` los procesa. Agregar o restaurar una portada en Studio también los encola. Si se reemplaza el MP4, sus fotogramas se regeneran. Los descartados en Studio no se vuelven a generar.
+Aprobar un marcador encola sus fotogramas en `video_previews`, y el `worker` los procesa. Agregar o restaurar una portada en Studio también los encola. Si se reemplaza el MP4, sus fotogramas se regeneran. Los descartados en Studio no se vuelven a generar.
 
 Para el catálogo existente, aplica la migración y simula el plan. `--dry-run` solo consulta la base; no ejecuta FFmpeg ni escribe archivos.
 
@@ -351,7 +351,7 @@ Usa `0` en cualquiera de ellas para desactivar esa protección. No hay nuevas mi
 
 ```sh
 docker compose --env-file .env.production build web
-docker compose --env-file .env.production up -d --no-build --wait web worker preview_worker
+docker compose --env-file .env.production up -d --no-build --wait web worker
 ```
 
 Django entrega el catálogo y las páginas de video completos desde la primera respuesta HTTP, sin depender de JavaScript, cookies ni del resultado del Anti-AdBlock. Las plantillas renderizan títulos, miniaturas, descripciones, enlaces, categorías, etiquetas y metadatos. El modal existente permanece cerrado durante el renderizado inicial. Se retiraron la pantalla de catálogo simulado, el endpoint de concesión de acceso y su cookie; las cookies antiguas no condicionan el HTML.
@@ -406,7 +406,7 @@ Con la instancia PostgreSQL de SoplaX ya en marcha, aplica este orden en la VPS.
 docker compose --env-file .env.production build web
 docker compose --env-file .env.production run --rm web python manage.py migrate --plan
 docker compose --env-file .env.production run --rm web python manage.py migrate
-docker compose --env-file .env.production up -d --no-build --wait web worker preview_worker
+docker compose --env-file .env.production up -d --no-build --wait web worker
 docker compose --env-file .env.production exec -T web python manage.py limpiar_intentos_reproduccion --dry-run
 ```
 

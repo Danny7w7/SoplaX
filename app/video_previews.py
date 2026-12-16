@@ -1,6 +1,7 @@
 """Vistas previas cortas que se reproducen al pasar el cursor por una miniatura."""
 import logging
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,11 +87,23 @@ def expected_preview_seconds(duration):
     return sum(length for _, length in preview_clips(duration))
 
 
+def low_priority_prefix():
+    """Baja la prioridad de CPU y disco de FFmpeg para que la web siempre tenga recursos."""
+    prefix = []
+    if shutil.which("nice"):
+        prefix += ["nice", "-n", "19"]
+    if shutil.which("ionice"):
+        prefix += ["ionice", "-c", "3", "-t"]
+    return prefix
+
+
 def preview_command(source, clips, output_path, *, remote=False):
     inputs = []
     filters = []
     for index, (start, length) in enumerate(clips):
-        inputs += [*mp4_input_options(remote=remote), "-ss", str(start), "-t", str(length), "-i", str(source)]
+        inputs += [
+            *mp4_input_options(remote=remote), "-threads", "1", "-ss", str(start), "-t", str(length), "-i", str(source),
+        ]
         # `trim` fija la duración de cada tramo: FPS nunca puede rellenarlo con un fotograma repetido.
         filters.append(
             f"[{index}:v:0]scale=-2:{PREVIEW_HEIGHT},fps={PREVIEW_FPS},trim=duration={length},"
@@ -99,20 +112,23 @@ def preview_command(source, clips, output_path, *, remote=False):
     labels = "".join(f"[v{index}]" for index in range(len(clips)))
     filters.append(f"{labels}concat=n={len(clips)}:v=1:a=0[preview]")
     return [
+        *low_priority_prefix(),
         "ffmpeg", "-nostdin", "-v", "error", "-y",
         *inputs,
-        "-filter_complex", ";".join(filters),
+        "-filter_complex_threads", "1", "-filter_complex", ";".join(filters),
         "-map", "[preview]", "-an", "-sn", "-dn",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-profile:v", "main",
-        "-threads", "2", "-movflags", "+faststart", "-f", "mp4", str(output_path),
+        "-threads", "1", "-movflags", "+faststart", "-f", "mp4", str(output_path),
     ]
 
 
 def frozen_spans(path, duration):
     """Duración en segundos de cada tramo con la imagen quieta en una vista previa local."""
     command = [
-        "ffmpeg", "-nostdin", "-v", "info", *mp4_input_options(), "-i", str(path),
-        "-map", "0:v:0", "-vf", f"freezedetect=n={FREEZE_NOISE}:d={FREEZE_MIN_SECONDS}", "-f", "null", "-",
+        *low_priority_prefix(),
+        "ffmpeg", "-nostdin", "-v", "info", *mp4_input_options(), "-threads", "1", "-i", str(path),
+        "-map", "0:v:0", "-filter_threads", "1", "-vf", f"freezedetect=n={FREEZE_NOISE}:d={FREEZE_MIN_SECONDS}",
+        "-f", "null", "-",
     ]
     try:
         result = subprocess.run(

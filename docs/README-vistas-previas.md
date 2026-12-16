@@ -23,13 +23,13 @@ En espacio son unos 0,5 MB por video: 1.000 videos ocupan unos 500 MB más en S3
 
 | Caso | Qué pasa |
 |---|---|
-| Video nuevo (panel o Django Admin) | Se encola automáticamente en la cola `video_previews` y lo procesa el servicio `preview_worker`. |
+| Video nuevo (panel o Django Admin) | Se encola automáticamente en la cola `video_previews` y lo procesa el servicio `worker`. |
 | Se reemplaza el MP4 | Se retira el preview anterior y se encola uno nuevo. Mientras se genera, la tarjeta muestra solo la miniatura. |
 | Se editan otros datos (título, categorías…) | El preview se conserva. |
 | Se borra el video | Su preview se borra con el resto de archivos. |
 | Videos que ya estaban en el catálogo | **No se generan solos.** Hay que ejecutar `generar_previews_videos` (ver abajo). |
 
-El worker de previews es independiente del de correos, para que un preview largo no retrase los correos de registro o recuperación.
+El servicio `worker` atiende primero `account_mail` y después `video_previews`, y ejecuta FFmpeg en un solo hilo con prioridad mínima (`nice` e `ionice`) para cuidar la VPS de 1 núcleo y 1 GB.
 
 ## Antes de desplegar: permisos de S3
 
@@ -49,7 +49,7 @@ Requiere que estén integradas las migraciones `0009_videos_duracion_segundos` (
 
 ```sh
 docker compose --env-file .env.production --dry-run build web
-docker compose --env-file .env.production --profile postgres --dry-run up -d --no-build --wait web worker preview_worker
+docker compose --env-file .env.production --profile postgres --dry-run up -d --no-build --wait web worker
 ```
 
 ### 2. Reconstruir y revisar el plan de migraciones
@@ -65,7 +65,7 @@ El plan debe listar solo `app.0009_videos_duracion_segundos` y `app.0010_videos_
 
 ```sh
 docker compose --env-file .env.production --profile postgres run --rm --no-deps web python manage.py migrate --noinput
-docker compose --env-file .env.production --profile postgres up -d --no-build --wait web worker preview_worker
+docker compose --env-file .env.production --profile postgres up -d --no-build --wait web worker
 ```
 
 Desde aquí, los videos nuevos ya generan su preview solos.
@@ -156,7 +156,7 @@ docker logs --tail 5 soplax-saltos
 - **Logs del worker:**
 
   ```sh
-  docker compose --env-file .env.production logs --tail 100 preview_worker
+  docker compose --env-file .env.production logs --tail 100 worker
   ```
 
 - **Videos pendientes:** vuelve a ejecutar el paso 4; debe mostrar `Simulación: 0 vistas previas por crear`.
@@ -169,4 +169,4 @@ docker logs --tail 5 soplax-saltos
 - `app/video_timeline.py`: lee del índice del MP4 los huecos de imagen y audio.
 - `app/migrations/0010_videos_preview.py`: campo `Videos.preview`.
 - `static/js/app.js` y `static/css/components/cards.css`: reproducción al pasar el cursor.
-- `compose.yaml`: servicio `preview_worker`.
+- `compose.yaml`: servicio `worker` (colas `account_mail` y `video_previews`).
