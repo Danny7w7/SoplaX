@@ -177,6 +177,23 @@ class Categoria(ElementoCatalogo):
         return reverse("category_detail", kwargs={"slug": self.slug or slugify(self.nombre.replace("_", "-")) or self.SLUG_FALLBACK})
 
 
+class RedireccionCategoria(models.Model):
+    """Slug retirado de una categoría unida o renombrada: su URL responde 301 a ``destino``."""
+
+    slug = models.SlugField(max_length=120, unique=True)
+    nombre = models.CharField("nombre anterior", max_length=100, blank=True, default="")
+    destino = models.ForeignKey(Categoria, on_delete=models.CASCADE, related_name="redirecciones")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "redirección de categoría"
+        verbose_name_plural = "redirecciones de categoría"
+        ordering = ("slug",)
+
+    def __str__(self):
+        return f"{self.slug} → {self.destino.slug}"
+
+
 class EstadoRevision(models.TextChoices):
     PENDIENTE = "pendiente", "Pendiente"
     APROBADO = "aprobado", "Aprobado"

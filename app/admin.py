@@ -14,7 +14,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from .ingest_models import huella_token_ingesta
-from .models import Categoria, CredencialIngesta, Idioma, Postura, Usuario, Videos
+from .models import Categoria, CredencialIngesta, Idioma, Postura, RedireccionCategoria, Usuario, Videos
 from .sfw import sfw_active
 from .verticales import marcar_vertical
 from .video_markers import editor_marcadores, guardar_marcadores
@@ -106,6 +106,13 @@ class CredencialIngestaAdmin(SuperuserOnlyAdmin, admin.ModelAdmin):
 class CatalogoVideoAdmin(admin.ModelAdmin):
     list_display = ("nombre",)
     search_fields = ("nombre",)
+
+
+@admin.register(RedireccionCategoria)
+class RedireccionCategoriaAdmin(admin.ModelAdmin):
+    list_display = ("slug", "nombre", "destino", "creado_en")
+    search_fields = ("slug", "nombre", "destino__nombre")
+    raw_id_fields = ("destino",)
 
 
 @admin.register(Videos)

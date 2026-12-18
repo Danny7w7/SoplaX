@@ -10,7 +10,7 @@ from django.utils.text import Truncator
 from .metadata_models import nombre_normalizado
 from .models import (
     Actor, AliasActor, Categoria, EstadoRevision, Estudio, HuellaVideo, MarcadorVideo, Postura,
-    RecursoMetadato, ReferenciaMetadatos, Videos,
+    RecursoMetadato, RedireccionCategoria, ReferenciaMetadatos, Videos,
 )
 
 
@@ -281,11 +281,22 @@ def actor_catalog(plan, scene, refs, assets, studios_by_id, *, auto_approve=Fals
     return resolved
 
 
-def tag_catalog(plan, scene, refs, *, auto_approve=False):
+def category_indexes():
+    """Índices por nombre normalizado y exacto. Los nombres de categorías unidas o renombradas
+    resuelven a su destino, así una importación no vuelve a crearlas."""
     all_categories = list(Categoria.objects.all())
-    all_positions = list(Postura.objects.all())
-    categories, positions = name_index(all_categories), name_index(all_positions)
+    categories = name_index(all_categories)
     category_exact = {item.nombre.casefold(): item for item in all_categories}
+    for redirect in RedireccionCategoria.objects.select_related("destino").exclude(nombre=""):
+        categories.setdefault(nombre_normalizado(redirect.nombre), [redirect.destino])
+        category_exact.setdefault(redirect.nombre.casefold(), redirect.destino)
+    return categories, category_exact
+
+
+def tag_catalog(plan, scene, refs, *, auto_approve=False):
+    all_positions = list(Postura.objects.all())
+    categories, category_exact = category_indexes()
+    positions = name_index(all_positions)
     position_exact = {item.nombre.casefold(): item for item in all_positions}
     mapped_categories, mapped_positions = {}, {}
     for item in scene["etiquetas"]:

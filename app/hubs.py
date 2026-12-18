@@ -12,7 +12,9 @@ from django.utils.translation import gettext as _, gettext_lazy, ngettext, pgett
 from django.views.decorators.http import require_safe
 
 from .category_covers import category_cover_urls
-from .models import Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, ReproduccionesDiarias, Videos
+from .models import (
+    Actor, Categoria, EstadoRevision, Estudio, RecursoMetadato, RedireccionCategoria, ReproduccionesDiarias, Videos,
+)
 from .play_ads import get_catalog_ad_layout
 from .reproducciones import (
     con_reproducciones, ordenar_catalogo_inicio, ordenar_mas_recientes, ordenar_por_popularidad,
@@ -176,7 +178,12 @@ def categories_index(request):
 
 @require_safe
 def category_detail(request, slug):
-    category = get_object_or_404(Categoria, slug=slug)
+    category = Categoria.objects.filter(slug=slug).first()
+    if category is None:
+        redirect = get_object_or_404(RedireccionCategoria.objects.select_related("destino"), slug=slug)
+        query = request.GET.urlencode()
+        target = redirect.destino.get_absolute_url()
+        return HttpResponsePermanentRedirect(f"{target}?{query}" if query else target)
     # Same mix as the home: newest first, with some of the category's most viewed slipped in.
     videos = ordenar_catalogo_inicio(con_reproducciones(public_videos_qs().filter(categorias=category)))
     page = _paginate(videos, request, HUB_PAGE_SIZE, _("This category page does not exist."))
