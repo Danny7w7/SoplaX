@@ -25,6 +25,9 @@ from .test_seo import HeadParser
     PREROLL_VAST_URL="",
     PAUSE_AD_VAST_URL="",
     POPUNDER_ENABLED=False,
+    # Estas pruebas cubren el umbral histórico de 2 videos; el umbral común de 3 está en test_indexacion_hubs.
+    SEO_HUB_MIN_INDEXABLE_VIDEOS=2,
+    SEO_HUB_MIN_VIDEOS_CON_TEXTO=2,
 )
 class SEOPhase2HubTests(TestCase):
     @classmethod

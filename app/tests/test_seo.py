@@ -491,7 +491,10 @@ class PublicHTMLTests(SEOTestCase):
         self.assertIn("https://soplax.example/abcdef1234567890.txt", output)
         self.assertIn("https://soplax.example/en/", output)
 
-    @override_settings(PUBLIC_BASE_URL="https://soplax.example", SEO_CATEGORY_MIN_INDEXABLE_VIDEOS=1)
+    @override_settings(
+        PUBLIC_BASE_URL="https://soplax.example", SEO_CATEGORY_MIN_INDEXABLE_VIDEOS=1,
+        SEO_HUB_MIN_INDEXABLE_VIDEOS=1, SEO_HUB_MIN_VIDEOS_CON_TEXTO=1,
+    )
     def test_indexnow_window_lists_only_what_changed(self):
         from datetime import timedelta
         from django.utils import timezone
@@ -510,6 +513,7 @@ class PublicHTMLTests(SEOTestCase):
         Videos.objects.filter(pk=old.pk).update(fecha_publicacion=now - timedelta(days=5))
         Videos.objects.filter(pk=fresh.pk).update(fecha_publicacion=now - timedelta(hours=2))
         actor = Actor.objects.create(nombre="Old Performer", estado=EstadoRevision.APROBADO)
+        old.actores.add(actor)
         Actor.objects.filter(pk=actor.pk).update(actualizado_en=now - timedelta(days=5))
 
         with override("en"):

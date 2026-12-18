@@ -70,7 +70,7 @@
               {% if item.public_portrait %}
                 <img src="{{ item.public_portrait.url }}" alt="" width="360" height="450" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
               {% else %}
-                <span class="hub-card__initial">{{ item.nombre|slice:":1"|upper }}</span>
+                <span class="hub-card__initial">{{ item.nombre_local|slice:":1"|upper }}</span>
               {% endif %}
             </span>
           {% endif %}
@@ -79,14 +79,14 @@
               {% if item.public_logo %}
                 <img src="{{ item.public_logo.url }}" alt="" width="640" height="360" decoding="async"{% if forloop.counter > 4 %} loading="lazy"{% endif %}>
               {% else %}
-                <span class="hub-card__initial">{{ item.nombre|slice:":1"|upper }}</span>
+                <span class="hub-card__initial">{{ item.nombre_local|slice:":1"|upper }}</span>
               {% endif %}
             </span>
           {% endif %}
           <span class="hub-card__body">
-            <span class="hub-card__title">{{ item.nombre }}</span>
-            {% if item.descripcion %}
-              <span class="hub-card__excerpt">{{ item.descripcion|truncatechars:96 }}</span>
+            <span class="hub-card__title">{{ item.nombre_local }}</span>
+            {% if item.descripcion_local %}
+              <span class="hub-card__excerpt">{{ item.descripcion_local|truncatechars:96 }}</span>
             {% endif %}
             <span class="hub-card__meta">
               {% blocktranslate count total=item.video_count %}{{ total }} video{% plural %}{{ total }} videos{% endblocktranslate %}{% if hub_kind == 'studios' and item.site_count > 1 %} · {% blocktranslate count total=item.site_count %}{{ total }} site{% plural %}{{ total }} sites{% endblocktranslate %}{% endif %}

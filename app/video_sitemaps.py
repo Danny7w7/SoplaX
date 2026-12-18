@@ -5,7 +5,6 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.paginator import EmptyPage, Paginator
 from django.db import connection
-from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.urls import reverse
 from django.utils.translation import override
@@ -14,6 +13,7 @@ from redis.exceptions import RedisError
 
 from .hubs import public_videos_relation_filter
 from .models import Actor, Categoria, EstadoRevision, Estudio, Videos
+from .seo import indexacion
 from .seo.rules import METADATA_DUMP_RE, plain
 from .seo.structured_data import public_preview_url, public_thumbnail_url
 
@@ -70,7 +70,9 @@ def _video_paginator():
 
 def _actor_paginator():
     actors = (
-        Actor.objects.filter(estado=EstadoRevision.APROBADO)
+        indexacion.filtrar_indexables(
+            Actor.objects.filter(estado=EstadoRevision.APROBADO), "biografia", public_videos_relation_filter(),
+        )
         .only("pk", "nombre", "actualizado_en")
         .order_by("pk")
     )
@@ -78,12 +80,8 @@ def _actor_paginator():
 
 
 def _category_paginator():
-    min_videos = getattr(settings, "SEO_CATEGORY_MIN_INDEXABLE_VIDEOS", 2)
     categories = (
-        Categoria.objects.annotate(
-            video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
-        )
-        .filter(video_count__gte=min_videos)
+        indexacion.filtrar_indexables(Categoria.objects.all(), "descripcion", public_videos_relation_filter())
         .only("pk", "slug", "nombre")
         .order_by("pk")
     )
@@ -92,11 +90,9 @@ def _category_paginator():
 
 def _studio_paginator():
     studios = (
-        Estudio.objects.filter(estado=EstadoRevision.APROBADO)
-        .annotate(
-            video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
+        indexacion.filtrar_indexables(
+            Estudio.objects.filter(estado=EstadoRevision.APROBADO), "descripcion", public_videos_relation_filter(),
         )
-        .filter(video_count__gte=1)
         .only("pk", "nombre")
         .order_by("pk")
     )
@@ -152,7 +148,7 @@ def _xml_bytes_response(payload):
 
 def _sitemap_cache_key(name, page=0):
     scope = hashlib.sha256(
-        f"{settings.PUBLIC_BASE_URL}|{getattr(settings, 'PUBLIC_THUMBNAIL_BASE_URL', '')}|{getattr(settings, 'SEO_CATEGORY_MIN_INDEXABLE_VIDEOS', 2)}".encode()
+        f"{settings.PUBLIC_BASE_URL}|{getattr(settings, 'PUBLIC_THUMBNAIL_BASE_URL', '')}|{indexacion.minimo_videos()}|{indexacion.minimo_videos_con_texto()}|{indexacion.minimo_texto()}|{','.join(sorted(indexacion.categorias_excluidas()))}".encode()
     ).hexdigest()[:12]
     return f"sitemap:v1:{scope}:{name}:{page}"
 

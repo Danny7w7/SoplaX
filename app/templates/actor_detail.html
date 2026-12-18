@@ -2,7 +2,7 @@
 {% load i18n l10n static %}
 
 {% block title %}{{ actor.nombre }} · SoplaX{% endblock %}
-{% block description %}{% if actor.biografia %}{{ actor.biografia|truncatechars:155 }}{% else %}{% blocktranslate with name=actor.nombre %}Videos featuring {{ name }} on SoplaX.{% endblocktranslate %}{% endif %}{% endblock %}
+{% block description %}{% if biography %}{{ biography|truncatechars:155 }}{% else %}{% blocktranslate with name=actor.nombre %}Videos featuring {{ name }} on SoplaX.{% endblocktranslate %}{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'css/pages/actor.css' %}">{% endblock %}
 
@@ -31,7 +31,7 @@
         {% if actor.fin_carrera %}<div><dt>{% translate "Career ended" %}</dt><dd>{{ actor.fin_carrera|unlocalize }}</dd></div>{% endif %}
       </dl>
       {% endif %}
-      {% if actor.biografia %}<p class="actor-hero__bio">{{ actor.biografia|linebreaksbr }}</p>{% endif %}
+      {% if biography %}<p class="actor-hero__bio">{{ biography|linebreaksbr }}</p>{% endif %}
     </div>
   </header>
 

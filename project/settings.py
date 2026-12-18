@@ -57,6 +57,18 @@ _raw_indexnow_key = os.getenv("SOPLAX_INDEXNOW_KEY", "").strip()
 INDEXNOW_KEY = _raw_indexnow_key if re.fullmatch(r"[A-Za-z0-9-]{8,128}", _raw_indexnow_key) else ""
 SEO_CATEGORY_MIN_INDEXABLE_VIDEOS = max(1, int(os.getenv("SOPLAX_SEO_CATEGORY_MIN_VIDEOS", "2")))
 SEO_POSITION_MIN_INDEXABLE_VIDEOS = max(1, int(os.getenv("SOPLAX_SEO_POSITION_MIN_VIDEOS", "2")))
+# Umbral común de indexación de hubs (categorías, actores y estudios); ver app/seo/indexacion.py.
+SEO_HUB_MIN_INDEXABLE_VIDEOS = max(1, int(os.getenv("SOPLAX_SEO_HUB_MIN_VIDEOS", "3")))
+SEO_HUB_MIN_VIDEOS_CON_TEXTO = max(1, int(os.getenv("SOPLAX_SEO_HUB_MIN_VIDEOS_CON_TEXTO", "2")))
+SEO_HUB_TEXTO_PROPIO_MIN = max(0, int(os.getenv("SOPLAX_SEO_HUB_TEXTO_PROPIO_MIN", "300")))
+# Categorías cuyo nombre puede sugerir menores de edad: nunca se indexan ni se destacan.
+SEO_CATEGORIAS_NO_INDEXABLES = tuple(
+    slug.strip()
+    for slug in os.getenv(
+        "SOPLAX_SEO_CATEGORIAS_NO_INDEXABLES", "school,schoolgirl,schoolgirl-outfit,teen-18-22"
+    ).split(",")
+    if slug.strip()
+)
 PUBLIC_THUMBNAIL_BASE_URL = os.getenv("SOPLAX_PUBLIC_THUMBNAIL_BASE_URL", "").strip().rstrip("/")
 
 # Un video deja de ser disfrutable si supera cualquiera de estos límites (ver app/video_jumps.py):

@@ -44,6 +44,7 @@
       {% include "studio/partials/field.html" with field=form.fin_carrera only %}
     </div>
     {% include "studio/partials/field.html" with field=form.biografia only %}
+    {% include "studio/partials/field.html" with field=form.biografia_es only %}
     {% if can_change %}
     <div class="studio-form__actions">
       <a class="button button--ghost" href="{% url 'studio_catalog' 'actores' %}">Volver</a>

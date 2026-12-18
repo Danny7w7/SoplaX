@@ -174,6 +174,10 @@ class CatalogItemForm(forms.Form):
             initial["slug"] = instance.slug
         if hasattr(instance, "descripcion"):
             initial["descripcion"] = instance.descripcion
+        if hasattr(instance, "nombre_es"):
+            initial["nombre_es"] = instance.nombre_es
+        if hasattr(instance, "descripcion_es"):
+            initial["descripcion_es"] = instance.descripcion_es
         if hasattr(instance, "alias_marcadores"):
             initial["alias_marcadores"] = instance.alias_marcadores
         super().__init__(*args, initial=initial, **kwargs)
@@ -193,6 +197,21 @@ class CatalogItemForm(forms.Form):
                 max_length=1000,
                 required=False,
                 help_text="Texto introductorio opcional para la página pública de la categoría.",
+                widget=forms.Textarea(attrs={"rows": 3, "class": "input"}),
+            )
+        if hasattr(instance, "nombre_es"):
+            self.fields["nombre_es"] = forms.CharField(
+                label="Nombre en español (opcional)",
+                max_length=100,
+                required=False,
+                help_text="Vacío, la página en español usa el nombre principal. No cambia la URL.",
+                widget=forms.TextInput(attrs={"autocomplete": "off", "class": "input"}),
+            )
+        if hasattr(instance, "descripcion_es"):
+            self.fields["descripcion_es"] = forms.CharField(
+                label="Descripción SEO en español (opcional)",
+                max_length=1000,
+                required=False,
                 widget=forms.Textarea(attrs={"rows": 3, "class": "input"}),
             )
         if hasattr(instance, "alias_marcadores"):
@@ -366,9 +385,10 @@ def catalog_edit(request, kind, pk):
         if "slug" in form.cleaned_data:
             item.slug = form.cleaned_data["slug"]
             update_fields.append("slug")
-        if "descripcion" in form.cleaned_data:
-            item.descripcion = form.cleaned_data["descripcion"].strip()
-            update_fields.append("descripcion")
+        for field in ("descripcion", "nombre_es", "descripcion_es"):
+            if field in form.cleaned_data:
+                setattr(item, field, " ".join(form.cleaned_data[field].split()) if field == "nombre_es" else form.cleaned_data[field].strip())
+                update_fields.append(field)
         if "alias_marcadores" in form.cleaned_data:
             item.alias_marcadores = form.cleaned_data["alias_marcadores"]
             update_fields.append("alias_marcadores")

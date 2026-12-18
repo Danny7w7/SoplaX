@@ -150,7 +150,7 @@ def video_structured_data(video, seo, *, canonical_url, language):
     if actors:
         video_object["actor"] = actors
 
-    keywords = [item.nombre for item in video.categorias.all()]
+    keywords = [item.nombre_en(language) for item in video.categorias.all()]
     if keywords:
         video_object["keywords"] = ", ".join(dict.fromkeys(keywords))
 
@@ -160,7 +160,7 @@ def video_structured_data(video, seo, *, canonical_url, language):
         crumbs = [
             (_("Home"), home_url),
             (_("Categories"), f"{settings.PUBLIC_BASE_URL}{reverse('categories_index')}"),
-            (plain(first_category.nombre), f"{settings.PUBLIC_BASE_URL}{first_category.get_absolute_url()}"),
+            (plain(first_category.nombre_en(language)), f"{settings.PUBLIC_BASE_URL}{first_category.get_absolute_url()}"),
             (plain(video.titulo_en(language)), canonical_url),
         ]
     else:
@@ -177,7 +177,7 @@ def actor_structured_data(actor, seo, *, canonical_url, aliases=()):
         "@type": "Person",
         "name": plain(actor.nombre),
         "url": canonical_url,
-        "description": plain(actor.biografia) or seo.description,
+        "description": plain(actor.biografia_en(seo.language)) or seo.description,
     }
     if aliases:
         person["alternateName"] = list(aliases)

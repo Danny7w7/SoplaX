@@ -11,6 +11,7 @@ from django.db.models import F, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
+from django.utils.translation import get_language
 
 from .models import EstadoRevision, almacenamiento_medios_publicos
 
@@ -37,6 +38,7 @@ class Estudio(models.Model):
     nombre = models.CharField(max_length=150)
     nombre_corto = models.CharField(max_length=100, blank=True)
     descripcion = models.TextField(blank=True)
+    descripcion_es = models.TextField("descripción (ES)", blank=True, default="")
     url = models.URLField(max_length=1000, blank=True)
     red = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="sitios")
     superior = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="filiales")
@@ -47,6 +49,17 @@ class Estudio(models.Model):
 
     def __str__(self):
         return self.nombre
+
+    @property
+    def nombre_local(self):
+        return self.nombre
+
+    def descripcion_en(self, language):
+        return self.descripcion_es if self.descripcion_es and str(language or "").startswith("es") else self.descripcion
+
+    @property
+    def descripcion_local(self):
+        return self.descripcion_en(get_language())
 
     def get_absolute_url(self):
         return reverse("studio_detail", kwargs={"slug": slugify(self.nombre.replace("_", "-")) or "studio", "id": self.pk})

@@ -92,7 +92,7 @@ ESTADO_FILTERS = (
 class StudioEstudioForm(forms.ModelForm):
     class Meta:
         model = Estudio
-        fields = ("nombre", "nombre_corto", "estado", "url", "red", "superior", "descripcion")
+        fields = ("nombre", "nombre_corto", "estado", "url", "red", "superior", "descripcion", "descripcion_es")
         labels = {
             "nombre": "Nombre",
             "nombre_corto": "Nombre corto",
@@ -101,12 +101,14 @@ class StudioEstudioForm(forms.ModelForm):
             "red": "Red",
             "superior": "Productora superior",
             "descripcion": "Descripción",
+            "descripcion_es": "Descripción (español)",
         }
         widgets = {
             "nombre": forms.TextInput(attrs={"autocomplete": "off"}),
             "nombre_corto": forms.TextInput(attrs={"autocomplete": "off"}),
             "url": forms.URLInput(attrs={"placeholder": "https://…"}),
             "descripcion": forms.Textarea(attrs={"rows": 4}),
+            "descripcion_es": forms.Textarea(attrs={"rows": 4}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -217,7 +219,7 @@ def studio_delete(request, pk):
 class StudioActorProfileForm(forms.ModelForm):
     class Meta:
         model = Actor
-        fields = ("nombre", "estado", "genero", "inicio_carrera", "fin_carrera", "biografia")
+        fields = ("nombre", "estado", "genero", "inicio_carrera", "fin_carrera", "biografia", "biografia_es")
         labels = {
             "nombre": "Nombre artístico",
             "estado": "Estado del perfil",
@@ -225,8 +227,10 @@ class StudioActorProfileForm(forms.ModelForm):
             "inicio_carrera": "Inicio de carrera (año)",
             "fin_carrera": "Fin de carrera (año)",
             "biografia": "Biografía",
+            "biografia_es": "Biografía (español)",
         }
         help_texts = {
+            "biografia_es": "Vacía, la página en español muestra la biografía en inglés.",
             "estado": "Solo los perfiles con estado Aprobado tienen página pública en el catálogo.",
             "genero": "Decide si aparece en la pestaña Actrices o Actores del directorio. Sin dato, solo sale en «Todos».",
         }
@@ -235,6 +239,7 @@ class StudioActorProfileForm(forms.ModelForm):
             "inicio_carrera": forms.NumberInput(attrs={"min": 1950, "max": 2100}),
             "fin_carrera": forms.NumberInput(attrs={"min": 1950, "max": 2100}),
             "biografia": forms.Textarea(attrs={"rows": 5}),
+            "biografia_es": forms.Textarea(attrs={"rows": 5}),
         }
 
     def __init__(self, *args, **kwargs):

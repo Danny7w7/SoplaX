@@ -35,7 +35,10 @@ ES_STATIC_PATHS = (
 )
 
 
-@override_settings(PUBLIC_BASE_URL=PUBLIC_ORIGIN, ALLOWED_HOSTS=["preview.example", "soplax.example"])
+@override_settings(
+    PUBLIC_BASE_URL=PUBLIC_ORIGIN, ALLOWED_HOSTS=["preview.example", "soplax.example"],
+    SEO_HUB_MIN_INDEXABLE_VIDEOS=1, SEO_HUB_MIN_VIDEOS_CON_TEXTO=1,
+)
 class VideoSitemapTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -89,6 +92,7 @@ class VideoSitemapTests(TestCase):
             )
             self.assertEqual(self._get(reverse("sitemap_videos", kwargs={"page": 3})).status_code, 404)
 
+    @override_settings(SEO_HUB_MIN_INDEXABLE_VIDEOS=2, SEO_HUB_MIN_VIDEOS_CON_TEXTO=2)
     def test_approved_actors_and_indexable_taxonomies_are_published_in_sitemaps(self):
         approved = Actor.objects.create(nombre="Clara Vance", estado=EstadoRevision.APROBADO)
         Actor.objects.create(nombre="Pending Performer", estado=EstadoRevision.PENDIENTE)
@@ -103,6 +107,8 @@ class VideoSitemapTests(TestCase):
         v2 = Videos.objects.create(nombre="Scene Two", video="two.mp4", visitas=0, estudio=studio)
         v1.categorias.add(category, cat_thin)
         v2.categorias.add(category)
+        v1.actores.add(approved)
+        v2.actores.add(approved)
         v1.posturas.add(pos_rich)
         v2.posturas.add(pos_rich)
 

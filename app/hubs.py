@@ -18,6 +18,7 @@ from .reproducciones import (
     con_reproducciones, ordenar_catalogo_inicio, ordenar_mas_recientes, ordenar_por_popularidad,
     ordenar_recientes_destacados,
 )
+from .seo import indexacion
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.reports import page_context
 from .seo.rules import PageType, summarize_meta_description
@@ -98,7 +99,7 @@ def _gone_response():
 
 
 def _top_categories(limit=12, exclude_pk=None):
-    base = Categoria.objects.annotate(
+    base = Categoria.objects.exclude(slug__in=indexacion.categorias_excluidas()).annotate(
         video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
     )
     if exclude_pk is not None:
@@ -121,7 +122,7 @@ def _absolute_breadcrumbs(crumbs):
 
 @require_safe
 def categories_index(request):
-    annotated = Categoria.objects.annotate(
+    annotated = Categoria.objects.exclude(slug__in=indexacion.categorias_excluidas()).annotate(
         video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True),
     )
     min_videos = _min_category_videos()
@@ -147,7 +148,7 @@ def categories_index(request):
             canonical_url=canonical_url,
             language=request.LANGUAGE_CODE,
             breadcrumbs=_absolute_breadcrumbs(breadcrumbs),
-            items=_item_list_entries(categories),
+            items=_item_list_entries(categories, label_attr="nombre_local"),
         )
         if page.number == 1
         else ()
@@ -183,33 +184,36 @@ def category_detail(request, slug):
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
     total = page.paginator.count
-    indexable = total >= _min_category_videos()
+    language = request.LANGUAGE_CODE
+    name = category.nombre_en(language)
+    lead = category.descripcion_en(language)
+    indexable = indexacion.es_indexable(total, category.descripcion, slug_categoria=category.slug)
     description = (
-        summarize_meta_description(category.descripcion)
-        if (category.descripcion or "").strip()
+        summarize_meta_description(lead)
+        if (lead or "").strip()
         else ngettext(
             "Watch 1 free HD %(name)s porn video on SoplaX. Full scene updated daily.",
             "Watch %(count)s free HD %(name)s porn videos on SoplaX. Full scenes updated daily.",
             total,
-        ) % {"name": category.nombre, "count": total}
+        ) % {"name": name, "count": total}
     )
     seo = resolve_seo(
         SEOContext(
             PageType.CATEGORY,
-            title=category.nombre,
+            title=name,
             description=description,
-            page_name=category.nombre,
+            page_name=name,
             page_number=page.number,
             canonical=canonical_url,
             public_url=canonical_url,
-            robots="" if indexable else "noindex, follow",
+            robots="" if indexable else indexacion.ROBOTS_NO_INDEXABLE,
             language=request.LANGUAGE_CODE,
         )
     )
     breadcrumbs = [
         (_("Home"), reverse("home")),
         (_("Categories"), reverse("categories_index")),
-        (category.nombre, base_path),
+        (name, base_path),
     ]
     structured_data = (
         collection_structured_data(
@@ -229,12 +233,12 @@ def category_detail(request, slug):
         {
             "hub_kind": "category",
             "eyebrow": _("Category"),
-            "heading": category.nombre,
-            "lead": category.descripcion,
+            "heading": name,
+            "lead": lead,
             "videos": page.object_list,
             "page": page,
             "related_heading": _("More categories"),
-            "related_links": [(item.nombre, item.get_absolute_url()) for item in _top_categories(12, exclude_pk=category.pk)],
+            "related_links": [(item.nombre_local, item.get_absolute_url()) for item in _top_categories(12, exclude_pk=category.pk)],
             "canonical_url": canonical_url,
             "seo": seo,
             "structured_data": structured_data,
@@ -430,7 +434,7 @@ def studio_rollup():
         studio.pk: studio
         for studio in Estudio.objects.filter(estado=EstadoRevision.APROBADO)
         .annotate(direct_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
-        .only("pk", "nombre", "descripcion", "red_id")
+        .only("pk", "nombre", "descripcion", "descripcion_es", "red_id")
     }
 
     def top(studio):
@@ -537,9 +541,10 @@ def studio_detail(request, slug, id):
     canonical_path, previous_url, next_url = _pagination_links(base_path, page)
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
     total = page.paginator.count
+    lead = studio.descripcion_en(request.LANGUAGE_CODE)
     description = (
-        summarize_meta_description(studio.descripcion)
-        if (studio.descripcion or "").strip()
+        summarize_meta_description(lead)
+        if (lead or "").strip()
         else ngettext(
             "Watch 1 free HD porn video from %(name)s on SoplaX.",
             "Watch %(count)s free HD porn videos from %(name)s on SoplaX.",
@@ -555,7 +560,7 @@ def studio_detail(request, slug, id):
             page_number=page.number,
             canonical=canonical_url,
             public_url=canonical_url,
-            robots="noindex, follow" if total == 0 else "",
+            robots=indexacion.robots(total, studio.descripcion),
             language=request.LANGUAGE_CODE,
         )
     )
@@ -597,7 +602,7 @@ def studio_detail(request, slug, id):
             "eyebrow": _("Studio"),
             "heading": studio.nombre,
             "logo": studio_logos([studio.pk]).get(studio.pk),
-            "lead": studio.descripcion,
+            "lead": lead,
             "videos": page.object_list,
             "page": page,
             "related_heading": _("Network & related studios"),
@@ -661,7 +666,7 @@ def _discovery_feed(request, *, key, eyebrow, heading, lead, ordering):
             "videos": page.object_list,
             "page": page,
             "related_heading": _("Popular categories"),
-            "related_links": [(item.nombre, item.get_absolute_url()) for item in _top_categories(12)],
+            "related_links": [(item.nombre_local, item.get_absolute_url()) for item in _top_categories(12)],
             "canonical_url": canonical_url,
             "seo": seo,
             "structured_data": structured_data,

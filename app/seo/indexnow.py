@@ -5,7 +5,6 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from django.conf import settings
-from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.urls import reverse
 from django.utils.translation import override
@@ -13,6 +12,7 @@ from django.views.decorators.http import require_safe
 
 from app.hubs import public_videos_relation_filter
 from app.models import Actor, Categoria, EstadoRevision, Estudio, Videos
+from app.seo import indexacion
 
 
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
@@ -44,18 +44,22 @@ def collect_public_urls(*, languages=None, since=None, limit=None):
     base = settings.PUBLIC_BASE_URL
 
     videos = Videos.objects.publicos().exclude(video="").only("pk", "nombre").order_by("-pk")
-    actors = Actor.objects.filter(estado=EstadoRevision.APROBADO).only("pk", "nombre").order_by("-pk")
-    min_categories = getattr(settings, "SEO_CATEGORY_MIN_INDEXABLE_VIDEOS", 2)
+    actors = (
+        indexacion.filtrar_indexables(
+            Actor.objects.filter(estado=EstadoRevision.APROBADO), "biografia", public_videos_relation_filter(),
+        )
+        .only("pk", "nombre")
+        .order_by("-pk")
+    )
     categories = (
-        Categoria.objects.annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
-        .filter(video_count__gte=min_categories)
+        indexacion.filtrar_indexables(Categoria.objects.all(), "descripcion", public_videos_relation_filter())
         .only("pk", "slug", "nombre")
         .order_by("pk")
     )
     studios = (
-        Estudio.objects.filter(estado=EstadoRevision.APROBADO)
-        .annotate(video_count=Count("videos", filter=public_videos_relation_filter(), distinct=True))
-        .filter(video_count__gte=1)
+        indexacion.filtrar_indexables(
+            Estudio.objects.filter(estado=EstadoRevision.APROBADO), "descripcion", public_videos_relation_filter(),
+        )
         .only("pk", "nombre")
         .order_by("pk")
     )

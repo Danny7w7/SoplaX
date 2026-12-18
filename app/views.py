@@ -44,6 +44,7 @@ from .sfw import is_member
 from .verticales import con_orientacion, marcar_vertical, primer_video_horizontal
 from .video_previews import queue_video_preview
 from .video_markers import editor_marcadores, guardar_marcadores
+from .seo import indexacion
 from .seo.metadata import SEOContext, resolve as resolve_seo
 from .seo.rules import PageType, summarize_meta_description
 from .seo.structured_data import actor_structured_data, home_structured_data, video_structured_data
@@ -729,7 +730,7 @@ def video_fallback_description(video):
     title = " ".join((video.titulo or "").split()) or "SoplaX"
     performers = [actor.nombre for actor in video.actores.all() if actor.nombre][:3]
     studio = video.estudio.nombre if video.estudio_id and video.estudio.estado == EstadoRevision.APROBADO else ""
-    categories = [cat.nombre for cat in video.categorias.all() if cat.nombre][:3]
+    categories = [cat.nombre_local for cat in video.categorias.all() if cat.nombre][:3]
 
     if performers and studio:
         summary = _("Watch %(title)s starring %(performers)s from %(studio)s completely free in HD on SoplaX.") % {
@@ -790,7 +791,7 @@ def play_(request, id, slug=None):
     watch_breadcrumbs = [(_("Home"), reverse("home"))]
     if first_category is not None:
         watch_breadcrumbs.append((_("Categories"), reverse("categories_index")))
-        watch_breadcrumbs.append((first_category.nombre, first_category.get_absolute_url()))
+        watch_breadcrumbs.append((first_category.nombre_local, first_category.get_absolute_url()))
     watch_breadcrumbs.append((video.titulo, canonical_path))
     return render(
         request,
@@ -834,9 +835,10 @@ def actor_detail(request, id, slug):
         previous_url = f"{path}?page={previous}" if previous > 1 else path
     canonical_path = f"{path}?page={page.number}" if page.number > 1 else path
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
+    biography = actor.biografia_en(request.LANGUAGE_CODE)
     actor_description = (
-        summarize_meta_description(actor.biografia)
-        if (actor.biografia or "").strip()
+        summarize_meta_description(biography)
+        if (biography or "").strip()
         else _("Watch free HD porn videos featuring %(name)s on SoplaX. Stream full-length scenes updated daily.") % {"name": actor.nombre}
     )
     seo = resolve_seo(
@@ -850,6 +852,7 @@ def actor_detail(request, id, slug):
             public_url=canonical_url,
             language=request.LANGUAGE_CODE,
             og_type="profile",
+            robots=indexacion.robots(page.paginator.count, actor.biografia),
         )
     )
     aliases = ()
@@ -869,6 +872,7 @@ def actor_detail(request, id, slug):
                 gallery.append(asset.archivo)
     return render(request, "actor_detail.html", {
         "actor": actor,
+        "biography": biography,
         "follow_state": actor_follow_context(request, actor),
         "portrait": portrait,
         "gallery": gallery,

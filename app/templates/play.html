@@ -272,7 +272,7 @@
               <dd>
                 <ul class="chips" id="video-categories" role="list"{% if total_categorias > 12 %} data-chips-collapse{% endif %}>
                   {% for item in categorias %}
-                    <li class="chip{% if total_categorias > 12 and forloop.counter > 10 %} chip--extra{% endif %}"><a class="chip__link" href="{{ item.get_absolute_url }}">{{ item }}</a></li>
+                    <li class="chip{% if total_categorias > 12 and forloop.counter > 10 %} chip--extra{% endif %}"><a class="chip__link" href="{{ item.get_absolute_url }}">{{ item.nombre_local }}</a></li>
                   {% endfor %}
                   {% if total_categorias > 12 %}
                     <li class="chip-toggle-item" data-chips-toggle-item hidden>

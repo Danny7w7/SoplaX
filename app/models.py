@@ -124,12 +124,23 @@ class ElementoCatalogo(models.Model):
     def __str__(self):
         return self.nombre
 
+    @property
+    def nombre_local(self):
+        """Nombre en el idioma activo (los catálogos sin traducción usan el único nombre)."""
+        return self.nombre
+
+
+def _es_espanol(language):
+    return str(language or "").startswith("es")
+
 
 class Categoria(ElementoCatalogo):
     SLUG_FALLBACK = "category"
 
     slug = models.SlugField(max_length=120, unique=True, blank=True)
+    nombre_es = models.CharField("nombre (ES)", max_length=100, blank=True, default="")
     descripcion = models.TextField("descripción", max_length=1000, blank=True, default="")
+    descripcion_es = models.TextField("descripción (ES)", max_length=1000, blank=True, default="")
     alias_marcadores = models.CharField(
         "marcadores asociados", max_length=500, blank=True, default="",
         help_text="Títulos de marcadores separados por comas cuyos fotogramas ilustran esta categoría.",
@@ -147,6 +158,20 @@ class Categoria(ElementoCatalogo):
                 Categoria, self.nombre, exclude_pk=self.pk, fallback=self.SLUG_FALLBACK, using=kwargs.get("using"),
             )
         return super().save(*args, **kwargs)
+
+    def nombre_en(self, language):
+        return self.nombre_es if self.nombre_es and _es_espanol(language) else self.nombre
+
+    def descripcion_en(self, language):
+        return self.descripcion_es if self.descripcion_es and _es_espanol(language) else self.descripcion
+
+    @property
+    def nombre_local(self):
+        return self.nombre_en(get_language())
+
+    @property
+    def descripcion_local(self):
+        return self.descripcion_en(get_language())
 
     def get_absolute_url(self):
         return reverse("category_detail", kwargs={"slug": self.slug or slugify(self.nombre.replace("_", "-")) or self.SLUG_FALLBACK})
@@ -166,6 +191,7 @@ class Actor(ElementoCatalogo):
         TRANS = "trans", "Trans"
 
     biografia = models.TextField(blank=True)
+    biografia_es = models.TextField("biografía (ES)", blank=True, default="")
     genero = models.CharField(
         "género", max_length=8, choices=Genero, blank=True, default="", db_index=True,
         help_text="Define la pestaña del directorio de actores. Sin dato, el perfil solo aparece en «Todos».",
@@ -178,6 +204,13 @@ class Actor(ElementoCatalogo):
 
     class Meta(ElementoCatalogo.Meta):
         verbose_name_plural = "actores"
+
+    def biografia_en(self, language):
+        return self.biografia_es if self.biografia_es and _es_espanol(language) else self.biografia
+
+    @property
+    def biografia_local(self):
+        return self.biografia_en(get_language())
 
     def get_absolute_url(self):
         return reverse("actor_detail", kwargs={"slug": slugify(self.nombre) or "actor", "id": self.pk})

@@ -25,7 +25,9 @@
   {% if item %}
     {% include "studio/partials/field.html" with field=form.nombre only %}
     {% if form.slug %}{% include "studio/partials/field.html" with field=form.slug only %}{% endif %}
+    {% if form.nombre_es %}{% include "studio/partials/field.html" with field=form.nombre_es only %}{% endif %}
     {% if form.descripcion %}{% include "studio/partials/field.html" with field=form.descripcion only %}{% endif %}
+    {% if form.descripcion_es %}{% include "studio/partials/field.html" with field=form.descripcion_es only %}{% endif %}
     {% if form.alias_marcadores %}
       {% include "studio/partials/field.html" with field=form.alias_marcadores only %}
       <datalist id="marcadores-sugeridos">{% for title in marker_suggestions %}<option value="{{ title }}">{% endfor %}</datalist>
