@@ -102,7 +102,7 @@ def home_structured_data(seo, *, language):
     return [serialize_json_ld(website), serialize_json_ld(organization)]
 
 
-def video_structured_data(video, seo, *, canonical_url, language):
+def video_structured_data(video, seo, *, canonical_url, language, main_category=None):
     home_url = f"{settings.PUBLIC_BASE_URL}{reverse('home')}"
     thumbnail = public_thumbnail_url(video) or seo.social_image
     video_object = {
@@ -156,7 +156,7 @@ def video_structured_data(video, seo, *, canonical_url, language):
 
     categories = list(video.categorias.all())
     if categories:
-        first_category = categories[0]
+        first_category = main_category or categories[0]
         crumbs = [
             (_("Home"), home_url),
             (_("Categories"), f"{settings.PUBLIC_BASE_URL}{reverse('categories_index')}"),

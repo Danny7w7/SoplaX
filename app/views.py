@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.views import PasswordResetConfirmView
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.paginator import InvalidPage, Paginator
@@ -19,12 +20,13 @@ from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.utils.translation import gettext as _
+from django.utils.translation import get_language, gettext as _, ngettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_safe
 from django_ratelimit.core import is_ratelimited
 from redis.exceptions import RedisError
+
 
 from . import search
 from .account_mail import queue_account_email, send_password_reset_email, send_registration_email, token_digest
@@ -32,7 +34,8 @@ from .forms import AccountEmailForm, AccountSetPasswordForm, RegistrationForm
 from .members import actor_follow_context, video_member_context
 from .middleware import auth_service_unavailable
 from .models import (
-    Actor, DerechosVideo, EstadoRevision, RecursoMetadato, RegistroPendiente, ReproduccionesDiarias, Usuario, Videos,
+    Actor, Categoria, DerechosVideo, EstadoRevision, RecursoMetadato, RegistroPendiente, ReproduccionesDiarias, Usuario,
+    Videos,
 )
 from .play_ads import AdLayout, get_home_ad_layout, get_play_ad_layout, home_feed_desktop_cards
 from .pause_ad import pause_ad_enabled
@@ -152,6 +155,43 @@ def _search_context(request, query, result, page):
     }
 
 
+HOME_HUB_LINKS_SECONDS = 600
+HOME_CACHE_ERRORS = (RedisError, OSError, ValueError)
+
+
+def home_hub_links(limit=12):
+    """Categorías y actores indexables con más videos públicos, para enlazar desde la portada.
+
+    Se guarda 10 minutos por idioma: la portada es la página más visitada y la VPS tiene 1 núcleo."""
+    key = f"home:hub-links:v1:{get_language()}:{limit}"
+    try:
+        cached = cache.get(key)
+    except HOME_CACHE_ERRORS:  # sin caché disponible, se calcula en el momento
+        cached = None
+    if cached is not None:
+        return cached
+    links = _home_hub_links(limit)
+    try:
+        cache.set(key, links, HOME_HUB_LINKS_SECONDS)
+    except HOME_CACHE_ERRORS:
+        pass
+    return links
+
+
+def _home_hub_links(limit):
+    from .hubs import public_videos_relation_filter
+
+    relation = public_videos_relation_filter()
+    categories = indexacion.filtrar_indexables(Categoria.objects.all(), "descripcion", relation).order_by("-video_count", "nombre")
+    performers = indexacion.filtrar_indexables(
+        Actor.objects.filter(estado=EstadoRevision.APROBADO), "biografia", relation,
+    ).order_by("-video_count", "nombre")
+    return (
+        [(item.nombre_local, item.get_absolute_url()) for item in categories[:limit]],
+        [(item.nombre, item.get_absolute_url()) for item in performers[:limit]],
+    )
+
+
 @require_http_methods(["GET", "HEAD", "POST"])
 def index(request):
     if request.method == "POST":
@@ -200,6 +240,7 @@ def index(request):
         params = context["search_params"]
     continue_watching = ()
     for_you_preview = ()
+    top_categories, top_performers = home_hub_links() if not searching and page.number == 1 else ([], [])
     if not searching and page.number == 1 and is_member(request):
         continue_watching = continue_watching_entries(request.user, limit=4)
         exclude_for_you = {entry.video_id for entry in continue_watching}
@@ -217,6 +258,8 @@ def index(request):
             "featured_thumbnail": featured_thumbnail,
             "continue_watching": continue_watching,
             "for_you_preview": for_you_preview,
+            "top_categories": top_categories,
+            "top_performers": top_performers,
             "page": page,
             "query": query,
             "searching": searching,
@@ -756,6 +799,20 @@ def video_fallback_description(video):
     return summary
 
 
+def main_categories(video, limit=3):
+    """Las categorías indexables del video con más videos públicos: las únicas que se enlazan desde /watch/."""
+    from .hubs import public_videos_relation_filter
+
+    ids = [item.pk for item in video.categorias.all()]
+    if not ids:
+        return []
+    return list(
+        indexacion.filtrar_indexables(
+            Categoria.objects.filter(pk__in=ids), "descripcion", public_videos_relation_filter(),
+        ).order_by("-video_count", "nombre")[:limit]
+    )
+
+
 @require_safe
 def play_(request, id, slug=None):
     cast = Actor.objects.exclude(estado__in=(EstadoRevision.RECHAZADO, EstadoRevision.RETIRADO))
@@ -787,7 +844,8 @@ def play_(request, id, slug=None):
         ),
         video=video,
     )
-    first_category = next(iter(video.categorias.all()), None)
+    principales = main_categories(video)
+    first_category = principales[0] if principales else None
     watch_breadcrumbs = [(_("Home"), reverse("home"))]
     if first_category is not None:
         watch_breadcrumbs.append((_("Categories"), reverse("categories_index")))
@@ -802,9 +860,12 @@ def play_(request, id, slug=None):
             "canonical_url": canonical_url,
             "seo": seo,
             "structured_data": video_structured_data(
-                video, seo, canonical_url=canonical_url, language=request.LANGUAGE_CODE,
+                video, seo, canonical_url=canonical_url, language=request.LANGUAGE_CODE, main_category=first_category,
             ),
             "breadcrumbs": watch_breadcrumbs,
+            "main_category_ids": [item.pk for item in principales],
+            # Las principales primero; el resto conserva su orden.
+            "video_categories": principales + [item for item in video.categorias.all() if item not in principales],
             "recommended_videos": recommended_videos,
             "member_state": member_state,
             "ads": ads,
@@ -812,6 +873,27 @@ def play_(request, id, slug=None):
             "pause_ad_enabled": request.pause_ad_enabled,
             "reproduccion_token": token_reproduccion(video.pk),
         },
+    )
+
+
+def actor_related_links(actor, *, limit_actors=12, limit_categories=8):
+    """Actores con los que comparte escena y sus categorías más frecuentes, para enlazar desde la ficha."""
+    public_ids = actor.videos.publicos().exclude(video="").values("pk")
+    co_stars = (
+        Actor.objects.filter(estado=EstadoRevision.APROBADO, videos__in=public_ids)
+        .exclude(pk=actor.pk)
+        .annotate(shared=Count("videos", filter=Q(videos__in=public_ids), distinct=True))
+        .order_by("-shared", "nombre")[:limit_actors]
+    )
+    categories = (
+        Categoria.objects.filter(videos__in=public_ids)
+        .exclude(slug__in=indexacion.categorias_excluidas())
+        .annotate(shared=Count("videos", filter=Q(videos__in=public_ids), distinct=True))
+        .order_by("-shared", "nombre")[:limit_categories]
+    )
+    return (
+        [(item.nombre, item.get_absolute_url()) for item in co_stars],
+        [(item.nombre_local, item.get_absolute_url()) for item in categories],
     )
 
 
@@ -836,6 +918,7 @@ def actor_detail(request, id, slug):
     canonical_path = f"{path}?page={page.number}" if page.number > 1 else path
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
     biography = actor.biografia_en(request.LANGUAGE_CODE)
+    total_videos = page.paginator.count
     actor_description = (
         summarize_meta_description(biography)
         if (biography or "").strip()
@@ -852,7 +935,12 @@ def actor_detail(request, id, slug):
             public_url=canonical_url,
             language=request.LANGUAGE_CODE,
             og_type="profile",
-            robots=indexacion.robots(page.paginator.count, actor.biografia),
+            robots=indexacion.robots(total_videos, actor.biografia),
+            default_title=ngettext(
+                "%(name)s Porn Videos – %(count)s Free HD Scene",
+                "%(name)s Porn Videos – %(count)s Free HD Scenes",
+                total_videos,
+            ) % {"name": actor.nombre, "count": total_videos} if total_videos else "",
         )
     )
     aliases = ()
@@ -870,9 +958,12 @@ def actor_detail(request, id, slug):
                 portrait = asset.archivo
             elif asset.tipo == RecursoMetadato.Tipo.GALERIA:
                 gallery.append(asset.archivo)
+    co_stars, top_categories = actor_related_links(actor) if page.number == 1 else ([], [])
     return render(request, "actor_detail.html", {
         "actor": actor,
         "biography": biography,
+        "co_stars": co_stars,
+        "top_categories": top_categories,
         "follow_state": actor_follow_context(request, actor),
         "portrait": portrait,
         "gallery": gallery,

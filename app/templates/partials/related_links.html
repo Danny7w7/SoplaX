@@ -1,0 +1,11 @@
+{# Enlaces internos a hubs relacionados. Requiere: heading, links [(texto, url)], section_id. #}
+{% if links %}
+<section class="related-links" aria-labelledby="{{ section_id }}">
+  <h2 class="related-links__title" id="{{ section_id }}">{{ heading }}</h2>
+  <ul class="chips" role="list">
+    {% for label, url in links %}
+      <li class="chip"><a class="chip__link" href="{{ url }}">{{ label }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

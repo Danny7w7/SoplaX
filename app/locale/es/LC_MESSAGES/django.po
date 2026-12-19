@@ -1731,3 +1731,32 @@ msgstr "Explorar actores"
 
 msgid "Browse studios"
 msgstr "Explorar estudios"
+
+#: app/views.py
+#, python-format
+msgid "%(name)s Porn Videos – %(count)s Free HD Scene"
+msgid_plural "%(name)s Porn Videos – %(count)s Free HD Scenes"
+msgstr[0] "Videos porno de %(name)s – %(count)s escena HD gratis"
+msgstr[1] "Videos porno de %(name)s – %(count)s escenas HD gratis"
+
+#: app/hubs.py
+#, python-format
+msgid "%(name)s Studio Free HD Porn Videos"
+msgstr "Videos porno HD gratis del estudio %(name)s"
+
+#: app/templates/actor_detail.html
+msgid "Performers who share scenes"
+msgstr "Actores con los que comparte escenas"
+
+#: app/templates/actor_detail.html
+#, python-format
+msgid "%(name)s's top categories"
+msgstr "Categorías principales de %(name)s"
+
+#: app/templates/index.html
+msgid "Top categories"
+msgstr "Categorías principales"
+
+#: app/templates/index.html
+msgid "Top performers"
+msgstr "Actores destacados"

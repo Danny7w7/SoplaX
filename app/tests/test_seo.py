@@ -199,9 +199,10 @@ class AuditAndCacheTests(SEOTestCase):
         with patch("app.seo.metadata.cache.get_or_set", side_effect=RedisConnectionError):
             self.assertEqual(resolve(SEOContext(PageType.HOME)).title, "SoplaX · Premium Porn Videos Completely Free in HD")
 
-    def test_public_catalog_has_five_cold_queries_and_retains_two_warm_queries(self):
+    def test_public_catalog_has_seven_cold_queries_and_retains_two_warm_queries(self):
+        # En frío, 2 consultas más para los enlaces a categorías y actores; se guardan en caché.
         with patch("app.seo.metadata.connection", SimpleNamespace(in_atomic_block=False)):
-            with self.assertNumQueries(5):
+            with self.assertNumQueries(7):
                 self.client.get(reverse("home"))
             with self.assertNumQueries(2):
                 self.client.get(reverse("home"))

@@ -25,9 +25,6 @@
 {% endblock %}
 
 {% block content %}
-{% if not searching %}
-<h1 class="visually-hidden">{% translate "SoplaX — Premium Porn Videos Completely Free in HD" %}</h1>
-{% endif %}
 {% if video_slider %}{% include "partials/video_slider.html" with config=video_slider only %}{% endif %}
 
 {% if featured %}
@@ -172,10 +169,14 @@
 <section class="home-intro container" aria-labelledby="home-intro-title">
   <div class="home-intro__panel">
     <p class="eyebrow"><span class="x-glyph" aria-hidden="true"></span>SoplaX</p>
-    <h2 class="home-intro__title" id="home-intro-title">{% translate "Premium porn videos, completely free in HD" %}</h2>
+    <h1 class="home-intro__title" id="home-intro-title">{% translate "Premium porn videos, completely free in HD" %}</h1>
     <p class="home-intro__text">
       {% blocktranslate %}Watch full-length premium porn videos completely free on SoplaX with fast HD streaming and no signup required. Explore daily updates across <a href="{{ categories_url }}">categories</a>, <a href="{{ actors_url }}">verified pornstars</a>, and <a href="{{ studios_url }}">top studios</a>, or jump into <a href="{{ popular_url }}">popular</a> and <a href="{{ latest_url }}">latest</a> scenes.{% endblocktranslate %}
     </p>
+    {% translate "Top categories" as top_categories_heading %}
+    {% include "partials/related_links.html" with heading=top_categories_heading links=top_categories section_id="home-top-categories" only %}
+    {% translate "Top performers" as top_performers_heading %}
+    {% include "partials/related_links.html" with heading=top_performers_heading links=top_performers section_id="home-top-performers" only %}
   </div>
 </section>
 {% endif %}

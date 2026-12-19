@@ -57,16 +57,7 @@
   </div>
   {% endif %}
 
-  {% if related_links %}
-  <section class="hub-related" aria-labelledby="hub-related-title">
-    <h2 class="hub-related__title" id="hub-related-title">{{ related_heading }}</h2>
-    <ul class="chips" role="list">
-      {% for label, url in related_links %}
-        <li class="chip"><a class="chip__link" href="{{ url }}">{{ label }}</a></li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
+  {% include "partials/related_links.html" with heading=related_heading links=related_links section_id="hub-related-title" only %}
   {% if ads.side_slots %}{% include "partials/side_ads.html" with slots=ads.side_slots only %}{% endif %}
 </div>
 {% endblock %}

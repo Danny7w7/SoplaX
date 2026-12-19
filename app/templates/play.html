@@ -251,7 +251,7 @@
       </div>
     </header>
 
-    {% with categorias=video.categorias.all actores=video.actores.all %}
+    {% with categorias=video_categories actores=video.actores.all %}
       {% if categorias or actores %}
         <dl class="watch__tags">
           {% if actores %}
@@ -272,7 +272,8 @@
               <dd>
                 <ul class="chips" id="video-categories" role="list"{% if total_categorias > 12 %} data-chips-collapse{% endif %}>
                   {% for item in categorias %}
-                    <li class="chip{% if total_categorias > 12 and forloop.counter > 10 %} chip--extra{% endif %}"><a class="chip__link" href="{{ item.get_absolute_url }}">{{ item.nombre_local }}</a></li>
+                    {# Solo las categorías principales (indexables) llevan enlace; el resto se muestra como etiqueta. #}
+                    <li class="chip{% if total_categorias > 12 and forloop.counter > 10 %} chip--extra{% endif %}">{% if item.pk in main_category_ids %}<a class="chip__link" href="{{ item.get_absolute_url }}">{{ item.nombre_local }}</a>{% else %}{{ item.nombre_local }}{% endif %}</li>
                   {% endfor %}
                   {% if total_categorias > 12 %}
                     <li class="chip-toggle-item" data-chips-toggle-item hidden>

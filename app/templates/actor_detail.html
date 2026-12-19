@@ -49,6 +49,11 @@
     {% endif %}
   </section>
 
+  {% translate "Performers who share scenes" as co_stars_heading %}
+  {% include "partials/related_links.html" with heading=co_stars_heading links=co_stars section_id="actor-co-stars" only %}
+  {% blocktranslate with name=actor.nombre asvar categories_heading %}{{ name }}'s top categories{% endblocktranslate %}
+  {% include "partials/related_links.html" with heading=categories_heading links=top_categories section_id="actor-categories" only %}
+
   {% if gallery %}
   <section aria-labelledby="actor-gallery">
     <header class="catalog__head"><h2 class="catalog__title" id="actor-gallery">{% translate "Gallery" %}</h2></header>

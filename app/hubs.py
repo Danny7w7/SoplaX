@@ -549,6 +549,8 @@ def studio_detail(request, slug, id):
     canonical_url = f"{settings.PUBLIC_BASE_URL}{canonical_path}"
     total = page.paginator.count
     lead = studio.descripcion_en(request.LANGUAGE_CODE)
+    # Un actor con el mismo nombre (p. ej. Jules Jordan) tendría el mismo título: se aclara que es el estudio.
+    same_name_actor = Actor.objects.filter(estado=EstadoRevision.APROBADO, nombre__iexact=studio.nombre).exists()
     description = (
         summarize_meta_description(lead)
         if (lead or "").strip()
@@ -568,6 +570,7 @@ def studio_detail(request, slug, id):
             canonical=canonical_url,
             public_url=canonical_url,
             robots=indexacion.robots(total, studio.descripcion),
+            default_title=_("%(name)s Studio Free HD Porn Videos") % {"name": studio.nombre} if same_name_actor else "",
             language=request.LANGUAGE_CODE,
         )
     )

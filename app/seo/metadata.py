@@ -86,6 +86,8 @@ class SEOContext:
     page_key: str = ""
     language: str = ""
     og_type: str = ""
+    # Título por defecto sin la marca (ya traducido); sustituye a «{titulo} Free HD Porn Videos» en los hubs.
+    default_title: str = ""
 
 
 OG_LOCALE_BY_LANGUAGE = {
@@ -207,10 +209,11 @@ def resolve(context, *, video=None, override=None, bundle=None):
             if context.page_type == PageType.HOME:
                 fallback = substitute("{{marca}} {{separador}} " + default_home_tagline, variables) or brand
             elif context.page_type in {PageType.CATEGORY, PageType.STUDIO, PageType.ACTOR, PageType.POSITION} and variables["titulo"]:
+                head = plain(context.default_title).replace("{", "").replace("}", "") or "{{titulo}} " + default_hub_suffix
                 pattern = (
-                    "{{titulo}} " + default_hub_suffix + " {{separador}} " + default_page_label + " {{separador}} {{marca}}"
+                    head + " {{separador}} " + default_page_label + " {{separador}} {{marca}}"
                     if default_page_label
-                    else "{{titulo}} " + default_hub_suffix + " {{separador}} {{marca}}"
+                    else head + " {{separador}} {{marca}}"
                 )
                 fallback = substitute(pattern, variables) or brand
             else:
